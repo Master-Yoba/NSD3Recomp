@@ -1,0 +1,32 @@
+# Patches to the decomp's src/X/Common/Definitions/SkillKitDefinition.cpp (docs/PATCHES.md).
+
+# Classless hero (setting classless; issue #299; src/mods/classless.cpp): a hero class's kit that
+# lacks a skill answers with another class's entry for it, so a hero can train another class's
+# skills, with their unlock and rune levels, and keeps them when it loads. Hirelings' kits and
+# the setting off answer as the game does.
+@@ patch mod
+@@ find
+// line 193
+const ActiveSkillEntry * SkillKitGetMatchingActiveSkillEntry(const SNO snoSkillKit, const SNO snoPower) {
+@@ replace
+// line 193
+const ActiveSkillEntry * D3ModClasslessActiveEntry(SNO snoSkillKit, SNO snoPower);  // src/mods/classless.cpp
+const ActiveSkillEntry * SkillKitGetMatchingActiveSkillEntry(const SNO snoSkillKit, const SNO snoPower) {
+@@ end
+
+@@ patch mod
+@@ find
+        const ActiveSkillEntry & tEntry = pdefSkillKit->arActiveSkillEntries[i];
+        if (tEntry.snoPower == snoPower)
+            return &tEntry;
+    }
+
+    return NULL;
+@@ replace
+        const ActiveSkillEntry & tEntry = pdefSkillKit->arActiveSkillEntries[i];
+        if (tEntry.snoPower == snoPower)
+            return &tEntry;
+    }
+
+    return D3ModClasslessActiveEntry(snoSkillKit, snoPower);
+@@ end

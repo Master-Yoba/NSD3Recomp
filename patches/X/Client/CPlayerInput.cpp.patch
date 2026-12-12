@@ -81,3 +81,18 @@ BOOL CPlayerConsoleProcessHeldButton(const BufferedInput & tInput)
 @@ replace
             BOOL bHandled = sD3ModHoldFiredTake(tInput) || CPlayerConsoleTryUseSkill(tInput);
 @@ end
+
+# Classless hero, body swap (classless = swap; issue #299; src/mods/classless.cpp): a skill that
+# changes the hero's body can't be played here first, since the body changes on the server; the
+# server plays it.
+@@ patch mod
+@@ find
+    BOOL bPrePlayAnim = PowerPreplaysAnimation(AutoPowerDefinitionR(snoPowerToUse));
+@@ replace
+    BOOL bPrePlayAnim = PowerPreplaysAnimation(AutoPowerDefinitionR(snoPowerToUse));
+    {
+        int D3ModClasslessSwaps(int snoBody, int snoPower);  // src/mods/classless.cpp
+        if (D3ModClasslessSwaps((int)ptPlayerRActor->snoActor, (int)snoPowerToUse))
+            bPrePlayAnim = FALSE;
+    }
+@@ end

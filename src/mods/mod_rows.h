@@ -276,6 +276,12 @@ static const char * const kD3ModStatusRows[][3] = {
 };
 
 // User Interface: the Options menu's "Mods: User Interface" > "Map Overlay" submenu (issue #293).
+// Mods: Experimental. Mods that work but aren't finished: expect rough edges.
+static const char * const kD3ModExperimentalRows[][3] = {
+    {"Classless hero", "on classless",
+     "Experimental. Heroes can use every class's active skills: in Skills, page left or right past the last category for the other classes. Skills play on your own hero's body (some look stiff) and cost your own resource. Passives stay your class's."},
+};
+
 static const char * const kD3ModMapOverlayRows[][3] = {
     {"Enable", "on map_overlay",
      "M on the keyboard, or the controller button below, shows a see-through map over the screen while you play."},
@@ -416,8 +422,6 @@ static const char * const kD3ModGameplayRows[][3] = {
      "Every hero can pick Adventure Mode without finishing the story first."},
     {"Any class equips any item", "on any_class_gear",
      "Heroes and followers can wear other classes' weapons and gear. Some swings look odd."},
-    {"Polymorph hero (prototype)", "on polymorph",
-     "Using another class's skill turns the hero into that class's body until it stops fighting."},
     {"Unlock all cosmetics", "on all_cosmetics",
      "Every wing, pet, portrait frame and pennant in the game. Kept if turned off."},
     {"Unlock all transmog", "on all_transmog",

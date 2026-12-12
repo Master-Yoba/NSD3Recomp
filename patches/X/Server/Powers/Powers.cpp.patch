@@ -1,0 +1,14 @@
+# Patches to the decomp's src/X/Server/Powers/Powers.cpp (docs/PATCHES.md).
+
+# Classless hero, body swap (classless = swap; issue #299; src/mods/classless.cpp): as another
+# class's skill starts, the hero takes that class's body so the skill plays its own animations.
+@@ patch mod
+@@ find
+    PowerID idPower = PowerCreate(tACD.id, snoPower, tStartDataTarget);
+@@ replace
+    {
+        void D3ModClasslessBeforePower(ActorCommonData & tACD, int snoPower);  // src/mods/classless.cpp
+        D3ModClasslessBeforePower(tACD, (int)snoPower);
+    }
+    PowerID idPower = PowerCreate(tACD.id, snoPower, tStartDataTarget);
+@@ end

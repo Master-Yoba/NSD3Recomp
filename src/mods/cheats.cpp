@@ -1324,14 +1324,14 @@ void D3ModCheatsQueue(const char * szLine)
 void D3ModCheatCodesUpdate();  // src/mods/cheat_codes.cpp
 void D3ModUnlocksUpdate();     // src/mods/unlocks.cpp
 void D3ModFollowersUpdate();   // src/mods/followers.cpp
-void D3ModPolymorphUpdate();   // src/mods/polymorph.cpp
+void D3ModClasslessUpdate();   // src/mods/classless.cpp
 
 void D3ModCheatsUpdate()
 {
     D3ModCheatCodesUpdate();
     D3ModUnlocksUpdate();
     D3ModFollowersUpdate();
-    D3ModPolymorphUpdate();
+    D3ModClasslessUpdate();
     static bool listed;
     static unsigned updates;
     if (!listed)

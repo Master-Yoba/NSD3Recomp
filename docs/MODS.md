@@ -529,6 +529,8 @@ the stash. Choose mods in the game.
   when starting the game hides or shows it whatever the build says, and
   `D3_SCREENSHOT_WINDOW=1` makes `D3_SCREENSHOT` save the window, counter included.
   Turn it off with `-DD3_MOD_FPS=`.
+- **Experimental**: mods that work but aren't finished yet, so expect rough edges. **Classless
+  hero** is the first.
 - **Frame pacing log** (setting `frame_log`, Options > Video): for bug reports about
   stutter. While on, `d3.log` gets `frames:` lines: one when it turns on (renderer, vsync,
   frame cap, the display's refresh rate, size drawn); every 10 seconds the frames a second,
@@ -735,6 +737,22 @@ the stash. Choose mods in the game.
     not drawn) as with any unmet requirement; turned back on, their stats return after
     leaving and rejoining the game.
     The equip checks in `patches/` (docs/PATCHES.md).
+  - **Classless hero** (setting `classless`, Mods > Experimental, off by default; issue #299):
+    heroes can use every class's active skills. In the Skills menu, page left or right past a
+    class's last skill category (the menu's elective paging, always on with this) to go
+    through the other six classes' categories; the header names the class. Selecting a skill
+    slot opens the class of the skill in it. The hero's class doesn't change, so gear, loot,
+    paragon and passives stay its own. Other classes' skills play on the hero's own body with
+    the nearest animation it has, so some look stiff and a few have none (Wave of Light, Bone
+    Spear), but every kind we tried works: casts, channels, movement and melee. They cost the
+    hero's own resource, scaled by the size of the two classes' pools (a 40 Arcane Power
+    Meteor costs a Barbarian 40 Fury, a 150 Mana Zombie Charger about 20) and never more than
+    three quarters of the pool. Skills that make another class's resource don't fill yours,
+    Necromancer corpse skills need corpses only Necromancers' kills leave, and Vault leaves a
+    Demon Hunter afterimage. Turned off, other classes' skills leave the skill bar the next
+    time the hero loads. In co-op the host's setting decides. `classless = swap` (not in the
+    menu) is the body-swap prototype: the hero takes the skill's class's body while using it.
+    `src/mods/classless.cpp`.
   - **Nephalem Glory always on** (setting `glory`): the console's Nephalem Glory bonus (the
     globes elites drop) is started on every hero in the host's game that lacks it, and
     refreshed before it runs out.

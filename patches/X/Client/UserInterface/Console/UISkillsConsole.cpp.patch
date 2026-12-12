@@ -15,3 +15,101 @@ extern "C" CRefString D3ModSkillIconName(const char *);
 @@ replace
         tTxtKeybinding.SetText(D3ModSkillIconName(Controller::GetActionButtonIconName(nSlot, ptPlayer, TRUE).str()).str(), FALSE);
 @@ end
+
+# Classless hero (setting classless; issue #299; src/mods/classless.cpp). The menu's "elective"
+# paging (left/right past a category's last skill opens the next category) is always on, and goes
+# on past the sixth category into the next class's first, round all seven classes; the header
+# names the class. Every elective check here is "(GetSkillElectiveMode() || GameIsWeeklyChallenge())",
+# so the macro adds the setting to each.
+@@ patch mod
+@@ find
+}  // namespace Prefs
+@@ replace
+}  // namespace Prefs
+int D3ModClasslessOn();                                   // src/mods/classless.cpp
+int D3ModClasslessPowerClass(int snoPower);
+int D3ModClasslessClassKit(int nClass);
+int D3ModClasslessViewClass(int nHeroClass);
+int D3ModClasslessStepClass(int nHeroClass, int nStep);
+void D3ModClasslessViewPower(int snoPower, int nHeroClass);
+namespace UISkills {
+int32 GetSkillCategoryForSlot(int32 nSlot, const PlayerClass ePlayerClass);  // UISkillsCommon.cpp
+}  // namespace UISkills
+#define GetSkillElectiveMode() GetSkillElectiveMode() || D3ModClasslessOn()
+@@ end
+
+@@ patch mod
+@@ find
+        m_nCurrentlyViewedSkillSlot = (m_nCurrentlyViewedSkillSlot + 1) % 6;
+@@ replace
+        if (m_nCurrentlyViewedSkillSlot == 5 && D3ModClasslessStepClass((int)PlayerGetPlayerClass(ptPlayer), 1))
+            RefreshSkillsList();
+        m_nCurrentlyViewedSkillSlot = (m_nCurrentlyViewedSkillSlot + 1) % 6;
+@@ end
+
+@@ patch mod
+@@ find
+        m_nCurrentlyViewedSkillSlot = (m_nCurrentlyViewedSkillSlot - 1 < 0) ? 5 : m_nCurrentlyViewedSkillSlot - 1;
+@@ replace
+        if (m_nCurrentlyViewedSkillSlot == 0 && D3ModClasslessStepClass((int)PlayerGetPlayerClass(ptPlayer), -1))
+            RefreshSkillsList();
+        m_nCurrentlyViewedSkillSlot = (m_nCurrentlyViewedSkillSlot - 1 < 0) ? 5 : m_nCurrentlyViewedSkillSlot - 1;
+@@ end
+
+@@ patch mod
+@@ find
+                RefreshSkillsList();
+                m_nCurrentlyViewedSkillSlot = SlotFromIcon(idIcon);
+@@ replace
+                D3ModClasslessViewPower((int)GetSkillForSlot(*ptPlayer, SlotFromIcon(idIcon)), (int)PlayerGetPlayerClass(ptPlayer));
+                RefreshSkillsList();
+                m_nCurrentlyViewedSkillSlot = SlotFromIcon(idIcon);
+@@ end
+
+@@ patch mod
+@@ find
+    const SkillCategory eCategory = UISkills::GetSkillCategoryForSlot(nSlot, ptPlayer->idPlayerACD);
+    ShowCategoryName(UITXT_SKILLS_CONSOLE_HEADER, nSlot, eCategory);
+@@ replace
+    const int nD3Class = D3ModClasslessViewClass((int)PlayerGetPlayerClass(ptPlayer));
+    const SkillCategory eCategory = UISkills::GetSkillCategoryForSlot(nSlot, (PlayerClass)nD3Class);
+    ShowCategoryName(UITXT_SKILLS_CONSOLE_HEADER, nSlot, eCategory);
+    if (D3ModClasslessOn() && SlotIsSkill(nSlot) && eCategory != -1) {
+        CRefString sD3Title;
+        sD3Title.Format("%s: %s", PlayerGetClassUIName((PlayerClass)nD3Class, TRUE).str(),
+                        StringListFetch(GlobalSNOGet(GLOBALSNO_STRINGLIST_SKILLS_UI), UISkills::GetSkillCategoryLabel(eCategory)).str());
+        UI_GetTextFromID(UITXT_SKILLS_CONSOLE_HEADER).SetText(sD3Title.str(), FALSE);
+    }
+@@ end
+
+@@ patch mod
+@@ find
+void GetSkillListForSlot(const SkillKitDefinition * pdefSkillKit, const ACDID idPlayer, SkillList & listSkills, int32 nSlot)  // line 4470
+{
+@@ replace
+void GetSkillListForSlot(const SkillKitDefinition * pdefSkillKit, const ACDID idPlayer, SkillList & listSkills, int32 nSlot)  // line 4470
+{
+    {
+        const int nD3Hero = (int)PlayerGetPlayerClass(idPlayer);
+        const int nD3Class = D3ModClasslessViewClass(nD3Hero);
+        if (nD3Class != nD3Hero && nSlot >= 0 && nSlot < 6) {
+            ScopedSkillKitDefinitionLockR pdefD3Kit((SNO)D3ModClasslessClassKit(nD3Class));
+            if (pdefD3Kit) {
+                CategorySkillFilter tD3Filter(UISkills::GetSkillCategoryForSlot(nSlot, (PlayerClass)nD3Class), (PlayerClass)nD3Class);
+                GetSkillList((const SkillKitDefinition *)pdefD3Kit, listSkills, nSlot * MAX_SKILLS_PER_CATEGORY_CONSOLE, tD3Filter);
+                return;
+            }
+        }
+    }
+@@ end
+
+@@ patch mod
+@@ find
+    return sGetSkillListEntry(snoPower, PlayerGetPlayerClass(&tACDPlayer), bIsTrait, tSkillListEntry);
+@@ replace
+    if (sGetSkillListEntry(snoPower, PlayerGetPlayerClass(&tACDPlayer), bIsTrait, tSkillListEntry))
+        return TRUE;
+    const int nD3Class = bIsTrait ? -1 : D3ModClasslessPowerClass((int)snoPower);
+    return nD3Class >= 0 && nD3Class != (int)PlayerGetPlayerClass(&tACDPlayer) &&
+           sGetSkillListEntry(snoPower, (PlayerClass)nD3Class, bIsTrait, tSkillListEntry);
+@@ end
