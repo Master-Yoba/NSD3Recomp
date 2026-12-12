@@ -275,6 +275,20 @@ static const char * const kD3ModStatusRows[][3] = {
     {"Time Format", "set pcf_corner_time_format 24h=24h|12h=12h", "24-hour (18:07) or 12-hour (6:07 PM)."},
 };
 
+// User Interface: the Options menu's "Mods: User Interface" > "Map Overlay" submenu (issue #293).
+static const char * const kD3ModMapOverlayRows[][3] = {
+    {"Enable", "on map_overlay",
+     "M on the keyboard, or the controller button below, shows a see-through map over the screen while you play."},
+    {"Controller Button", "set map_overlay_button 0=None|1=L3|2=R3",
+     "Clicking this stick shows or hides the map. Clicking both sticks together still opens Mods."},
+    {"Transparency", "set map_overlay_alpha 60=60%|40=40%|25=25%|80=80%|100=Solid",
+     "How solid the map is drawn. Lower lets more of the game show through."},
+    {"Size", "set map_overlay_size 80=Large|60=Medium|40=Small|100=Screen Height|140=Whole Screen",
+     "How much of the screen the map's oval covers. Whole Screen fades only at the corners."},
+    {"Zoom", "set map_overlay_zoom 24=Matches the World|16=Far|12=Farther|8=Farthest|32=Close",
+     "How big the map is drawn. Matches the World lines its walls up with the game's."},
+};
+
 // User Interface: the Options menu's "Mods: User Interface" > "Item Labels" submenu.
 static const char * const kD3ModItemLabelRows[][3] = {
     {"Enable", "on item_labels", "Show item names on the ground."},
@@ -300,6 +314,7 @@ static const char * const kD3ModHudRows[][3] = {
     {"Buff Countdown", "page Buff", "Buff countdown settings."},
     {"Status", "page Status", "Status display settings."},
     {"Item Labels", "page Item Labels", "Show item names on the ground instead of icons."},
+    {"Map Overlay", "page Map", "A see-through map that stays on screen while you play."},
     {"Xbox Controller Buttons", "on xbox_art", "Plain Xbox button letters on the skill bar and Skills menu."},
     {"PC Fonts", "on pc_fonts", "PC-style fonts for enemy names, damage and pickup text. (WIP)"},
     {"Anointed Item Level", "on anointed_item_level", "Show the real required level under Anointed."},
@@ -448,8 +463,8 @@ static const char * const kD3ModWorldRows[][3] = {
      "A place of your own with the town's services, on every act's waypoint map."},
     {"Hideout is home", "on hideout_home",
      "Town portals lead to your hideout instead of the town."},
-    {"Season", "set* season 0=off|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30|31|32|33|34|35|36|37",
-     "This season offline: Season Journey and seasonal heroes."},
+    {"Season", "set* season 0=off|1|2|3|4|5|6|7|8|9|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30|31|32|33|34|35|36|37|38|39|40",
+     "This season offline: Season Journey and seasonal heroes. Lower numbers skip the roll-over."},
     {"New season every", "set* season_rotate 0=off|15=15 days|30=30 days|60=60 days|90=90 days",
      "A new season starts by itself, with the next theme."},
     {"World boss", "item events WorldBoss",
@@ -486,15 +501,15 @@ static const char * const kD3ModWorldRows[][3] = {
      "Any legendary power fits any of Kanai's Cube slots."},
     {"Theme: Trials of the Tempests (21)", "item theme TrialsOfTempests",
      "Elemental bonuses cycle through the elements, as in season 21."},
-    {"Theme: shadow clones (22, 33)", "item theme ShadowClones,FourthKanaisCubeSlot",
+    {"Theme: shadow clones (22, 33, 39)", "item theme ShadowClones,FourthKanaisCubeSlot",
      "Shadow clones fight beside you, and Kanai's Cube gets a fourth slot."},
-    {"Theme: ethereal items (24, 32)", "item theme EtherealItems",
+    {"Theme: ethereal items (24, 32, 38)", "item theme EtherealItems",
      "Ethereal weapons can drop."},
     {"Theme: soul shards (25, 30, 36)", "item theme SoulShards",
      "The Prime Evils' soul shards can drop."},
     {"Theme: swarm rifts (26)", "item theme SwarmRifts",
      "Kanai's Cube can open swarm rifts."},
-    {"Theme: sanctified items (27, 34)", "item theme SanctifiedItems",
+    {"Theme: sanctified items (27, 34, 40)", "item theme SanctifiedItems",
      "Sanctified legendaries, with an extra angelic power, become available."},
     {"Theme: Altar of Rites (28)", "item theme DarkAlchemy",
      "The Altar of Rites. With any theme on it comes on too, as in 2.7.7."},

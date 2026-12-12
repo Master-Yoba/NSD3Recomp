@@ -86,7 +86,7 @@ struct ModPage
 
 enum { PAGE_LOOKS = 1, PAGE_CLASSES = 3, PAGE_CONTROLS = 5, PAGE_KEYS = 8, PAGE_HUD = 10,
        PAGE_BUFF_COUNTDOWN = 11, PAGE_STATUS = 12, PAGE_MODS = 13, PAGE_ITEM_LABELS = 14,
-       PAGE_ITEM_FILTER = 15, PAGE_AUTOCAST = 16, PARENT_GAME = -2,
+       PAGE_ITEM_FILTER = 15, PAGE_MAP_OVERLAY = 16, PAGE_AUTOCAST = 17, PARENT_GAME = -2,
        PARENT_MODS = -3 };  // PAGE_MODS is the main/pause menu's Mods list, not an Options tab
 
 // A page's number is part of its rows' option ids: add new pages at the end.
@@ -108,6 +108,7 @@ const ModPage sgarModPages[] = {
     {"Mods", NULL, 0, PARENT_MODS, -1},  // PAGE_MODS: lists the pages above as its entries
     D3_MOD_PAGE("Item Labels", kD3ModItemLabelRows, PAGE_HUD, -1),
     D3_MOD_PAGE("Item Label Options", kD3ModItemFilterRows, PAGE_ITEM_LABELS, -1),
+    D3_MOD_PAGE("Map Overlay", kD3ModMapOverlayRows, PAGE_HUD, -1),  // PAGE_MAP_OVERLAY
     D3_MOD_PAGE("Mods: Auto-cast skills", kD3ModAutoCastRows, -1, -1),  // PAGE_AUTOCAST
 };
 #undef D3_MOD_PAGE
@@ -804,7 +805,7 @@ bool sPageNeedsRestart(int32 nPage)
 
 void sAddRestart(SelectionArray & tList, int32 nPage)
 {
-    if ((nPage == PAGE_HUD || nPage == PAGE_BUFF_COUNTDOWN || nPage == PAGE_STATUS || nPage == PAGE_ITEM_LABELS || nPage == PAGE_ITEM_FILTER ||
+    if ((nPage == PAGE_HUD || nPage == PAGE_BUFF_COUNTDOWN || nPage == PAGE_STATUS || nPage == PAGE_ITEM_LABELS || nPage == PAGE_ITEM_FILTER || nPage == PAGE_MAP_OVERLAY ||
          nPage == PAGE_AUTOCAST) &&
         !sPageNeedsRestart(nPage)) return;
     Selection tRestart;
@@ -1311,6 +1312,7 @@ CRefString D3ModOptionsTooltip(const Selection & tSelection)
         {
             if ((int32)tSelection.m_eOptionID == MOD_TAB + PAGE_ITEM_FILTER) sText = "Choose which item labels are shown.";
             else if ((int32)tSelection.m_eOptionID == MOD_TAB + PAGE_ITEM_LABELS) sText = "Show item names on the ground instead of icons.";
+            else if ((int32)tSelection.m_eOptionID == MOD_TAB + PAGE_MAP_OVERLAY) sText = "A see-through map that stays on screen while you play.";
             else if (tPage.nParent == PAGE_HUD || tPage.nParent == PAGE_ITEM_LABELS) sText.Format("%s settings.", tPage.szTitle);
             else sText.Format("The %s's own mods.", tPage.szTitle);
             return sText;

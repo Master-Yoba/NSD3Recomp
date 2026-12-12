@@ -48,6 +48,8 @@ extern "C" void d3_ios_attach_window(SDL_Window * window);
 extern "C" const char * d3_save_dir(void);  // src/nn/fs/fs.cpp
 
 extern "C" __attribute__((weak)) void d3_present_size(int * width, int * height);  // the renderer's
+// src/mods/map_overlay.cpp; weak, so programs built without the game's code link too.
+extern "C" __attribute__((weak)) int d3_map_overlay_in_play(void);
 
 // Where a picture of one size goes in a window of another: as large as fits with its shape
 // kept, in the middle (letterboxed or pillarboxed). A picture of no size fills the window.
@@ -88,6 +90,12 @@ d3_pad_state g_state;
 d3_pad_state g_others[kPlayers];  // players 2-4 (index 1-3), under g_lock
 char g_padKeys[kPlayers][80];     // each player's controller, d3_input_player_key; under g_lock
 int g_hotkeys;  // under g_lock
+
+// 1 while a game is being played with the map overlay mod on (src/mods/map_overlay.cpp).
+bool MapOverlayInPlay()
+{
+    return d3_map_overlay_in_play && d3_map_overlay_in_play();
+}
 // d3_text_capture: typing goes to the game's text field, not the controller. Main thread.
 bool g_typing;
 std::vector<d3_text_event> g_typed;
@@ -750,6 +758,44 @@ void Sample()
     s.rightX = Clamp(s.rightX + g_scriptRStickX);
     s.rightY = Clamp(s.rightY + g_scriptRStickY);
 
+    // The map overlay's stick click (setting map_overlay_button: 1 L3, 2 R3; issue #293).
+    // While a game is being played (not in a menu, where L3 and R3 have their own uses) the
+    // game doesn't see that stick's click: it shows or hides the overlay when let go, unless
+    // the other stick was pressed in meanwhile (both together open the Mods menu below).
+    {
+        static bool s_down, s_spoiled;
+        const int which = d3_mod_int("map_overlay_button", 0);
+        if ((which == 1 || which == 2) && (s_down || MapOverlayInPlay()))
+        {
+            const uint64_t mine = 1ull << (which == 1 ? D3_PAD_STICK_L : D3_PAD_STICK_R);
+            const uint64_t other = 1ull << (which == 1 ? D3_PAD_STICK_R : D3_PAD_STICK_L);
+            const bool down = (s.buttons & mine) != 0;
+            if (down && !s_down)
+            {
+                s_spoiled = false;
+            }
+            if (down && (s.buttons & other))
+            {
+                s_spoiled = true;
+            }
+            if (!down && s_down && !s_spoiled)
+            {
+                pthread_mutex_lock(&g_lock);
+                g_hotkeys |= D3_HOTKEY_MAP_OVERLAY;
+                pthread_mutex_unlock(&g_lock);
+            }
+            s_down = down;
+            if (down && !(s.buttons & other))
+            {
+                s.buttons &= ~mine;
+            }
+        }
+        else
+        {
+            s_down = false;
+        }
+    }
+
     // Both sticks pressed in together (L3 + R3) is F8 for a controller: the Mods menu. The
     // game does not see the two presses while they are held together.
     {
@@ -1076,6 +1122,7 @@ void OnKeyDown(SDL_Scancode key, Uint16 mod, bool repeat)
                   : key == SDL_SCANCODE_F7 ? D3_HOTKEY_STICK_VIEW
                   : key == SDL_SCANCODE_F8 ? D3_HOTKEY_DESIGNER
                   : key == SDL_SCANCODE_F9 ? D3_HOTKEY_FREECAM
+                  : key == SDL_SCANCODE_M && !(mod & (KMOD_CTRL | KMOD_ALT | KMOD_GUI)) && MapOverlayInPlay() ? D3_HOTKEY_MAP_OVERLAY
                      : 0;
         if (hotkey)
         {

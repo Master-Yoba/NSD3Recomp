@@ -1195,7 +1195,7 @@ d3_patch_source("X/Client/Movement/CActorMovement.cpp"
 # start out as "season <number>, active", the game is told the season data has arrived, and
 # the check made with the server when a seasonal hero is created answers yes.
 # Seasonal content repeats every 12 seasons in this version's data (the season cycle
-# length in the achievements file); 14 to 37 also pick that season's theme (D3_MOD_THEME=Season).
+# length in the achievements file); 14 to 40 also pick that season's theme (D3_MOD_THEME=Season).
 set(D3_MOD_SEASON "" CACHE STRING "Mod: make this season number active offline (empty: no season)")
 if(D3_MOD_SEASON AND NOT D3_MOD_SEASON MATCHES "^[0-9]+$")
     message(FATAL_ERROR "D3_MOD_SEASON must be a season number")
@@ -1739,9 +1739,11 @@ d3_patch_source("X/Client/Gfx/NX64/NX64NVNCore.cpp"
               "            SigmaMemoryCopy(pInfo->tMemory.ptMemory, pBufferWalker, ptTexHeader->dataSize)$<SEMICOLON> { void D3ModIconsData(void *, uint32)$<SEMICOLON> D3ModIconsData(pInfo->tMemory.ptMemory, ptTexHeader->dataSize)$<SEMICOLON> }")
 # From the PS4's data, the PS4's own Xbox One sheet: each picture looked up by name. A picture
 # the PS4's list lacks (the left stick's left/right and up/down) is found too, so it reports one.
+# Anchored on the function's only "return bResult;" (after the frame is set), which reads the
+# same whether the decomp writes the frame as a ternary or an if/else.
 d3_patch_source("X/Client/ImageCollection.cpp"
-    --replace "    tImageTexFrame = bResult ? ptImageInfo->tImageTexFrame : cgtImageTextureFrameNull$<SEMICOLON>"
-              "    tImageTexFrame = bResult ? ptImageInfo->tImageTexFrame : cgtImageTextureFrameNull$<SEMICOLON> { bool D3ModIconsImage(int, uint32, ImageTextureFrame &)$<SEMICOLON> if (D3ModIconsImage(eCollection, hImage, tImageTexFrame)) bResult = TRUE$<SEMICOLON> }")
+    --replace "    return bResult$<SEMICOLON>"
+              "    { bool D3ModIconsImage(int, uint32, ImageTextureFrame &)$<SEMICOLON> if (D3ModIconsImage(eCollection, hImage, tImageTexFrame)) bResult = TRUE$<SEMICOLON> } return bResult$<SEMICOLON>")
 # The skill bar's and skills screen's button under each skill: the Switch's button map names
 # the Switch's own pictures, which the formatted text then swaps again as if Xbox-named, so
 # the bottom and right buttons came out the wrong way round there (issue #28). The mod gives
@@ -4899,6 +4901,62 @@ d3_patch_source_lines("X/Client/UserInterface/Controls/UIConsoleListboxControl.c
             CalculateMaxNumberOfVisibleItems();  // reopen still recalcs, so a live toggle applies without restart
         return;
     }]=])
+
+# Map overlay (setting map_overlay, issue #293; off unless chosen in Mods: User Interface >
+# Map Overlay): M, or the stick click chosen as map_overlay_button, shows a see-through map
+# over the screen that stays up while the hero plays. The HUD's corner minimap draws its map a
+# second time in the overlay's rectangle (src/mods/map_overlay.cpp gives its size,
+# transparency and magnification), moved so its middle is where the hero stands on screen,
+# then puts its own size and look back for the next frame. The minimap's own round mask is
+# kept, stretched over the rectangle, as an oval with soft edges: the full map's square mask
+# (GLOBALSNO_MINIMAP_TEXTURE_SIDEBAR_MASK) hides every map tile when used here.
+d3_patch_source_lines("X/Client/UserInterface/Interface/UIMinimap.cpp"
+    [=[    UIWindow::Draw(bLayerAlpha, flZSlice);
+    if (UpdateTransform())
+        sDrawMap(flZSlice);
+}]=]
+    [=[    UIWindow::Draw(bLayerAlpha, flZSlice);
+    if (UpdateTransform())
+        sDrawMap(flZSlice);
+    {
+        int D3ModMapOverlayParams(float * arParams);  // src/mods/map_overlay.cpp
+        BOOL WorldPointToScreenPointUIC(const Vector3D & wp, Vector2D & wpUIC, const int32 nCameraIndex);  // X/Client/Camera/CameraManager.cpp
+        float arOverlay[6];
+        if (GetID() == sgtMinimapGlobals->idMinimap && D3ModMapOverlayParams(arOverlay))
+        {
+            // Centre the map on the hero as the camera shows them (the camera stops short
+            // of a level's edge, so the hero is not always in the middle of the screen).
+            const RActor * ptRActorHero = RActorTryToGet(LocalPlayerRActorGet());
+            Vector2D vecHeroUIC;
+            if (ptRActorHero && WorldPointToScreenPointUIC(ptRActorHero->tLocation.tWorldLocation.transform.wp, vecHeroUIC, -1))
+            {
+                const float flShiftX = vecHeroUIC.x - (arOverlay[2] + arOverlay[4]) * 0.5f;
+                const float flShiftY = vecHeroUIC.y - (arOverlay[3] + arOverlay[5]) * 0.5f;
+                arOverlay[2] += flShiftX;
+                arOverlay[4] += flShiftX;
+                arOverlay[3] += flShiftY;
+                arOverlay[5] += flShiftY;
+            }
+            const Rect2D rectSaved = m_rect;
+            const uint8 bAlphaSaved = m_bAlpha;
+            const UIID idArrowSaved = m_idArrowRegion;
+            const float flZoomSaved = m_flZoomScaleFactor;
+            m_rect.Set(arOverlay[2], arOverlay[3], arOverlay[4], arOverlay[5]);
+            m_bAlpha = (uint8)(arOverlay[0] * 255.0f);
+            m_idArrowRegion = GetUIIDNone();
+            m_flZoomScaleFactor = flZoomSaved * arOverlay[1];
+            if (UpdateTransform())
+                sDrawMap(flZSlice);
+            m_rect = rectSaved;
+            m_bAlpha = bAlphaSaved;
+            m_idArrowRegion = idArrowSaved;
+            m_flZoomScaleFactor = flZoomSaved;
+            UpdateTransform();
+            sRecalculateRegions();
+        }
+    }
+}]=])
+list(APPEND D3_DECOMP_SOURCES "${PROJECT_SOURCE_DIR}/src/mods/map_overlay.cpp")
 
 # D3_MOD_MENU_WRAP (setting menu_wrap, issue #275; on unless set empty or 0): in a vertical
 # console list (Options, the Mods pages, the main menu, inventory and stash lists), pressing
