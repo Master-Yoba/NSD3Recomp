@@ -117,3 +117,24 @@ void PlayerInputUpdate(
     ScopedGlobalDefinitionLockR pdefGlobal;
     if (dwNow > ptPlayer->tClientInfo.dwTimeLastComboAttack
 @@ end
+
+# Auto-cast: note each controller's button presses, so auto-cast holds off for a moment and
+# a press made mid-cast (the Town Portal's, say) goes off instead of an auto-cast.
+@@ patch mod
+@@ find
+BOOL CPlayerHandleConsoleInput(
+    const RActor * ptPlayerRActor,
+    BufferedInput & tInput)
+{
+@@ replace
+BOOL CPlayerHandleConsoleInput(
+    const RActor * ptPlayerRActor,
+    BufferedInput & tInput)
+{
+    if (tInput.eInputMsg == INPUTMSG_CONTROLLERBUTTONDOWN &&
+        (uint32)tInput.tBufControllerData.nControllerIndex < 16)
+    {
+        const uint32 dwD3ModNow = CGameGetClientTicks();
+        sgdwD3AutoPressAt[tInput.tBufControllerData.nControllerIndex] = dwD3ModNow ? dwD3ModNow : 1;
+    }
+@@ end

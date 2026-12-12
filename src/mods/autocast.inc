@@ -49,6 +49,11 @@ D3AutoState sgtD3Auto[kD3AutoPlayers][kD3AutoSlots];
 // The Town Portal's cast (the Stone of Recall power) isn't a channel the client tracks, and
 // a cast of ours cuts it short: once a player starts it, auto-cast waits for it to finish.
 uint32 sgdwD3AutoRecallUntil[kD3AutoPlayers];
+// The client tick of each controller's last button press (CPlayerHandleConsoleInput). A press
+// that lands mid-cast waits in the game's cached target lock for the animation to end; an
+// auto-cast at that moment would take its place, so auto-cast holds off for a moment after
+// the player's own presses (the Town Portal's, a potion's, a skill's).
+uint32 sgdwD3AutoPressAt[16];
 BOOL sgbD3AutoRecallSeen[kD3AutoPlayers];
 
 struct D3AutoSettings
@@ -157,6 +162,12 @@ void sD3ModAutoCast(Player * ptPlayer)
     sgbD3AutoRecallSeen[nPlayer] = bRecall;
     if ((int32)(sgdwD3AutoRecallUntil[nPlayer] - dwNow) > 0)
         return;
+    const int32 nController = ptPlayer->nControllerIndex;
+    if (nController >= 0 && nController < 16 && sgdwD3AutoPressAt[nController] != 0 &&
+        dwNow - sgdwD3AutoPressAt[nController] < 45)
+        return;
+    if (ptPlayer->tClientInfo.tCachedTargetLock.snoPower != SNO_NONE)
+        return;  // the player's own press is waiting to go off
     for (int32 i = 0; i < kD3AutoSlots; i++)
     {
         const int32 eMode = tSettings.arMode[i];
