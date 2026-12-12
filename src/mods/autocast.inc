@@ -25,6 +25,7 @@
 namespace Console { namespace Screens { BOOL IsScreenSetOpen(); BOOL IsModalDialogVisible(); } }
 BOOL GameIsPaused();
 BOOL GameIsSoftPaused();
+namespace UIBuffs { void EnumBuffsOnSkillButton(SNO snoPower, blz::function<void(SortedBuff &)> fnCallback); }  // UIBuffs.cpp, not in its header
 BOOL PowerGetBuffAttributes(int32 nBuffIndex, Attrib & eAttribStart, Attrib & eAttribEnd, Attrib & eAttribCount);  // X/Common/Powers/PowersCommon.cpp
 
 namespace {
