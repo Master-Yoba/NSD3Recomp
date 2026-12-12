@@ -17,6 +17,9 @@
 // for a skill that swaps the body, since the body changes on the server, so the patched
 // CPlayerInput.cpp asks D3ModPolymorphSwaps and lets the server play it.
 //
+// polymorph = noswap gives the test skills but never changes the body, to see how foreign
+// skills play on the hero's own body.
+//
 // For testing, polymorph_skills (a comma-separated list of power names, such as
 // "Wizard_Meteor,Monk_WaveOfLight") puts those skills on the hero's last skill slots when the
 // setting changes or the hero enters a game. Prototype only: no skill picker, costs are paid in
@@ -119,6 +122,13 @@ const Bodies & sBodies()
 bool sOn()
 {
     return d3_mod_on("polymorph") != 0;
+}
+
+// "noswap": the test skills are given but the body never changes, so a foreign skill plays on
+// the hero's own body with whatever animation that body has for it.
+bool sSwap()
+{
+    return sOn() && strcmp(d3_mod_str("polymorph"), "noswap") != 0;
 }
 
 int sPowerClass(SNO snoPower)
@@ -236,7 +246,7 @@ void sGiveTestSkills(Player & tPlayer)
 // client must let the server play its animation.
 int D3ModPolymorphSwaps(int snoBody, int snoPower)
 {
-    if (!sOn())
+    if (!sSwap())
         return 0;
     return sWanted((SNO)snoBody, (SNO)snoPower) != SNO_NONE;
 }
@@ -244,7 +254,7 @@ int D3ModPolymorphSwaps(int snoBody, int snoPower)
 // Server (Powers.cpp, PowerStartEx): a skill passed its checks and is about to start.
 void D3ModPolymorphBeforePower(ActorCommonData & tACD, int snoPower)
 {
-    if (!sOn() || !ACDIsPlayer(tACD.id))
+    if (!sSwap() || !ACDIsPlayer(tACD.id))
         return;
     if (sPowerClass((SNO)snoPower) < 0)
         return;
@@ -258,6 +268,7 @@ void D3ModPolymorphBeforePower(ActorCommonData & tACD, int snoPower)
 void D3ModPolymorphUpdate()
 {
     const bool bOn = sOn();
+    const bool bSwap = sSwap();
     static bool s_bWasOn;
     if (!bOn && !s_bWasOn)
         return;
@@ -277,7 +288,7 @@ void D3ModPolymorphUpdate()
         const SNO snoHome = sHomeBody(*ptACD);
         if (snoHome == SNO_NONE || ptACD->GetActorSNO() == snoHome)
             continue;
-        if (bOn)
+        if (bSwap)
         {
             if (ActorPowersGetPrimary((ActorID)ACDGetOwner(ptACD->id)) != POWERID_INVALID)
             {
@@ -287,6 +298,6 @@ void D3ModPolymorphUpdate()
             if (uNow - s_mapLastSkill[ptACD->id] < (uint64_t)kBackAfterMs)
                 continue;
         }
-        sChange(*ptACD, snoHome, bOn ? "idle" : "setting off");
+        sChange(*ptACD, snoHome, bSwap ? "idle" : "swap off");
     }
 }
