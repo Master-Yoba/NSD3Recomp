@@ -1,0 +1,9 @@
+# Patches to the decomp's src/X/Sigma/Memory/SigmaMemory.cpp (docs/PATCHES.md).
+
+@@ patch mod
+@@ find
+static const size_t GRAPHICS_PERSISTENT_MEMORY_SIZE = 0x17400000;
+@@ replace
+size_t D3ModGraphicsBudget();
+#define GRAPHICS_PERSISTENT_MEMORY_SIZE D3ModGraphicsBudget()
+@@ end

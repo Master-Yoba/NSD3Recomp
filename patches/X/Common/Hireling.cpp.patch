@@ -1,0 +1,35 @@
+# Patches to the decomp's src/X/Common/Hireling.cpp (docs/PATCHES.md).
+
+@@ patch mod
+@@ find
+    ACDID idACDHireling = PlayerGetHireling(tPlayer.idPlayerACD);
+    if (idACDHireling != ACDID_INVALID)
+    {
+        if (bMoveToStable)
+        {
+            sHirelingCheatItemsForHireling(idACDHireling, tPlayer);
+        }
+        else
+        {
+            sHirelingUnCheatItemsForHireling(idACDHireling, tPlayer);
+        }
+    }
+@@ replace
+    int arnD3Followers[8];
+    const int nD3Followers = D3ModFollowersList((int)(tPlayer.idPlayerACD), arnD3Followers, 8);
+    for (int iD3Follower = 0; iD3Follower < nD3Followers; iD3Follower++)
+    {
+    ACDID idACDHireling = (ACDID)arnD3Followers[iD3Follower];
+    if (idACDHireling != ACDID_INVALID)
+    {
+        if (bMoveToStable)
+        {
+            sHirelingCheatItemsForHireling(idACDHireling, tPlayer);
+        }
+        else
+        {
+            sHirelingUnCheatItemsForHireling(idACDHireling, tPlayer);
+        }
+    }
+    }
+@@ end

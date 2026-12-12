@@ -1,0 +1,10 @@
+# Patches to the decomp's src/X/Client/RActors/RActorGfx.cpp (docs/PATCHES.md).
+
+# The outline: hostile actors leave the highlight layer (and its occluded silhouette).
+@@ patch mod
+@@ find
+        return ACDCanBeHighlighted(ptACD);
+@@ replace
+        { int D3ModTargetMarker(); if (!(D3ModTargetMarker() & 1) && RActorIsHostile(ptOwnerRActor)) { return FALSE; } }
+        return ACDCanBeHighlighted(ptACD);
+@@ end

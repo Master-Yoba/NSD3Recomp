@@ -1,0 +1,39 @@
+# Patches to the decomp's src/X/Common/Shell/MainNX64.cpp (docs/PATCHES.md).
+
+# This deliberately runs the existing hidden simulation role, not a networked game.
+# Its fresh run has no host hero and never starts the LAN or Battle.net paths.
+@@ patch port
+@@ when D3_DEDICATED_PROBE
+@@ find
+        if (AppIsBlizzardServer())
+        {
+            GameStartServer();
+        }
+@@ replace
+        if (true)
+        {
+            void D3ProbeStartGame();
+            D3ProbeStartGame();
+        }
+@@ end
+
+@@ patch port
+@@ when D3_DEDICATED_PROBE
+@@ find
+        AppIdle();
+    }
+@@ replace
+        AppIdle();
+        extern int d3_probe_poll();
+        if (d3_probe_poll() >= 0)
+            SHELL_APP_STATE_SET(APPSTATE_FINISHED);
+    }
+@@ end
+
+@@ patch mod
+@@ when NOT D3_DEDICATED_PROBE
+@@ find
+    if (gtCmdLineParams.eTestType != TESTTYPE_NONE)
+@@ replace
+    { void D3ModDevStartup(CmdLineParams &); D3ModDevStartup(gtCmdLineParams); } if (gtCmdLineParams.eTestType != TESTTYPE_NONE)
+@@ end

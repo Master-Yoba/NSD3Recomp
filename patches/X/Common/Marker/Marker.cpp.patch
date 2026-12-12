@@ -1,0 +1,12 @@
+# Patches to the decomp's src/X/Common/Marker/Marker.cpp (docs/PATCHES.md).
+
+@@ patch mod
+@@ when D3_MOD_LOOSE_FILES
+@@ find
+        SNOName snoname(sMarker.GetSNOGroup(), sMarker.GetSNOHandle());
+@@ replace
+        SNOName snoname(sMarker.GetSNOGroup(), sMarker.GetSNOHandle());
+        bool D3ModZoneSkips(SWorldID, SSceneID, SNO, int32, const SNOName &);
+        if (D3ModZoneSkips(idSWorld, idSScene, snoMarkerSet, nMarkerIndex, snoname))
+            continue;
+@@ end

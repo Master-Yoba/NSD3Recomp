@@ -1,0 +1,9 @@
+# Patches to the decomp's src/X/Common/Definitions/StringListDefinition.cpp (docs/PATCHES.md).
+
+@@ patch mod
+@@ when D3_SHARED_HOOKS
+@@ find
+static LPCSTR sStringListFetchInternal(const SNO snoStringList, const CHAR * szLabel, BOOL & fFound) {
+@@ replace
+LPCSTR D3ModString(SNO, LPCSTR); static LPCSTR sStringListFetchInternal(const SNO snoStringList, const CHAR * szLabel, BOOL & fFound) { if (LPCSTR szMod = D3ModString(snoStringList, szLabel)) { fFound = TRUE; return szMod; }
+@@ end

@@ -1,0 +1,17 @@
+# Patches to the decomp's src/X/Client/UserInterface/Console/UISkillsConsole.cpp (docs/PATCHES.md).
+
+# Skills menu keybindings use the same plain-text Xbox button names as the skill bar.
+@@ patch mod
+@@ find
+#include "../Controls/UITextControl.h"
+@@ replace
+#include "../Controls/UITextControl.h"
+extern "C" CRefString D3ModSkillIconName(const char *);
+@@ end
+
+@@ patch mod
+@@ find
+        tTxtKeybinding.SetText(Controller::GetActionButtonIconName(nSlot, ptPlayer, TRUE), FALSE);
+@@ replace
+        tTxtKeybinding.SetText(D3ModSkillIconName(Controller::GetActionButtonIconName(nSlot, ptPlayer, TRUE).str()).str(), FALSE);
+@@ end

@@ -1,0 +1,17 @@
+# Patches to the decomp's src/X/Client/UserInterface/Console/ConsoleModalNotificationManager.cpp (docs/PATCHES.md).
+
+@@ patch mod
+@@ when D3_MOD_NAME_ENTRY
+@@ find
+    Vector2D vecFrameTL, vecFrameDim, vecStackTL, vecStackDim;
+@@ replace
+    { void D3ModNameEntryDecorate(ModalNotificationId, UIStackPanel &, UIText &); D3ModNameEntryDecorate(tNotificationInfo.id, tDialogContent, tMessage); } Vector2D vecFrameTL, vecFrameDim, vecStackTL, vecStackDim;
+@@ end
+
+@@ patch mod
+@@ when D3_MOD_NAME_ENTRY
+@@ find
+    if (modalNotificationManager.GetCurrentlyShowingNotification() == INVALID_MODAL_NOTIFICATION_ID)
+@@ replace
+    { void D3ModNameEntryUpdate(); D3ModNameEntryUpdate(); } if (modalNotificationManager.GetCurrentlyShowingNotification() == INVALID_MODAL_NOTIFICATION_ID)
+@@ end

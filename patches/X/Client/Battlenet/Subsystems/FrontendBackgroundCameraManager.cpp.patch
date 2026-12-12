@@ -1,0 +1,21 @@
+# Patches to the decomp's src/X/Client/Battlenet/Subsystems/FrontendBackgroundCameraManager.cpp (docs/PATCHES.md).
+
+# The menus' backdrops (title, main menu, hero select) are painted scenes made for 16:9:
+# wider, their unfinished edges show. Their camera keeps 16:9's width of view instead,
+# cropping a little above and below, and on a taller screen keeps its height (no taller view),
+# so the hero stays where the menus' UI expects it. Wider than about 2.8:1 (32:9), the full
+# crop would cut off the hero's head: the crop stops there, so a little of the backdrop's
+# sides show past 16:9's.
+@@ patch mod
+@@ find
+CameraStateSetPerspective(newState, transform, aFOV, flAspectRatioToUse,
+@@ replace
+float D3ModMenuFOV(float, float); CameraStateSetPerspective(newState, transform, D3ModMenuFOV(aFOV, flAspectRatioToUse), flAspectRatioToUse,
+@@ end
+
+@@ patch mod
+@@ find
+CameraStateSetPerspective(newStateTarget, newTransform, aFOV, flAspectRatioToUse,
+@@ replace
+float D3ModMenuFOV(float, float); CameraStateSetPerspective(newStateTarget, newTransform, D3ModMenuFOV(aFOV, flAspectRatioToUse), flAspectRatioToUse,
+@@ end

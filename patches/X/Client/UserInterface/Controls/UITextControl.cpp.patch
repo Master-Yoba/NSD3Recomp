@@ -1,0 +1,12 @@
+# Patches to the decomp's src/X/Client/UserInterface/Controls/UITextControl.cpp (docs/PATCHES.md).
+
+# Text size (setting text_size, at the next start; Options > Video): the game adds the
+# global gnFontBoost to every text's font size (UIText::GetFontSize), and nothing in the
+# game sets it. The fonts are drawn from fixed glyph sets, so a size between two of them
+# takes the next one up; text that must fit its box (shrink-to-fit) still steps back down.
+@@ patch mod
+@@ find
+    ptTextControlGlobals->tStringAllocator.Initialize(STRING_ALLOCATOR_BLOCK_SIZE, STRING_ALLOCATOR_BLOCK_COUNT, NULL);
+@@ replace
+    ptTextControlGlobals->tStringAllocator.Initialize(STRING_ALLOCATOR_BLOCK_SIZE, STRING_ALLOCATOR_BLOCK_COUNT, NULL); gnFontBoost = d3_mod_start_int("text_size", 0); if (gnFontBoost < 0 || gnFontBoost > 8) gnFontBoost = 0;
+@@ end

@@ -1,0 +1,20 @@
+# Patches to the decomp's src/X/Client/UserInterface/Console/UIConsoleWhatsNewNX64.cpp (docs/PATCHES.md).
+
+# From the PS4's data, the What's New pages the Switch version shows at the first start (the
+# "New on Nintendo Switch" panel, and the pages on patches and the Necromancer, whose Season
+# Features tab is the only way to the season's page) are not opened. Issue #28;
+# src/mods/switch_pages.cpp.
+@@ patch mod
+@@ find
+#include "../../../../BlizzardCore/Include/Blizzard/Types.h"
+@@ replace
+#include "../../../../BlizzardCore/Include/Blizzard/Types.h"
+bool D3ModNonSwitchData();  // src/mods/switch_pages.cpp
+@@ end
+
+@@ patch mod
+@@ find
+    return Prefs::GetWhatsNewSeenNX64() < LATEST_WHATS_NEW_VERSION_NX64;
+@@ replace
+    return !D3ModNonSwitchData() && Prefs::GetWhatsNewSeenNX64() < LATEST_WHATS_NEW_VERSION_NX64;
+@@ end

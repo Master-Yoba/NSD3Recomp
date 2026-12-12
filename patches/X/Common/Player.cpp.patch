@@ -1,0 +1,56 @@
+# Patches to the decomp's src/X/Common/Player.cpp (docs/PATCHES.md).
+
+# A new player's message ends with two amiibo times, which the PS4's does not have.
+@@ patch mod
+@@ when D3_MOD_PS4_LAN
+@@ find
+static const TypeDescriptorField PlayerKickTimerMessage_Fields[4] = {
+@@ replace
+// LAN play with a PS4: the same without the two amiibo times (D3_MOD_PS4_LAN).
+static const struct NewPlayerMessagePs4Fields
+{
+    TypeDescriptorField m_tFields[21];
+    NewPlayerMessagePs4Fields()
+    {
+        for (int32 i = 0; i < 20; ++i)
+            m_tFields[i] = NewPlayerMessage_Fields[i];
+        m_tFields[20] = NewPlayerMessage_Fields[22];
+    }
+} s_tNewPlayerMessagePs4Fields;
+ComplexTypeDescriptor TypeDescriptor_NewPlayerMessagePs4("NewPlayerMessagePs4", 0, s_tNewPlayerMessagePs4Fields.m_tFields, 21, NULL, 0x80, NULL, NULL, NULL, NULL);
+const XTypeDescriptor * DT_NEW_PLAYER_MESSAGE_PS4 = &TypeDescriptor_NewPlayerMessagePs4;
+
+static const TypeDescriptorField PlayerKickTimerMessage_Fields[4] = {
+@@ end
+
+@@ patch mod
+@@ when D3_MOD_LOOSE_FILES
+@@ find
+        return (tPlayer.tHeroStateData.tSavedData.m_ActivatedWaypoints >> nWaypointNumber) & 1;
+@@ replace
+        bool D3ModHideoutIsWaypoint(int32);
+        if (D3ModHideoutIsWaypoint(nWaypointNumber))
+        {
+            return TRUE;
+        }
+        return (tPlayer.tHeroStateData.tSavedData.m_ActivatedWaypoints >> nWaypointNumber) & 1;
+@@ end
+
+# All followers at once (always built; setting all_followers, issue #107; src/mods/followers.cpp).
+# The game keeps one follower out and finds it as the first in the hero's pets
+# (PlayerGetHireling). With the setting on, the other followers the hero has met come out
+# beside it (D3ModFollowersUpdate, from D3ModCheatsUpdate; D3ModFollowersSpawn is appended to
+# SHireling.cpp). The places where every follower counts go through all of them
+# (D3ModFollowersList, which is the game's one follower with the setting off): levelling up,
+# saving their gear and skills, gear and skill changes, being dismissed (the follower screen's
+# Dismiss sends them all away), revived with the hero, sent off for a Greater Rift or a world
+# going away, and the town follower standing aside. PlayerGetHireling answers with
+# D3ModFollowersPick: on the server the hero's chosen follower, on the client the one the
+# follower screen shows; its triggers switch between them.
+@@ patch mod
+@@ find
+    return PlayerGetFirstPet(idACDPlayer, PETTYPE_HIRELING, nPos);
+@@ replace
+    const ACDID idD3First = PlayerGetFirstPet(idACDPlayer, PETTYPE_HIRELING, nPos);
+    return idD3First == ACDID_INVALID ? idD3First : (ACDID)D3ModFollowersPick((int)idACDPlayer, (int)idD3First);
+@@ end

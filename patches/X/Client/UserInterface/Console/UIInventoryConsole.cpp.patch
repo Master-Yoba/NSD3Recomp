@@ -1,0 +1,57 @@
+# Patches to the decomp's src/X/Client/UserInterface/Console/UIInventoryConsole.cpp (docs/PATCHES.md).
+
+@@ patch port
+@@ find
+BOOL ItemIsAddSocketsItem(const ActorCommonData & tACDItem);
+@@ replace
+BOOL ItemIsAddSocketsItem(const ActorCommonData & tACDItem); extern "C" { int gnD3TargetedUseType = 0; } static BOOL sD3IsTargetedUseItem(const ActorCommonData & tACDItem) { if (!tACDItem.IsItem()) return FALSE; const int32 eType = (int32)ItemGetUseType(tACDItem); return eType == ITEM_USE_ADD_SOCKETS || eType == 71 || eType == 72; } static const char * sD3TargetedUseLabel(const ACDID idItem) { ActorCommonData * ptACDItem = ACDTryToGet(idItem); return ptACDItem && ItemGetUseType(*ptACDItem) != ITEM_USE_ADD_SOCKETS ? "ConsoleInventory:Use" : "ConsoleInventory:AddSocketsButton"; }
+@@ end
+
+@@ patch port
+@@ find
+ItemIsAddSocketsItem(*ptACDItem) && !ItemIsUnidentified(*ptACDItem)
+@@ replace
+sD3IsTargetedUseItem(*ptACDItem) && !ItemIsUnidentified(*ptACDItem)
+@@ end
+
+@@ patch port
+@@ find
+ACTION_BEGIN_ADDING_SOCKETS, StringListFetch("ConsoleInventory:AddSocketsButton").str()
+@@ replace
+ACTION_BEGIN_ADDING_SOCKETS, StringListFetch(sD3TargetedUseLabel(GetSelectedItem())).str()
+@@ end
+
+@@ patch port
+@@ find
+ACTION_END_ADDING_SOCKETS, StringListFetch("ConsoleInventory:AddSocketsButton").str()
+@@ replace
+ACTION_END_ADDING_SOCKETS, StringListFetch(sD3TargetedUseLabel(tAddSocketsView.GetAddSocketsItem())).str()
+@@ end
+
+@@ patch port
+@@ find
+    tItemsProvider.SetFilter(FILTER_CAN_ADD_SOCKETS_WEAPONS);
+@@ replace
+    { ActorCommonData * ptACDD3Use = ACDTryToGet(idAddSocketsItem); gnD3TargetedUseType = ptACDD3Use ? (int)ItemGetUseType(*ptACDD3Use) : 0; } tItemsProvider.SetFilter(FILTER_CAN_ADD_SOCKETS_WEAPONS);
+@@ end
+
+@@ patch port
+@@ find
+    if (ItemHasSockets(*ptACDItem))
+@@ replace
+    if (ItemGetUseType(*ptACDItemToUse) == ITEM_USE_ADD_SOCKETS && ItemHasSockets(*ptACDItem))
+@@ end
+
+@@ patch port
+@@ find
+            tAddSocketsView.StartAddingSockets();
+@@ replace
+            if (ItemGetUseType(*ptACDItemToUse) != ITEM_USE_ADD_SOCKETS) { CACDInventoryRequestUse(*ptACDItemToUse, ptACDItem->id, TRUE, ptPlayer); SoundManager::PlaySound(GlobalSNOGet(GLOBALSNO_SOUND_SELECT_GENERIC), cgtPSODefaults); BackUpAddSocketsFlow(); break; } tAddSocketsView.StartAddingSockets();
+@@ end
+
+@@ patch port
+@@ find
+        if (tAddSocketsView.GetAddSocketsRecipient() != ACDID_INVALID)
+@@ replace
+        if (tAddSocketsView.GetAddSocketsRecipient() != ACDID_INVALID && ACDTryToGet(tAddSocketsView.GetAddSocketsItem()) && ItemGetUseType(*ACDTryToGet(tAddSocketsView.GetAddSocketsItem())) != ITEM_USE_ADD_SOCKETS) AddSocketsToItem(); else if (tAddSocketsView.GetAddSocketsRecipient() != ACDID_INVALID)
+@@ end

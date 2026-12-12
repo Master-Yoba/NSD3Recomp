@@ -1,0 +1,17 @@
+# Patches to the decomp's src/X/Client/SubObjectGfx.cpp (docs/PATCHES.md).
+
+# Two placements of 1024 (one per shadow technique); after the first patch the indented
+# one is the only 1024 left.
+@@ patch mod
+@@ find
+            ptSubObjectGlobals->nShadowMapTexWidth = 1024;
+@@ replace
+            int D3ModShadowSize(); ptSubObjectGlobals->nShadowMapTexWidth = D3ModShadowSize();
+@@ end
+
+@@ patch mod
+@@ find
+        ptSubObjectGlobals->nShadowMapTexWidth = 1024;
+@@ replace
+        int D3ModShadowSize(); ptSubObjectGlobals->nShadowMapTexWidth = D3ModShadowSize();
+@@ end

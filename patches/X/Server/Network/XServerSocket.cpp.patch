@@ -1,0 +1,19 @@
+# Patches to the decomp's src/X/Server/Network/XServerSocket.cpp (docs/PATCHES.md).
+
+@@ patch port
+@@ when D3_HEADLESS_HOST
+@@ find
+        tServerSocket.ptConnection = ptConnection;
+@@ replace
+        tServerSocket.ptConnection = ptConnection;
+        fputs("server: the game server took a player's connection\n", stderr);
+@@ end
+
+@@ patch port
+@@ when D3_HEADLESS_HOST
+@@ find
+    sgtAppGlobals.ptXServerAppGlobals->bListening = TRUE;
+@@ replace
+    sgtAppGlobals.ptXServerAppGlobals->bListening = TRUE;
+    fputs("server: the game server is listening\n", stderr);
+@@ end

@@ -1,0 +1,21 @@
+# Patches to the decomp's src/X/Client/UserInterface/Console/UIConsoleStartScreen.cpp (docs/PATCHES.md).
+
+# The headless LAN host (D3_HEADLESS_HOST): nobody presses anything, so the start screen
+# signs in by itself and the main menu switches to Local Communication, then continues into
+# the game once local wireless is up. Guests join it through the normal LAN play menus.
+@@ patch port
+@@ when D3_HEADLESS_HOST
+@@ find
+void OnUpdate(
+    const UIID &)
+{
+@@ replace
+void OnUpdate(
+    const UIID & d3HostId)
+{
+    if (!s_bSigningIn && !::Console::Screens::IsScreenTransitioning() &&
+        !::Console::Screens::GetModalNotificationManager().IsNotificationShowing())
+    {
+        OnButtonPress(d3HostId, 0);
+    }
+@@ end

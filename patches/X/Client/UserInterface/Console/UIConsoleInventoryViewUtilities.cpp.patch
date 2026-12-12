@@ -1,0 +1,53 @@
+# Patches to the decomp's src/X/Client/UserInterface/Console/UIConsoleInventoryViewUtilities.cpp (docs/PATCHES.md).
+
+# Item tooltips (console): a line for the corruption, after the item's properties.
+# (Patch text is one line: CMake drops newlines in a custom command's arguments.)
+@@ patch mod
+@@ find
+        sTextSections[nCurrentSection] += sAffixes;
+@@ replace
+        sTextSections[nCurrentSection] += sAffixes; { void D3ModCorruptTooltip(const ActorCommonData &, CRefString &); D3ModCorruptTooltip(*ptACDItem, sTextSections[nCurrentSection]); }
+@@ end
+
+# Anointed item level (src/mods/mod_rows.h): show the real required level in parentheses when
+# the Altar of Rites power lowers it to 1.
+@@ patch mod
+@@ find
+        int32 nLevel = ItemGetLevelRequirement(tACDItem.hGB.gbid, &tACDItem, FALSE);
+        if (nLevel > 0)
+@@ replace
+        int32 nLevel = ItemGetLevelRequirement(tACDItem.hGB.gbid, &tACDItem, FALSE);
+        const int32 nRawLevel = nLevel;
+        if (nLevel > 0)
+@@ end
+
+@@ patch mod
+@@ find
+            sText = LocalizedSprintf(StringListFetch(sLabel.str()).str(), UnicodeText::FormatNumber(nLevel, TRUE, FNS_NORMAL, FALSE).str(), NULL);
+@@ replace
+            sText = LocalizedSprintf(StringListFetch(sLabel.str()).str(), UnicodeText::FormatNumber(nLevel, TRUE, FNS_NORMAL, FALSE).str(), NULL);
+            if (d3_mod_on("anointed_item_level") && nLevel == 1 && nRawLevel > 1)
+                sText = CRefString().Format("%s {c:ffffffff}(%d)", sText.str(), nRawLevel);
+@@ end
+
+# Anointed level in the inventory detail/tooltip as well as the list row.
+@@ patch mod
+@@ find
+    int32 nRequiredLevel = ItemGetLevelRequirement(ptACDItem->GetGBHandle().gbid, ptACDItem, FALSE);
+@@ replace
+    int32 nRequiredLevel = ItemGetLevelRequirement(ptACDItem->GetGBHandle().gbid, ptACDItem, FALSE);
+    const int32 nRawDetailLevel = nRequiredLevel;
+@@ end
+
+@@ patch mod
+@@ find
+        sRequiredLevel = LocalizedSprintf(
+            StringListFetch("ConsoleInventory:ItemRequiredLevel").str(),
+            UnicodeText::FormatNumber(nRequiredLevel, TRUE, FNS_NORMAL, FALSE).str(), NULL);
+@@ replace
+        sRequiredLevel = LocalizedSprintf(
+            StringListFetch("ConsoleInventory:ItemRequiredLevel").str(),
+            UnicodeText::FormatNumber(nRequiredLevel, TRUE, FNS_NORMAL, FALSE).str(), NULL);
+        if (d3_mod_on("anointed_item_level") && nRequiredLevel == 1 && nRawDetailLevel > 1)
+            sRequiredLevel += CRefString().Format(" {c:ffffffff}(%d)", nRawDetailLevel);
+@@ end

@@ -1,0 +1,132 @@
+# Patches to the decomp's src/X/Server/SNPC.cpp (docs/PATCHES.md).
+
+# Tyrael in a town takes that act's bounties; the hideout's takes every act's.
+@@ patch mod
+@@ when D3_MOD_LOOSE_FILES
+@@ find
+    Actor * ptActor = ActorTryToGet((ActorID)tACDNPC.idOwner);
+    if (ptActor && ptActor->snoConvList != SNO_NONE)
+@@ replace
+    SNO D3ModHideoutTurnIn(const ActorCommonData &, int32);
+    for (int32 nAct = 1; nAct <= 4; nAct++)
+    {
+        const SNO snoTurnIn = D3ModHideoutTurnIn(tACDNPC, nAct);
+        if (snoTurnIn != SNO_NONE)
+            tConvArray.push_back(snoTurnIn);
+    }
+    Actor * ptActor = ActorTryToGet((ActorID)tACDNPC.idOwner);
+    if (ptActor && ptActor->snoConvList != SNO_NONE)
+@@ end
+
+@@ patch mod
+@@ find
+    ACDID idACDHireling = PlayerGetHireling(tACDPlayer.id);
+    if (idACDHireling != ACDID_INVALID)
+    {
+        ActorCommonData & tACDHireling = ACDGet(idACDHireling);
+        NPCHandleDismissal(tACDHireling, bPlayerDismissed, bDisplayChatMessage);
+    }
+@@ replace
+    int arnD3Followers[8];
+    const int nD3Followers = D3ModFollowersList((int)(tACDPlayer.id), arnD3Followers, 8);
+    for (int iD3Follower = 0; iD3Follower < nD3Followers; iD3Follower++)
+    {
+    ACDID idACDHireling = (ACDID)arnD3Followers[iD3Follower];
+    if (idACDHireling != ACDID_INVALID)
+    {
+        ActorCommonData & tACDHireling = ACDGet(idACDHireling);
+        NPCHandleDismissal(tACDHireling, bPlayerDismissed, bDisplayChatMessage);
+    }
+    }
+@@ end
+
+@@ patch mod
+@@ find
+            ACDID idACDCurrentHireling = PlayerGetHireling(ptPlayer->idPlayerACD);
+            ActorCommonData * ptACDCurrentHireling = ACDTryToGet(idACDCurrentHireling);
+            if (ptACDCurrentHireling)
+            {
+                HirelingClass eClass = HirelingGetClass(*ptACDCurrentHireling); if (eClass == eHirelingClass) return TRUE;
+            }
+@@ replace
+            int arnD3Followers[8];
+            const int nD3Followers = D3ModFollowersList((int)ptPlayer->idPlayerACD, arnD3Followers, 8);
+            for (int iD3Follower = 0; iD3Follower < nD3Followers; iD3Follower++)
+            {
+            ActorCommonData * ptACDCurrentHireling = ACDTryToGet((ACDID)arnD3Followers[iD3Follower]);
+            if (ptACDCurrentHireling)
+            {
+                HirelingClass eClass = HirelingGetClass(*ptACDCurrentHireling); if (eClass == eHirelingClass) return TRUE;
+            }
+            }
+@@ end
+
+@@ patch mod
+@@ find
+                PowerStart(tACDPet.id, GlobalSNOGet(GLOBALSNO_POWERS_HIRELING_DISMISS), tTarget);
+@@ replace
+                PowerStart(tACDPet.id, GlobalSNOGet(GLOBALSNO_POWERS_HIRELING_DISMISS), tTarget);
+                {
+                    // All followers at once: the others leave with it.
+                    int arnD3Followers[8];
+                    const int nD3Followers = D3ModFollowersList((int)tACDPlayer.id, arnD3Followers, 8);
+                    for (int iD3Follower = 0; iD3Follower < nD3Followers; iD3Follower++)
+                    {
+                        const ACDID idD3Follower = (ACDID)arnD3Followers[iD3Follower];
+                        if (idD3Follower != tACDPet.id && ACDTryToGet(idD3Follower))
+                        {
+                            Target tD3Target;
+                            tD3Target.InitializeFromACD(idD3Follower, FALSE, FALSE);
+                            PowerStart(idD3Follower, GlobalSNOGet(GLOBALSNO_POWERS_HIRELING_DISMISS), tD3Target);
+                        }
+                    }
+                }
+@@ end
+
+@@ patch mod
+@@ find
+    sHandleNPCMenu(tACDNPC, tACDPlayer, ePreferredMenu, bSkipAllConversations);
+@@ replace
+    { BOOL D3ModPvpVendorOperate(ActorCommonData &, ActorCommonData &); if (D3ModPvpVendorOperate(tACDNPC, tACDPlayer)) return; } sHandleNPCMenu(tACDNPC, tACDPlayer, ePreferredMenu, bSkipAllConversations);
+@@ end
+
+# MysticStoryOrder: the server hides town NPCs per player in NPCShouldBeHiddenForClient. A
+# crafter's marker can be "hidden until unlocked", shown once its quest range is reached or
+# the account has the crafter; since 2.x the Mystic is unlocked for the account from the
+# start, so she stands in every town. In a story game the tweak hides her before Act V, and
+# in Act V leaves it to her marker's quest range alone (not the account's unlock).
+@@ patch mod
+@@ find
+#include "SNPC.h"
+@@ replace
+#include "SNPC.h"
+#include <stdio.h>
+#include "../Common/Crafting/ItemCraftingSwig.h"
+@@ end
+
+@@ patch mod
+@@ find
+    if (eHirelingClass != HC_NONE)
+    {
+
+        Player * ptOwner = tACD.GetPetOwnerPlayer();
+@@ replace
+    if (eHirelingClass == HC_NONE && d3_mod_has("qol", "MysticStoryOrder") && !GameIsOpenWorld() && NPCGetCrafterType(tACD) == CRAFTER_TYPE_MYSTIC)
+    {
+        const Act eD3ModAct = GameGetCurrentAct();
+        static int32 snD3ModLogged = -2;
+        if (snD3ModLogged != (int32)eD3ModAct * 4 + (bHideUntilUnlocked ? 2 : 0) + (snoQuestRangeUnlock != SNO_NONE ? 1 : 0))
+        {
+            snD3ModLogged = (int32)eD3ModAct * 4 + (bHideUntilUnlocked ? 2 : 0) + (snoQuestRangeUnlock != SNO_NONE ? 1 : 0);
+            fprintf(stderr, "mystic story order: act %d, hidden until unlocked %d, quest range %d\n", (int)eD3ModAct, (int)bHideUntilUnlocked, (int)snoQuestRangeUnlock);
+        }
+        if (eD3ModAct >= ACT_1 && eD3ModAct < ACT_5)
+            return TRUE;
+        if (eD3ModAct == ACT_5 && bHideUntilUnlocked && snoQuestRangeUnlock != SNO_NONE)
+            return !QuestRangeEvaluate(snoQuestRangeUnlock, NULL);
+    }
+    if (eHirelingClass != HC_NONE)
+    {
+
+        Player * ptOwner = tACD.GetPetOwnerPlayer();
+@@ end

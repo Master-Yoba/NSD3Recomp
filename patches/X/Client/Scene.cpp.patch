@@ -1,0 +1,18 @@
+# Patches to the decomp's src/X/Client/Scene.cpp (docs/PATCHES.md).
+
+# The client draws at most 2560 scene sub-objects a frame and stops the game past that;
+# a camera looking over a whole loaded world sees far more, so the list (moved off the
+# stack, as it is now ~4 MB) holds 32768.
+@@ patch port
+@@ find
+    ThreadedSubObjectInfo arThreadedSubObjectInfo[2560];
+@@ replace
+    static ThreadedSubObjectInfo arThreadedSubObjectInfo[32768];
+@@ end
+
+@@ patch port
+@@ find
+        if (nVisibleSubObjectCount >= 2560)
+@@ replace
+        if (nVisibleSubObjectCount >= 32768)
+@@ end

@@ -1,0 +1,9 @@
+# Patches to the decomp's src/X/Common/Gizmo.cpp (docs/PATCHES.md).
+
+@@ patch mod
+@@ when D3_MOD_LOOSE_FILES
+@@ find
+            int32 nWaypointNumber = ActGetWaypointByLevelArea(snoLevelArea, 0);
+@@ replace
+            int32 D3ModHideoutWaypoint(SNO, int32); int32 nWaypointNumber = D3ModHideoutWaypoint(snoLevelArea, ActGetWaypointByLevelArea(snoLevelArea, 0));
+@@ end

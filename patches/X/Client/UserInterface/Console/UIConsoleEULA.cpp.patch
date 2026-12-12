@@ -1,0 +1,31 @@
+# Patches to the decomp's src/X/Client/UserInterface/Console/UIConsoleEULA.cpp (docs/PATCHES.md).
+
+# A save folder whose profile never accepted the licence agreement would show it, and the
+# start screen would sign in again forever: the server stops and says why instead (it does
+# not accept it for anyone). Host Server copies the player's own saves, which have.
+@@ patch port
+@@ when D3_HEADLESS_HOST
+@@ find
+#include "../../../Common/SNO/SNOName.h"
+
+@@ replace
+#include <stdio.h>
+#include <stdlib.h>
+#include "../../../Common/SNO/SNOName.h"
+
+@@ end
+
+@@ patch port
+@@ when D3_HEADLESS_HOST
+@@ find
+    return nAccepted != 0;
+@@ replace
+    if (nAccepted != 0 && getenv("D3_HEADLESS"))
+    {
+        fputs("server: this save folder's profile has not accepted the game's licence agreement; play the "
+              "game once with it (Host Server copies your own saves), then start the server again\n", stderr);
+        fflush(stderr);
+        exit(1);
+    }
+    return nAccepted != 0;
+@@ end
