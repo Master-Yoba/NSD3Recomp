@@ -1,0 +1,34 @@
+# Patches to the decomp's src/X/Client/UserInterface/Console/UIConsoleWaypointMap.cpp (docs/PATCHES.md).
+
+@@ patch mod
+@@ when D3_MOD_LOOSE_FILES
+@@ find
+static void sShowWorldMap();
+
+@@ replace
+static void sShowWorldMap();
+Act D3ModZoneMapAct(SNO, Act);
+
+@@ end
+
+@@ patch mod
+@@ when D3_MOD_LOOSE_FILES
+@@ find
+        eResult = LevelAreaGetAct(snoLastWaypointLevelArea);
+
+@@ replace
+        eResult = D3ModZoneMapAct(snoLastWaypointLevelArea, LevelAreaGetAct(snoLastWaypointLevelArea));
+
+@@ end
+
+@@ patch mod
+@@ when D3_MOD_LOOSE_FILES
+@@ find
+        return "WaypointMap_ButtonAct5Up";
+    }
+@@ replace
+        return "WaypointMap_ButtonAct5Up";
+    case 500:
+        return "WaypointMap_ButtonTownUp";
+    }
+@@ end

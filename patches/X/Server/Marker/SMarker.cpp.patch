@@ -1,0 +1,35 @@
+# Patches to the decomp's src/X/Server/Marker/SMarker.cpp (docs/PATCHES.md).
+
+# A zone of the player's: how many monsters it has, and no chest on top of the things in it.
+@@ patch mod
+@@ when D3_MOD_LOOSE_FILES
+@@ find
+    POS posSpawnGroupIndexes = tLevelArea.listSpawnGroupIndexes.GetHeadPosition();
+@@ replace
+    float D3ModZoneDensity(SNO);
+    flSpawnDensityMult *= D3ModZoneDensity(LevelAreaGetSNO(idLevelArea));
+    POS posSpawnGroupIndexes = tLevelArea.listSpawnGroupIndexes.GetHeadPosition();
+@@ end
+
+@@ patch mod
+@@ when D3_MOD_LOOSE_FILES
+@@ find
+    uint32 dwActorAddFlags = 0x10;
+@@ replace
+    float D3ModZoneDensity(SNO);
+    if (D3ModZoneDensity(tInstance.snoLevelAreaOrig) <= 0)
+        return TRUE;
+    uint32 dwActorAddFlags = 0x10;
+@@ end
+
+# A zone's "monster" lines: some of its ordinary groups are another monster.
+@@ patch mod
+@@ when D3_MOD_LOOSE_FILES
+@@ find
+    tActorAdd.snoActor = tActorAdd.tSNOName.snoHandle;
+@@ replace
+    void D3ModZoneSpawn(SNO, int32, SNOName &);
+    if (bSuccess)
+        D3ModZoneSpawn(LevelAreaGetSNO(idLevelArea), tItem.eMonsterRarity, tActorAdd.tSNOName);
+    tActorAdd.snoActor = tActorAdd.tSNOName.snoHandle;
+@@ end

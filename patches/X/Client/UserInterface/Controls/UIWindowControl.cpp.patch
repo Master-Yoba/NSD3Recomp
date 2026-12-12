@@ -1,0 +1,16 @@
+# Patches to the decomp's src/X/Client/UserInterface/Controls/UIWindowControl.cpp (docs/PATCHES.md).
+
+# SetCenterOnParent and the texture-frame setters are declared in UIWindowControl.h but
+# have no definitions in the decomp build; supply the trivial ones the BAG tiles rely on.
+# Remove these definitions if the decomp ever provides its own.
+@@ append port
+void UIWindow::SetCenterOnParent(UICenterOnParent eCenter) { m_eCenterOnParent = eCenter; }
+@@ end
+
+@@ append port
+void UIWindow::SetTextureFrameScale(Vector2D vecScale) { m_vecTexScale = vecScale; }
+@@ end
+
+@@ append port
+void UIWindow::SetTextureFrameOffset(Vector2D vecOffset) { m_vecTexOffset = vecOffset; }
+@@ end

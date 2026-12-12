@@ -1,0 +1,27 @@
+# Patches to the decomp's src/X/Common/SceneCommon.cpp (docs/PATCHES.md).
+
+@@ patch mod
+@@ find
+    Frustum::ComputeCorners(wpLookFrom, wpLookTo, cgwvZAxis, aFOV, cflAspectRatio,
+@@ replace
+    float D3ModSceneView(float &, float); const float flD3Aspect = D3ModSceneView(aFOV, cflAspectRatio);
+    Frustum::ComputeCorners(wpLookFrom, wpLookTo, cgwvZAxis, aFOV, flD3Aspect,
+@@ end
+
+# A scene the builder takes away is not to come back for something that still stands on it:
+# the clients would be told of it, and then told that a scene that is gone is gone.
+@@ patch port
+@@ when D3_MOD_LOOSE_FILES
+@@ find
+        SceneCommonDataActivate(ptSCDParent->idSScene);
+    }
+
+    if (ptSCD->dwSceneFlags & (1 << SCENE_ACTIVATED))
+
+@@ replace
+        SceneCommonDataActivate(ptSCDParent->idSScene);
+    }
+
+    if (ptSCD->dwSceneFlags & ((1 << SCENE_ACTIVATED) | (1 << SCENE_FLAGGED_FOR_DELETE)))
+
+@@ end

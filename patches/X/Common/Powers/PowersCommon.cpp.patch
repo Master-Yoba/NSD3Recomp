@@ -1,0 +1,15 @@
+# Patches to the decomp's src/X/Common/Powers/PowersCommon.cpp (docs/PATCHES.md).
+
+# No cooldown (setting no_cooldown, issue 171): heroes' skills never go on cooldown and
+# charges come back at once (src/mods/cheats.cpp, D3ModNoCooldown). The four places the
+# Switch cheat zeroes: the casting cooldown, both script cooldowns (beside the game's own
+# god-mode check) and the recharge time of skills with charges.
+@@ patch mod
+@@ find
+uint32 PowerGetCastingCooldown(AutoPowerDefinitionR pdefPower, const ActorCommonData & tACD) {
+@@ replace
+bool D3ModNoCooldown(const ActorCommonData & tACD);
+uint32 PowerGetCastingCooldown(AutoPowerDefinitionR pdefPower, const ActorCommonData & tACD) {
+    if (D3ModNoCooldown(tACD))
+        return 0;
+@@ end

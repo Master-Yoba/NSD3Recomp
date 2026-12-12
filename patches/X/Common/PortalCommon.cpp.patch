@@ -1,0 +1,12 @@
+# Patches to the decomp's src/X/Common/PortalCommon.cpp (docs/PATCHES.md).
+
+# A zone's door to the town is labelled with the town of the zone's act.
+@@ patch mod
+@@ when D3_MOD_LOOSE_FILES
+@@ find
+    SigmaMemoryCopy(tACD.ptResolvedDest, &tDest, sizeof(ResolvedPortalDestination));
+@@ replace
+    SigmaMemoryCopy(tACD.ptResolvedDest, &tDest, sizeof(ResolvedPortalDestination));
+    void D3ModZoneDoor(const ActorCommonData &, ResolvedPortalDestination &);
+    D3ModZoneDoor(tACD, *tACD.ptResolvedDest);
+@@ end

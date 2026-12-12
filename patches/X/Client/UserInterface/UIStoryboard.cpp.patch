@@ -1,0 +1,83 @@
+# Patches to the decomp's src/X/Client/UserInterface/UIStoryboard.cpp (docs/PATCHES.md).
+
+@@ patch port
+@@ find
+UIWindow & UI_GetWindowFromID(const UIID & id);
+UIBlinker & UI_GetBlinkerFromID(const UIID & id);
+BOOL UI_TestID(const UIID & id);
+@@ replace
+UIWindow & UI_GetWindowFromID(const UIID & id);
+UIBlinker & UI_GetBlinkerFromID(const UIID & id);
+BOOL UI_TestID(const UIID & id);
+UIControl & UI_GetControlFromID(const UIID & id);
+@@ end
+
+@@ patch mod
+@@ find
+static void sHandleInt32Animation(float flT, UIInt32Animation & tInt32Animation, UIAnimationProperty eProperty, const UIID & tControlId, float flScaleFactor)
+@@ replace
+static BOOL sAncestorIsCosmeticsRow(const UIID & idAncestor)
+{
+    const UIID idBackgrounds = UIIDCreateFromParent(idAncestor, ".LayoutRoot.Backgrounds");
+    if (!UI_TestID(idBackgrounds)) return FALSE;
+    UIControl & tControl = UI_GetControlFromID(idBackgrounds);
+    if (!tControl.IsType(37)) return FALSE;
+    const UIControlGroup & tGroup = static_cast<const UIControlGroup &>(tControl);
+    static const char * const s_aszCosmeticBackgrounds[] = {".Wings", ".Pets", ".Pennants", ".Portraits"};
+    for (uint32 i = 0; i < tGroup.GetChildList().size(); i++)
+    {
+        const UIControlItem & tChild = tGroup.GetChildList()[i];
+        if (!UI_TestID(tChild.id) || !UI_GetControlFromID(tChild.id).IsItselfActive()) continue;
+        for (uint32 j = 0; j < 4; j++)
+        {
+            if (tChild.id == UIIDCreateFromParent(idBackgrounds, s_aszCosmeticBackgrounds[j])) return TRUE;
+        }
+    }
+    return FALSE;
+}
+static BOOL sIsInventoryListControl(const UIID & tControlId)
+{
+    if (!d3_mod_on("compact_inventory")) return FALSE;
+    static const UIID s_idInventoryList = UIIDCreate("Root.NormalLayer.ConsoleInventoryRing_main.LayoutRoot.InventoryList.ItemList");
+    static const UIID s_idFollowerList = UIIDCreate("Root.NormalLayer.ConsoleFollowerInventoryRing_main.LayoutRoot.InventoryPanel.InventoryList.ItemList");
+    static const UIID s_idStashList = UIIDCreate("Root.NormalLayer.ConsoleInventoryRing_main.LayoutRoot.MerchantList.ItemList");  // stash panel
+    if (!UI_TestID(tControlId)) return FALSE;
+    UIID idParent = UI_GetControlFromID(tControlId).GetParent();
+    while (idParent != GetUIIDNone() && idParent != cgUIIDRoot)
+    {
+        if (sAncestorIsCosmeticsRow(idParent)) return FALSE;  // cosmetics rows keep vanilla size, selection animation included
+        if (idParent == s_idInventoryList || idParent == s_idFollowerList || idParent == s_idStashList) return TRUE;
+        if (!UI_TestID(idParent)) break;
+        idParent = UI_GetControlFromID(idParent).GetParent();
+    }
+    return FALSE;
+}
+static void sHandleInt32Animation(float flT, UIInt32Animation & tInt32Animation, UIAnimationProperty eProperty, const UIID & tControlId, float flScaleFactor)
+@@ end
+
+@@ patch mod
+@@ find
+    nValue = Math::FloatToInt(flScaleFactor * nValue);
+@@ replace
+    nValue = Math::FloatToInt(flScaleFactor * nValue);
+    if (sIsInventoryListControl(tControlId) && (eProperty == APROP_TOP || eProperty == APROP_HEIGHT))
+        nValue = Math::FloatToInt(nValue * 0.8f);
+@@ end
+
+@@ patch mod
+@@ find
+    flValue *= flScaleFactor;
+@@ replace
+    flValue *= flScaleFactor;
+    if (sIsInventoryListControl(tControlId) && (eProperty == APROP_TOP || eProperty == APROP_HEIGHT))
+        flValue *= 0.8f;
+@@ end
+
+@@ patch mod
+@@ find
+    vecValue *= flScaleFactor;
+@@ replace
+    vecValue *= flScaleFactor;
+    if (sIsInventoryListControl(tControlId))
+        vecValue.y *= 0.8f;
+@@ end

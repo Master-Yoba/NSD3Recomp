@@ -1,0 +1,20 @@
+# Patches to the decomp's src/X/Common/Achievements/Console/ConsoleAchievements.cpp (docs/PATCHES.md).
+
+# Achievement repair (issue #182): older saves kept Solo Seasonal (set 1) awards under set 0, with
+# their set-1 criteria already met, so the challenges stayed grey. sub_7100468fe0, run on the saved
+# snapshot by the client and the server before loading it, first adds the missing set-1 records
+# (src/mods/achievement_repair.cpp). Ours only; it adds nothing to a save without the problem.
+@@ patch mod
+@@ find
+#include "../../Protobuf/Achievements.pb.h"
+@@ replace
+#include "../../Protobuf/Achievements.pb.h"
+void D3ModRepairAchievementSets(const OnlineService::AchievementsEngine::AchievementsStaticData *, D3::Achievements::Snapshot *);
+@@ end
+
+@@ patch mod
+@@ find
+extern "C" void sub_7100468fe0(const OnlineService::AchievementsEngine::AchievementsStaticData * ptStaticData, D3::Achievements::Snapshot * ptSnapshot) {
+@@ replace
+extern "C" void sub_7100468fe0(const OnlineService::AchievementsEngine::AchievementsStaticData * ptStaticData, D3::Achievements::Snapshot * ptSnapshot) { D3ModRepairAchievementSets(ptStaticData, ptSnapshot);
+@@ end

@@ -1,0 +1,122 @@
+# Patches to the decomp's src/X/Client/UserInterface/Console/UIConsolePause.cpp (docs/PATCHES.md).
+
+# Leaderboards offline (issue #221). The game opens Leaderboards only for a player signed in
+# online, which the port never is, so the pause menu's entry stayed grey in a seasonal game and
+# the main menu's More list left it out. Its Conquests tab needs no server: it lists the
+# season's conquests from the game's own challenge data, with each one's details. The pause
+# entry is always open (the game lists it only in seasonal and Challenge Rift games); the main
+# menu shows it while a season is active (the season mod). Offline, the leaderboard requests
+# answer at once with "not connected", so the lists show no entries rather than waiting on
+# Blizzard's servers, and the game shows no error for that.
+@@ patch mod
+@@ find
+            case BANNER:
+                return FALSE;
+            case NETWORK_SETTINGS:
+                return bIsPrimaryHost;
+            case LEADERBOARDS:
+                return ::Console::GamerProfile::IsSignedInOnline(::Console::GamerProfile::GetPrimaryProfileUserIndex());
+@@ replace
+            case BANNER:
+                return FALSE;
+            case NETWORK_SETTINGS:
+                return bIsPrimaryHost;
+            case LEADERBOARDS:
+                return TRUE;
+@@ end
+
+# Anchored on the closing brace of the DIFFICULTY case, not its return line, so the patch
+# holds whichever operand order the decomp writes that line in.
+@@ patch port
+@@ find
+            }
+            case NETWORK_SETTINGS:
+                return bIsPrimaryHost;
+            case LEADERBOARDS:
+                return ::Console::GamerProfile::IsSignedInOnline(::Console::GamerProfile::GetPrimaryProfileUserIndex());
+@@ replace
+            }
+            case NETWORK_SETTINGS:
+                return bIsPrimaryHost;
+            case LEADERBOARDS:
+                return TRUE;
+@@ end
+
+# On the pause menu the old Mods entry above Quit is the developer menu: call it Designer
+# Menu, and add a new Mods entry below Options that opens the mod categories.
+@@ patch mod
+@@ find
+    QUIT = 10,
+    PAUSEOPTIONS_COUNT = 11,
+@@ replace
+    QUIT = 10,
+    MODS = 11,
+    PAUSEOPTIONS_COUNT = 12,
+@@ end
+
+@@ patch mod
+@@ find
+        pauseOption.eId = DIFFICULTY;
+@@ replace
+        pauseOption.eId = MODS; pauseOption.sDisplayText = "Mods"; pauseOption.bShowLeaf = FALSE; m_menuItems.push_back(pauseOption);
+        pauseOption.eId = DIFFICULTY;
+@@ end
+
+@@ patch mod
+@@ find
+    pauseOption.eId = QUIT;
+@@ replace
+    pauseOption.eId = HELP; pauseOption.sDisplayText = "Designer Menu"; pauseOption.bShowLeaf = FALSE; m_menuItems.push_back(pauseOption);
+    pauseOption.eId = QUIT;
+@@ end
+
+@@ patch mod
+@@ find
+        case QUIT: LeaveGame(id, nControllerIndex); break;
+@@ replace
+        case MODS: SoundManager::PlaySound(GlobalSNOGet(GLOBALSNO_SOUND_PANEL_GENERIC_OPEN), cgtPSODefaults); D3ModOpenModsMenu(nControllerIndex, 1); break;
+        case HELP: Resume(); d3_mod_open_menu(nControllerIndex); break;
+        case QUIT: LeaveGame(id, nControllerIndex); break;
+@@ end
+
+# The entry, and the per-frame check that rebuilds the list when the server state changes.
+@@ patch mod
+@@ when D3_MOD_HIDE_ONLINE_ENTRIES
+@@ find
+::Console::Online::LobbyService::ShouldShowReconnectOption(sgptPauseMenuGlobals->nOpeningControllerIndex))
+@@ replace
+FALSE)
+@@ end
+
+@@ patch mod
+@@ when D3_MOD_HIDE_ONLINE_ENTRIES
+@@ find
+::Console::Online::LobbyService::ShouldShowReconnectOption(PrimaryUserIndex) != sgptPauseMenuGlobals->bIsShowingConnectOption
+@@ replace
+FALSE != sgptPauseMenuGlobals->bIsShowingConnectOption
+@@ end
+
+# Hide the corner info while the console pause menu is open; the HUD update stops then.
+@@ patch mod
+@@ find
+#include "../../../Sigma/RGBAColor.h"
+@@ replace
+#include "../../../Sigma/RGBAColor.h"
+extern "C" void D3ModCornerShow(BOOL);
+@@ end
+
+@@ patch mod
+@@ find
+    ::Console::Screens::ShowModalDialog(nControllerIndex, UIWND_PAUSE_CONSOLE, TRUE, UIWND_CONSOLE_UIRACTOR_ROOT);
+@@ replace
+    ::Console::Screens::ShowModalDialog(nControllerIndex, UIWND_PAUSE_CONSOLE, TRUE, UIWND_CONSOLE_UIRACTOR_ROOT);
+    D3ModCornerShow(FALSE);
+@@ end
+
+@@ patch mod
+@@ find
+    ::Console::Screens::CloseModalDialog(UIWND_PAUSE_CONSOLE);
+@@ replace
+    ::Console::Screens::CloseModalDialog(UIWND_PAUSE_CONSOLE);
+    D3ModCornerShow(TRUE);
+@@ end

@@ -1,0 +1,16 @@
+# Patches to the decomp's src/X/Client/Camera/Camera.cpp (docs/PATCHES.md).
+
+@@ patch mod
+@@ find
+    GfxBuildPerspectiveProjectionMatrix(cam.mProjectionUnadjusted, aFOV, flAspectRatio, flNearPlane, flFarPlane, 1);
+@@ replace
+    float D3ModTallFOV(float, float); const Angle aD3FOV = D3ModTallFOV(aFOV, flAspectRatio);
+    GfxBuildPerspectiveProjectionMatrix(cam.mProjectionUnadjusted, aD3FOV, flAspectRatio, flNearPlane, flFarPlane, 1);
+@@ end
+
+@@ patch mod
+@@ find
+    float flTanHalfFOV = Math::Tan(aFOV * 0.5f);
+@@ replace
+    float flTanHalfFOV = Math::Tan(aD3FOV * 0.5f);
+@@ end

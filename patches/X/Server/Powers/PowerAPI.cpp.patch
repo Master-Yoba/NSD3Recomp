@@ -1,0 +1,16 @@
+# Patches to the decomp's src/X/Server/Powers/PowerAPI.cpp (docs/PATCHES.md).
+
+@@ patch mod
+@@ find
+                    tACD.SetHitPoints(flHP, TRUE, TRUE);
+@@ replace
+                    { float D3ModOneHitKill(const ActorCommonData &, ACDID, float); flHP = D3ModOneHitKill(tACD, tDamage.idACDSource, flHP); } tACD.SetHitPoints(flHP, TRUE, TRUE);
+@@ end
+
+# Every hit that can proc (the same place the game rolls its own on-hit effects).
+@@ patch mod
+@@ find
+                sPowerAPI_CheckForOnHitProcs(*ptPower, *ptACDMainActor, tACDTarget, tPowerDamage.eKnockBack, tPayload.flProcScalar, flDamageDone, flHitPointDamage, &tPayload, NULL, tPowerDamage.bCriticalHit);
+@@ replace
+                sPowerAPI_CheckForOnHitProcs(*ptPower, *ptACDMainActor, tACDTarget, tPowerDamage.eKnockBack, tPayload.flProcScalar, flDamageDone, flHitPointDamage, &tPayload, NULL, tPowerDamage.bCriticalHit); { void D3ModCorruptOnHit(ActorCommonData &, ActorCommonData &, float, SNO); D3ModCorruptOnHit(*ptACDMainActor, tACDTarget, tPayload.flProcScalar, ptPower->snoPower); }
+@@ end

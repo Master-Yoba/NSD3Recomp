@@ -1,0 +1,15 @@
+# Patches to the decomp's src/X/Common/CommunityBuffs.cpp (docs/PATCHES.md).
+
+@@ patch mod
+@@ find
+"AnniversaryEnabled", false)
+@@ replace
+"AnniversaryEnabled", d3_mod_start_has("events", "Anniversary") != 0)
+@@ end
+
+@@ patch mod
+@@ find
+"EasterEggWorldEnabled", false)
+@@ replace
+"EasterEggWorldEnabled", d3_mod_start_has("events", "CowLevel") != 0)
+@@ end

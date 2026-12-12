@@ -1,0 +1,8 @@
+# Patches to the decomp's src/X/Client/Camera/CameraManager.cpp (docs/PATCHES.md).
+
+@@ patch mod
+@@ find
+        GfxProjectionMatrixSet(cam.mProjection);
+@@ replace
+        { const Matrix4x4 & D3ModFsr3Projection(int32, const Matrix4x4 &); GfxProjectionMatrixSet(D3ModFsr3Projection(nCameraIndex, cam.mProjection)); }
+@@ end

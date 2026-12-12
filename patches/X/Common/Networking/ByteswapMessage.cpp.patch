@@ -1,0 +1,41 @@
+# Patches to the decomp's src/X/Common/Networking/ByteswapMessage.cpp (docs/PATCHES.md).
+
+@@ patch mod
+@@ when D3_MOD_PS4_LAN
+@@ find
+extern const XTypeDescriptor * DT_NEW_PLAYER_MESSAGE;
+@@ replace
+extern "C" int d3_ps4_lan_active(void);
+extern const XTypeDescriptor * DT_NEW_PLAYER_MESSAGE_PS4;
+extern const XTypeDescriptor * DT_ACD_ENTER_KNOWN_MESSAGE_PS4;
+extern const XTypeDescriptor * DT_NEW_PLAYER_MESSAGE;
+@@ end
+
+@@ patch mod
+@@ when D3_MOD_PS4_LAN
+@@ find
+MESSAGE_CASE(SMSG_NEW_PLAYER, DT_NEW_PLAYER_MESSAGE, NewPlayerMessage)
+@@ replace
+MESSAGE_CASE(SMSG_NEW_PLAYER, (d3_ps4_lan_active() ? DT_NEW_PLAYER_MESSAGE_PS4 : DT_NEW_PLAYER_MESSAGE), NewPlayerMessage)
+@@ end
+
+@@ patch mod
+@@ when D3_MOD_PS4_LAN
+@@ find
+MESSAGE_CASE(SMSG_ACD_ENTER_KNOWN, DT_ACD_ENTER_KNOWN_MESSAGE, ACDEnterKnownMessage)
+@@ replace
+MESSAGE_CASE(SMSG_ACD_ENTER_KNOWN, (d3_ps4_lan_active() ? DT_ACD_ENTER_KNOWN_MESSAGE_PS4 : DT_ACD_ENTER_KNOWN_MESSAGE), ACDEnterKnownMessage)
+@@ end
+
+@@ patch mod
+@@ when D3_MOD_PS4_LAN
+@@ find
+    XDecoder::Result eResult = GenericDecode(tDecoder, pTypeDescriptor, pDecodeToBuffer, dwSize);
+@@ replace
+    XDecoder::Result eResult = GenericDecode(tDecoder, pTypeDescriptor, pDecodeToBuffer, dwSize);
+    if (eMessageType == SMSG_NEW_PLAYER && d3_ps4_lan_active())
+    {
+        ((NewPlayerMessage *)pDecodeToBuffer)->nNFPDefaultScanTime = 0;
+        ((NewPlayerMessage *)pDecodeToBuffer)->nNFPGoblinScanTime = 0;
+    }
+@@ end

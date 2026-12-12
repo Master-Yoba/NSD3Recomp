@@ -1,0 +1,85 @@
+# Patches to the decomp's src/X/Client/CGame.cpp (docs/PATCHES.md).
+
+@@ patch port
+@@ find
+void sClientCheckClock(uint32 uTicksElapsed) {
+@@ replace
+extern "C" void d3_game_clock_check(float, unsigned); extern "C" int d3_game_pause_snap(void); void sClientCheckClock(uint32 uTicksElapsed) { if (d3_game_pause_snap()) CGameGlobalsGet().flPredictedTimeDeltaCurrent = CGameGlobalsGet().flPredictedTimeDeltaDesired; d3_game_clock_check(CGameGlobalsGet().flPredictedTimeDeltaDesired - CGameGlobalsGet().flPredictedTimeDeltaCurrent, uTicksElapsed);
+@@ end
+
+@@ patch mod
+@@ find
+void CGameInitializeGame(const GameParams & tParams) {
+@@ replace
+namespace SNOManager { void D3ModDeferWaits(BOOL bDefer); void D3ModWaitDeferred(); }
+void CGameInitializeGame(const GameParams & tParams) {
+@@ end
+
+@@ patch mod
+@@ find
+        SNOPreload::InitializeForGame();
+@@ replace
+        SNOManager::D3ModDeferWaits(TRUE); SNOPreload::InitializeForGame();
+@@ end
+
+@@ patch mod
+@@ find
+        SubsystemsInitialize(sgtCGameSubsystems, sgnNumCGameSubsystems);
+@@ replace
+        SubsystemsInitialize(sgtCGameSubsystems, sgnNumCGameSubsystems); SNOManager::D3ModDeferWaits(FALSE);
+@@ end
+
+@@ patch mod
+@@ find
+        UI_GameInitialized();
+@@ replace
+        UI_GameInitialized(); SNOManager::D3ModWaitDeferred();
+@@ end
+
+@@ patch mod
+@@ find
+        PostFXFilterRender(GlobalSNOGet(GLOBALSNO_POSTFX_UPSCALE_SHADER), snoFXAAResult);
+@@ replace
+        PostFXFilterRender(GlobalSNOGet(GLOBALSNO_POSTFX_UPSCALE_SHADER), snoFXAAResult); { void D3ModFsr3Upscale(RWindow &, const IRect2D &, SNO); D3ModFsr3Upscale(tRWindow, rectViewport3D, snoFXAAResult); void D3ModSceneFilters(RWindow &, const IRect2D &); D3ModSceneFilters(tRWindow, rectViewport3D); }
+@@ end
+
+# fsr3 (setting, Vulkan renderer only, experimental): AMD FSR 3 upscaling. src/mods/fsr3.cpp draws
+# the 3D picture smaller (in the top-left part of its targets, as the Switch's variable
+# resolution does), with the main camera's projection jittered by a fraction of a pixel each
+# frame, and has the renderer (src/gfx/vulkan/vk_fsr3.cpp) build the full-size picture once the
+# game has stretched it over the window texture (the patch on the upscale line above). The
+# game's FXAA is skipped while it runs (the fxaa patch above).
+@@ patch mod
+@@ find
+    sSceneDraw(tRWindow, rectViewport3D, rgbaSkyColor);
+@@ replace
+    { void D3ModFsr3Viewport(RWindow &, IRect2D &); D3ModFsr3Viewport(tRWindow, rectViewport3D); }
+    sSceneDraw(tRWindow, rectViewport3D, rgbaSkyColor);
+@@ end
+
+# dynamic_res (setting, off unless set; dynamic_res_min the smallest size in percent): the
+# Switch's own variable resolution, which draws the 3D picture smaller when the GPU falls
+# behind. src/mods/dynamic_res.cpp gives its controller the GPU's real frame time (the game's
+# GPU timers read the CPU's recording time with our renderers) and a target that follows the
+# frame cap instead of the Switch's 60 frames a second.
+@@ patch mod
+@@ find
+    tData.VariableResHistoryUs[tData.dwVariableResFrameIndex % 8] = gptGFXAPI->DeviceFrameTimeUs();
+@@ replace
+    uint32_t D3ModGpuFrameUs(uint32_t); tData.VariableResHistoryUs[tData.dwVariableResFrameIndex % 8] = D3ModGpuFrameUs(gptGFXAPI->DeviceFrameTimeUs());
+@@ end
+
+@@ patch mod
+@@ find
+    tData.dwAvgHistoryUs = dwTotalUs / Math::Max(dwCount, 1u);
+@@ replace
+    tData.dwAvgHistoryUs = dwTotalUs / Math::Max(dwCount, 1u); { void D3ModVariableResTarget(uint32_t *, uint32_t *, float *, float, uint32_t); D3ModVariableResTarget(&tData.dwMinUs, &tData.dwMaxUs, &tData.flMinPercent, tData.flPercent, tData.dwAvgHistoryUs); }
+@@ end
+
+@@ patch mod
+@@ when D3_MOD_LOOSE_FILES
+@@ find
+    Console::UpdateTargetDebugging();
+@@ replace
+    Console::UpdateTargetDebugging(); { void D3ModHideoutBuilderDraw(); D3ModHideoutBuilderDraw(); }
+@@ end

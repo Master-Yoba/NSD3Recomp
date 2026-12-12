@@ -1,0 +1,10 @@
+# Patches to the decomp's src/X/Client/UserInterface/Interface/UIEquipmentManagerCommon.cpp (docs/PATCHES.md).
+
+@@ patch mod
+@@ find
+            ActorCommonData & tACDItem = ACDGet(idACDItem);
+            if (!ItemMeetsOwnerClassRestrictions(tACDItem.hGB.gbid, ePlayerClass, FALSE))
+@@ replace
+            ActorCommonData & tACDItem = ACDGet(idACDItem);
+            if (!d3_mod_on("any_class_gear") && !ItemMeetsOwnerClassRestrictions(tACDItem.hGB.gbid, ePlayerClass, FALSE))
+@@ end

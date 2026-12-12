@@ -1,0 +1,9 @@
+# Patches to the decomp's src/X/Common/Definitions/GameBalanceDefinition.cpp (docs/PATCHES.md).
+
+@@ patch mod
+@@ when D3_SHARED_HOOKS
+@@ find
+        GBHeader * ptHeader = (GBHeader *)((uint8 *)pTable + i * nSize);
+@@ replace
+        if (i == 0) { void D3ModExtendGameBalance(GameBalanceDefinition *, int32 &, void *&); D3ModExtendGameBalance(pdefGB, nCount, pTable); } GBHeader * ptHeader = (GBHeader *)((uint8 *)pTable + i * nSize);
+@@ end

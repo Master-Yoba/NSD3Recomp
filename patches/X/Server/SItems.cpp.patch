@@ -1,0 +1,9 @@
+# Patches to the decomp's src/X/Server/SItems.cpp (docs/PATCHES.md).
+
+@@ patch mod
+@@ find
+                float flPickupRadius = pdefGlobal->ptServerData->flBaseGoldPickupRadius + tACD.AttributesGetFloat(ATTRIBUTE_GOLD_PICKUP_RADIUS) + ptACDItem->GetRadius();
+@@ replace
+                float D3ModPickupRadius(float flRadius);
+                float flPickupRadius = pdefGlobal->ptServerData->flBaseGoldPickupRadius + D3ModPickupRadius(tACD.AttributesGetFloat(ATTRIBUTE_GOLD_PICKUP_RADIUS)) + ptACDItem->GetRadius();
+@@ end

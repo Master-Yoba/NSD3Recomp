@@ -1,0 +1,43 @@
+# Patches to the decomp's src/X/Common/SNO/SNOFiles.cpp (docs/PATCHES.md).
+
+# The text language (numbers, grammar, the films' subtitle folder) comes from the save too, and
+# was kept when the copy has no files for it: a save made with an American copy kept enUS on a
+# Brazilian copy with no English (decimal point, not comma). Then the language the game's
+# files are read in is used instead.
+@@ patch port
+@@ find
+        if (!fFound)
+            eDesiredLocale = eDefaultLocale;
+
+@@ replace
+        if (!fFound)
+            eDesiredLocale = eDefaultLocale;
+        { bool D3TextLocaleInstalled(const char *); if (eDesiredLocale != eXLocale && !D3TextLocaleInstalled(XLocaleToString(eDesiredLocale))) eDesiredLocale = eXLocale; }
+
+@@ end
+
+# An archive the game opens first that will not open (issue 290) ends in "Game check failed:
+# line 7982" and nothing else: the log says which one and where it was looked for first
+# (src/nn/fs/fs.cpp). On its line, so the line number holds.
+@@ patch port
+@@ find
+    ReportLocalizedError_MpqOpenError(UnicodeText::GetCurrentLocale());
+@@ replace
+    { void d3_report_archive_error(const char *); d3_report_archive_error(sPath.str()); } ReportLocalizedError_MpqOpenError(UnicodeText::GetCurrentLocale());
+@@ end
+
+@@ patch mod
+@@ when D3_MOD_LOOSE_FILES
+@@ find
+            HSARCHIVE hArchive = 0;
+@@ replace
+            HSARCHIVE hArchive = 0; { BOOL D3ModSnoOverride(int32, uint32, LPCSTR, FileReference &); if (D3ModSnoOverride(tEntry.snoGroup, tEntry.uGuid, sSNOGroupNeedsName(tEntry.snoGroup) ? (LPCSTR)tEntry.GetName() : NULL, tRef)) { tSNOFileRef.tRef = tRef; eLocale = XLOCALE_GLOBAL; eSNOFileType = SNOFILETYPE_LOCAL; return TRUE; } }
+@@ end
+
+@@ patch mod
+@@ when D3_MOD_LOOSE_FILES
+@@ find
+        if (!sSNOHeaderFromFileHeader(tSNOHeaderOnDisk, ptLazyData->tSNOFileHeader))
+@@ replace
+        { void D3ModSnoArchiveHeader(int32, void *); D3ModSnoArchiveHeader(ptSNOElement->tEntry.snoGroup, &tSNOHeaderOnDisk); } if (!sSNOHeaderFromFileHeader(tSNOHeaderOnDisk, ptLazyData->tSNOFileHeader))
+@@ end

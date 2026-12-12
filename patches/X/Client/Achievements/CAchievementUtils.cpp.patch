@@ -1,0 +1,24 @@
+# Patches to the decomp's src/X/Client/Achievements/CAchievementUtils.cpp (docs/PATCHES.md).
+
+# The desktop event catalog can differ in length and omit console-only IDs.
+@@ patch port
+@@ when D3_NO_SWITCH
+@@ find
+static const Event gEvents[135] = {
+@@ replace
+static const Event gEvents[] = {
+@@ end
+
+@@ patch port
+@@ when D3_NO_SWITCH
+@@ find
+    for (int32 i = 0; ; ++i)
+    {
+        if (gEvents[i].eID == eID)
+            return &gEvents[i];
+    }
+@@ replace
+    for (const Event &event : gEvents)
+        if (event.eID == eID) return &event;
+    return NULL;
+@@ end

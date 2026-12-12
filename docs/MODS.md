@@ -72,10 +72,12 @@ All of Act 1 in one top-down map (the free camera's map, `D3_MAP_SIZE=world`).
 
 A deliberate change to the game is made here, never in the decomp, which has to stay
 identical to the original. A mod is a patched copy of one decomp source file compiled in
-place of the original (`cmake/DecompSources.cmake`, `tools/patch_source.py`). Every build
+place of the original (`patches/`, `cmake/DecompSources.cmake`, `tools/patch_source.py`). Every build
 has every mod's patch; each patched line asks the mod's setting whether to act
 (`src/compat/d3_mod_settings.h`), so mods are switched in the game, not by rebuilding.
-All are off by default.
+All are off by default. Fixes for bugs in the original game (issue #235's follower pane, say)
+are patched the same way, and are always on. How patches are written, tagged and checked:
+docs/PATCHES.md.
 
 **The Mods menu.** The **Mods** entry below **Options** on the main menu and the pause menu
 opens the categories: **Gameplay**, **Looks**, **World and Events**, **Classes**, **Controls**,
@@ -151,15 +153,24 @@ The pages:
   their stock four full-height rows, and the rift entry lists are unaffected. **Menu Wrap**
   (issue #275) makes the Options, Mods and other menu lists wrap: up on the first entry goes to
   the last, down on the last goes to the first. Only a new press wraps, so holding the D-pad or
-  stick still stops at the end. Menu Wrap is on by default (setting `menu_wrap`, build option
+  stick still stops at the end. **Map Overlay** (issue #293) shows a see-through map centred on
+  your hero that stays up while you play, like the PC game's Tab map: turn on **Enable**, then
+  press **M** on the keyboard, or click the stick chosen as **Controller Button** (None, L3 or
+  R3), to show or hide it. The click only toggles the map while you play: in menus it does what
+  it always did (L3 Unequip and R3 Junk in the inventory), and clicking both sticks together
+  still opens Mods. **Transparency**, **Size** (an oval with soft edges; Whole Screen fades only
+  at the corners) and **Zoom** (Matches the World lines the map's walls up with the game's; the others show more of the area) apply at once.
+  The hero keeps moving and fighting while it is up. It is drawn from the HUD's corner minimap,
+  so it hides with the HUD in menus, and doesn't show with the Hide HUD mod. Menu Wrap is on by default (setting `menu_wrap`, build option
   `D3_MOD_MENU_WRAP`); the others are off by default;
   settings `buff_countdown`, `buff_countdown_color`, `buff_countdown_inside`, `xbox_art`, `pc_fonts`,
   `pcf_corner_info`, `pcf_corner_show_time`, `pcf_corner_time_format`, `anointed_item_level`,
   `compact_inventory`, `menu_wrap`, `item_labels`, `item_filter_gold`, `item_filter_crafting`,
   `item_filter_gems`, `item_filter_special`, `item_filter_inferior`, `item_filter_normal`,
-  `item_filter_magic`, `item_filter_rare`, `item_filter_legendary`, `item_filter_set`.
+  `item_filter_magic`, `item_filter_rare`, `item_filter_legendary`, `item_filter_set`,
+  `map_overlay`, `map_overlay_button`, `map_overlay_alpha`, `map_overlay_size`, `map_overlay_zoom`.
 
-**Removed option, kept for reference:** Buff Countdown previously had a **Font** row (Sans-serif / Serif). To restore it, add `{"Font", "set buff_countdown_font sans=Sans-serif|serif=Serif", "Font for the countdown text."}` to `kD3ModBuffRows` in `src/mods/mod_rows.h`, and change the two countdown font assignments in `cmake/DecompSources.cmake` (`tCountdownParams.snoFont` and `tNewParams.snoFont`) from `GlobalSNOGet(GLOBALSNO_FONT_SANS_SERIF)` to `GlobalSNOGet(d3_mod_str("buff_countdown_font")[1] == 'e' ? GLOBALSNO_FONT_SERIF : GLOBALSNO_FONT_SANS_SERIF)`.
+**Removed option, kept for reference:** Buff Countdown previously had a **Font** row (Sans-serif / Serif). To restore it, add `{"Font", "set buff_countdown_font sans=Sans-serif|serif=Serif", "Font for the countdown text."}` to `kD3ModBuffRows` in `src/mods/mod_rows.h`, and change the two countdown font assignments in `patches/X/Client/UserInterface/Console/UIConsoleHUD.cpp.patch` (`tCountdownParams.snoFont` and `tNewParams.snoFont`) from `GlobalSNOGet(GLOBALSNO_FONT_SANS_SERIF)` to `GlobalSNOGet(d3_mod_str("buff_countdown_font")[1] == 'e' ? GLOBALSNO_FONT_SERIF : GLOBALSNO_FONT_SANS_SERIF)`.
 
 A setting the game only reads as it starts (render size, the season, LAN play, the sharper
 textures and shadows, among others) says so in its description, and its name has a ` *`
@@ -314,9 +325,11 @@ the stash. Choose mods in the game.
   the next target on.
 - `-DD3_MOD_SEASON=1`: make that season number active without the online service,
   so the Season Journey and seasonal heroes are available. The game's data holds 12 sets
-  of seasonal content that repeat, so 1 to 12 already cover every Season Journey; 14 to 37
-  also give that season's theme with `-DD3_MOD_THEME=Season` (the Mods menu offers only
-  these). Seasonal heroes belong to the season they were made in, so changing the number
+  of seasonal content that repeat, so 1 to 12 already cover every Season Journey; 14 to 40
+  also give that season's theme with `-DD3_MOD_THEME=Season`. The Mods menu offers 1 to 40,
+  and `season = <n>` in `mods.txt` (or `--set season=<n>`) takes any number. The game only
+  moves a save into a higher season, so going back to a lower number makes that season's
+  old heroes seasonal again and skips the roll-over of the season left. Seasonal heroes belong to the season they were made in, so changing the number
   turns them into normal heroes, as when a season ended online. Leaderboards open (pause
   menu, or More on the main menu) for the season's Conquests and their details; the score
   lists stay empty, as they come from Blizzard's servers. Turn it off with `-DD3_MOD_SEASON=`.
@@ -325,8 +338,8 @@ the stash. Choose mods in the game.
   or after its day. The game then rolls the ended season's heroes, stash and Paragon levels
   into the normal ones, as at the end of a season online, and the next theme comes on with
   `-DD3_MOD_THEME=Season`. The game only moves a save into a season with a higher number, so
-  after 37 the numbers go on (38, 39 and so on) and an ended season never comes back; the
-  themes go round again from 38 (38 has 14's, 39 has 15's), and the Season Journey follows
+  after 37 the numbers go on (38, 39 and so on) and an ended season never comes back; 38 to
+  40 have their own themes, past 40 the themes go round again (41 has 14's, 42 has 15's), and the Season Journey follows
   the game's own 12-season cycle. Everyone on the same length is on the same season on the
   same day: the calendar started on 1 December 2026 at 00:00 UTC with season 38, so friends
   playing seasonal heroes together online stay in step (seasonal heroes can only join a
@@ -338,13 +351,13 @@ the stash. Choose mods in the game.
 - `-DD3_MOD_THEME=Season`: turn on a season theme. In 2.7.7 the themes are
   "community buffs" that Blizzard's servers switched on for a season, so offline none
   start. `Season` takes the theme of the season `D3_MOD_SEASON` makes active, from a table
-  of seasons 14 to 37 in `src/mods/theme.cpp` (following
-  [d3hack](https://github.com/god-jester/d3hack)'s season map; season 23's theme is built
+  of seasons 14 to 40 in `src/mods/theme.cpp` (following
+  [d3hack](https://github.com/god-jester/d3hack)'s season map to 37 and Blizzard's announcements for 38 to 40; season 23's theme is built
   into 2.7.7). Otherwise the value is the buff names, comma-separated: `DoubleGoblins` (season 14),
   `DoubleBountyBags` (15), `RoyalGrandeur` (16), `LegacyOfNightmares` (17),
-  `TriunesWill` (18), `Pandemonium` (19), `KanaiPowers` (20, 31), `TrialsOfTempests`
-  (21), `ShadowClones,FourthKanaisCubeSlot` (22, 33), `EtherealItems` (24, 32), `SoulShards`
-  (25, 30, 36), `SwarmRifts` (26), `SanctifiedItems` (27, 34), `DarkAlchemy` (28) and
+  `TriunesWill` (18), `Pandemonium` (19), `KanaiPowers` (20, 31, 37), `TrialsOfTempests`
+  (21), `ShadowClones,FourthKanaisCubeSlot` (22, 33, 39), `EtherealItems` (24, 32, 38), `SoulShards`
+  (25, 30, 36), `SwarmRifts` (26), `SanctifiedItems` (27, 34, 40), `DarkAlchemy` (28) and
   `NestingPortals` (29); the game also reads `DoubleBloodShards`, `DoubleRiftKeystones` and
   `ParagonCap`.
   The theme applies to every hero. With any theme on, the Altar of Rites and Visions of
@@ -545,11 +558,8 @@ the stash. Choose mods in the game.
   work on resource spent (healing from it, items and passives that count it) still see the
   cost. In a game with others it applies to every hero in the host's game. Like the Switch
   cheat it replaces, it only skips the cost; life costs (the Necromancer's blood skills) are
-  the game's, and cooldowns are **No cooldown**'s. The checks before a skill starts let it
-  through too, so a skill that costs more than the pool holds (another class's skill, from
-  the polymorph test skills) is not refused. `src/mods/cheats.cpp` (`D3ModUnlimitedResource`,
-  `D3ModUnlimitedResourceFor`), through `X/Common/ActorCommonData.cpp` and
-  `X/Common/Powers/PowersCommon.cpp`.
+  the game's, and cooldowns are **No cooldown**'s. `src/mods/cheats.cpp` (`D3ModUnlimitedResource`), through
+  `X/Common/ActorCommonData.cpp`.
 - **Hero takes no damage** (setting `no_damage`, on the Gameplay page): god mode.
   Monsters still attack, but heroes absorb all of the damage, so their life never drops and
   the screen never flashes red; life lost any other way (falls, scripted hits) is filled
@@ -711,7 +721,7 @@ the stash. Choose mods in the game.
     Mode can be picked for every hero, as on a seasonal hero, without finishing the story
     once first. The account isn't changed: after turning it off, a hero already in
     Adventure Mode can continue there until you pick Campaign, and then it is locked again
-    until the story is finished. `IsAdventureModeLocked` in `cmake/DecompSources.cmake`.
+    until the story is finished. `IsAdventureModeLocked` in `patches/X/Client/UserInterface/Console/OnlineActions.cpp.patch`.
   - **Any class equips any item** (setting `any_class_gear`; issue #274): heroes can
     equip weapons, off-hands and armour made for other classes (a Necromancer with a flail,
     a Wizard with a mojo), and followers can use any weapon or special item in their slots.
@@ -724,15 +734,7 @@ the stash. Choose mods in the game.
     Turned off, worn off-class items stay in their slots but go inactive (red X, no stats,
     not drawn) as with any unmet requirement; turned back on, their stats return after
     leaving and rejoining the game.
-    The equip checks in `cmake/DecompSources.cmake`.
-  - **Polymorph hero (prototype)** (setting `polymorph`, off; issue #299): when the hero
-    uses a skill that belongs to another class, it takes that class's body (same gender)
-    so the skill plays its own animations, and goes back to its own body when it uses one of
-    its own skills or after a moment with no skill. The hero's class doesn't change. For
-    testing, `polymorph_skills` (power names, comma-separated, such as
-    `Wizard_Meteor,Monk_WaveOfLight`) puts those skills on the last skill slots. Prototype
-    only: no skill picker, foreign skills cost the hero's own resource, and their passive
-    parts aren't applied. `src/mods/polymorph.cpp`.
+    The equip checks in `patches/` (docs/PATCHES.md).
   - **Nephalem Glory always on** (setting `glory`): the console's Nephalem Glory bonus (the
     globes elites drop) is started on every hero in the host's game that lacks it, and
     refreshed before it runs out.

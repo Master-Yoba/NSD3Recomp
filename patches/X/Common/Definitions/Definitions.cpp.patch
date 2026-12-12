@@ -1,0 +1,35 @@
+# Patches to the decomp's src/X/Common/Definitions/Definitions.cpp (docs/PATCHES.md).
+
+@@ patch port
+@@ when D3_NO_SWITCH
+@@ find
+                return;
+
+            if (dwVersion > snoGroupInfo.tVersions.GetVersion(SIGMAPLATFORM_UNKNOWN))
+@@ replace
+                return;
+
+            const uint32 expectedVersion = snoGroupInfo.tVersions.GetVersion(SIGMAPLATFORM_UNKNOWN);
+            const CRefString fileName = SNOFileGetName(snoname);
+            fprintf(stderr, "Desktop asset version mismatch: %s (group %d, SNO %d), found %u, expected %u.\n",
+                    fileName.str(), (int)snoname.snoGroup, (int)snoname.snoHandle, dwVersion, expectedVersion);
+            if (dwVersion > expectedVersion)
+@@ end
+
+# Definitions are kept in an array as long as the game's highest SNO number; one above
+# it (a file index.txt adds, numbered past the game's) is kept in a table of its own.
+# LockR looks there, and loads the file if it must; LockRFast, which the animation
+# trees are taken with (the game loads all of its own at the start), only looked in the
+# array and took the "bad data" tree instead, so a new monster with its own tree crashed
+# as it appeared. For such a number it takes LockR's way now. (The lock it adds is
+# never given back; the definition stays loaded, as the game's own trees do.)
+@@ patch port
+@@ when D3_MOD_LOOSE_FILES
+@@ find
+        ptDefData = HandleError<false>(sno, FALSE, FALSE);
+@@ replace
+        if ((uint32)sno >= sdwSNOInArray && sno != SNO_NONE && sno != INVALID_SNO)
+            if (const void * lpLoaded = LockR(sno, TRUE))
+                return lpLoaded;
+        ptDefData = HandleError<false>(sno, FALSE, FALSE);
+@@ end

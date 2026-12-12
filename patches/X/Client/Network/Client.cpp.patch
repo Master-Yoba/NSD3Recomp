@@ -1,0 +1,13 @@
+# Patches to the decomp's src/X/Client/Network/Client.cpp (docs/PATCHES.md).
+
+@@ patch mod
+@@ when D3_MOD_PS4_LAN
+@@ find
+        if (DecodeMessage(tHeader.eType, pauDecodedMessage, 0x8000, tDecoder) != XDecoder::RESULT_VALID)
+        {
+@@ replace
+        if (DecodeMessage(tHeader.eType, pauDecodedMessage, 0x8000, tDecoder) != XDecoder::RESULT_VALID)
+        {
+            if (d3_ps4_lan_active())
+                fprintf(stderr, "ps4lan: cannot read game message %d\n", (int)tHeader.eType);
+@@ end

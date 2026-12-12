@@ -1,0 +1,16 @@
+# Patches to the decomp's src/X/Client/UserInterface/Console/UIConsoleWhatsNew.cpp (docs/PATCHES.md).
+
+@@ patch mod
+@@ find
+#include "../../../../BlizzardCore/Include/Blizzard/Types.h"
+@@ replace
+#include "../../../../BlizzardCore/Include/Blizzard/Types.h"
+bool D3ModNonSwitchData();  // src/mods/switch_pages.cpp
+@@ end
+
+@@ patch mod
+@@ find
+    return Prefs::GetWhatsNewSeen() < LATEST_WHATS_NEW_VERSION;
+@@ replace
+    return !D3ModNonSwitchData() && Prefs::GetWhatsNewSeen() < LATEST_WHATS_NEW_VERSION;
+@@ end

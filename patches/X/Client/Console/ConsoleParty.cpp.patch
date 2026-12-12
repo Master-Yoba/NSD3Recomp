@@ -1,0 +1,104 @@
+# Patches to the decomp's src/X/Client/Console/ConsoleParty.cpp (docs/PATCHES.md).
+
+# Players' lists of nearby games skip a party with no players, so while nobody has joined the
+# server lists one entry under its own name. It is only shown; it holds no place in the party.
+@@ patch port
+@@ when D3_HEADLESS_HOST
+@@ find
+    tGameInfo.m_uNumPlayers = 0;
+@@ replace
+    tGameInfo.m_uNumPlayers = 0;
+    if (getenv("D3_SERVER_NO_HERO") && m_uNumPlayers == 0)
+    {
+        const char * szServerName = getenv("D3_PLAYER_NAME");
+        GameInfo::Player & tServerEntry = tGameInfo.m_tPlayers[tGameInfo.m_uNumPlayers++];
+        Blizzard::String::Copy(tServerEntry.m_tUserPresence.m_szName, szServerName ? szServerName : "Server",
+                               sizeof(tServerEntry.m_tUserPresence.m_szName));
+    }
+@@ end
+
+@@ patch mod
+@@ when D3_MOD_PS4_LAN
+@@ find
+    if (m_ePendingOnlineState == PARTY_LAN)
+
+@@ replace
+    if (m_ePendingOnlineState == PARTY_LAN && !d3_ps4_lan_active())
+
+@@ end
+
+# Chosen in the menu, the party is offline while the network changes over, and the game
+# then goes back to the state wanted only when it is online.
+@@ patch mod
+@@ when D3_MOD_PS4_LAN
+@@ find
+        else if (GetNetworkMode() == NET_ONLINE &&
+@@ replace
+        else if (d3_ps4_lan_active() && GetNetworkMode() == NET_LAN && m_eOnlineState != PARTY_LAN)
+        {
+            if (!IsNetworkChanging() && !IsOnlineStateChanging() &&
+                PartyCanSwitchOnlineState(PARTY_LAN) == PARTY_SWITCH_ONLINE_OK)
+                SetOnlineState(PARTY_LAN);
+        }
+        else if (GetNetworkMode() == NET_ONLINE &&
+@@ end
+
+# The party's own state goes to every player with the same numbers.
+@@ patch mod
+@@ when D3_MOD_PS4_LAN
+@@ find
+    ptBitBuffer->writeUByte8(m_eOnlineState);
+@@ replace
+    ptBitBuffer->writeUByte8(d3_ps4_lan_active() && m_eOnlineState > PARTY_ADHOC ? m_eOnlineState - 1 : m_eOnlineState);
+@@ end
+
+@@ patch mod
+@@ when D3_MOD_PS4_LAN
+@@ find
+    bOk = bOk && ptBitBuffer->readUByte8(eOnlineState);
+@@ replace
+    bOk = bOk && ptBitBuffer->readUByte8(eOnlineState);
+    if (d3_ps4_lan_active() && eOnlineState > PARTY_OFFLINE)
+        ++eOnlineState;
+@@ end
+
+# A player's Switch friend-list key, which the PS4's messages do not have.
+@@ patch mod
+@@ when D3_MOD_PS4_LAN
+@@ find
+    ptBitBuffer->writeFull(m_tAdditionalPlatformInfo);
+@@ replace
+    if (!d3_ps4_lan_active())
+        ptBitBuffer->writeFull(m_tAdditionalPlatformInfo);
+@@ end
+
+@@ patch mod
+@@ when D3_MOD_PS4_LAN
+@@ find
+bOk && ptBitBuffer->readFull(m_tAdditionalPlatformInfo);
+@@ replace
+bOk && (d3_ps4_lan_active() || ptBitBuffer->readFull(m_tAdditionalPlatformInfo));
+@@ end
+
+# What went wrong, for the log: LAN play with a PS4 is only known from the outside.
+@@ patch mod
+@@ when D3_MOD_PS4_LAN
+@@ find
+        ptPlayer->ReleaseChunkedData();
+@@ replace
+        if (d3_ps4_lan_active())
+            fprintf(stderr, "ps4lan: player data %d, %d bytes\n", (int)eType, (int)uUncompressedDataSize);
+        ptPlayer->ReleaseChunkedData();
+@@ end
+
+@@ patch mod
+@@ when D3_MOD_PS4_LAN
+@@ find
+    if (ptConnection == m_ptHostConnection)
+    {
+@@ replace
+    if (d3_ps4_lan_active())
+        fprintf(stderr, "ps4lan: connection closed, %s\n", m_bIsHost ? "a player of this game" : "the host");
+    if (ptConnection == m_ptHostConnection)
+    {
+@@ end
