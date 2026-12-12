@@ -1195,7 +1195,7 @@ d3_patch_source("X/Client/Movement/CActorMovement.cpp"
 # start out as "season <number>, active", the game is told the season data has arrived, and
 # the check made with the server when a seasonal hero is created answers yes.
 # Seasonal content repeats every 12 seasons in this version's data (the season cycle
-# length in the achievements file); 14 to 37 also pick that season's theme (D3_MOD_THEME=Season).
+# length in the achievements file); 14 to 40 also pick that season's theme (D3_MOD_THEME=Season).
 set(D3_MOD_SEASON "" CACHE STRING "Mod: make this season number active offline (empty: no season)")
 if(D3_MOD_SEASON AND NOT D3_MOD_SEASON MATCHES "^[0-9]+$")
     message(FATAL_ERROR "D3_MOD_SEASON must be a season number")

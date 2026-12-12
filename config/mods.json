@@ -201,7 +201,7 @@
     "id": "D3_MOD_SEASON",
     "title": "Seasons",
     "group": "Seasons and events",
-    "description": "Play a season offline, with its theme. The game makes that season active without Blizzard's servers, so the Season Journey and seasonal heroes are available, and turns on the season's theme, which applies to every hero, seasonal or not. Seasons 1 to 13 had no theme and their Season Journeys repeat in later seasons, so only the themed seasons are listed (season 23's theme, followers that fight like heroes, is built into 2.7.7). Seasonal heroes belong to the season they were made in: choosing another season ends the current one, and its seasonal heroes become normal heroes, as when a season ended online. With any theme on, the Altar of Rites (season 28) and Visions of Enmity portals (season 29) are on too, as in 2.7.7. Leaderboards and other online parts of seasons stay unavailable.",
+    "description": "Play a season offline, with its theme. The game makes that season active without Blizzard's servers, so the Season Journey and seasonal heroes are available, and turns on the season's theme, which applies to every hero, seasonal or not. Seasons 1 to 13 had no theme and their Season Journeys repeat in later seasons, so only the themed seasons are listed here (the in-game Season row and mods.txt take any number) (season 23's theme, followers that fight like heroes, is built into 2.7.7). Seasonal heroes belong to the season they were made in: choosing another season ends the current one, and its seasonal heroes become normal heroes, as when a season ended online. With any theme on, the Altar of Rites (season 28) and Visions of Enmity portals (season 29) are on too, as in 2.7.7. Leaderboards and other online parts of seasons stay unavailable.",
     "type": "choice",
     "default": "37",
     "pattern": "^[0-9]{1,3}$",
@@ -229,7 +229,10 @@
       "34",
       "35",
       "36",
-      "37"
+      "37",
+      "38",
+      "39",
+      "40"
     ],
     "labels": [
       "Season 14: Season of Greed: double treasure goblins",
@@ -255,13 +258,16 @@
       "Season 34: sanctified items",
       "Season 35: Pandemonium",
       "Season 36: soul shards",
-      "Season 37: Kanai's powers"
+      "Season 37: Kanai's powers",
+      "Season 38: ethereal items",
+      "Season 39: shadow clones, 4th cube slot",
+      "Season 40: sanctified items"
     ]
   },
   {
     "id": "D3_MOD_THEME",
     "title": "Season theme",
-    "description": "Turn on one of 2.7.7's season themes. On the Switch these were switched on by Blizzard's servers for the length of a season, so offline none ever start. The chosen season's theme follows the season chosen above (seasons 14 to 37; season 23's theme, followers that fight like heroes, is built into 2.7.7). The theme applies to every hero, seasonal or not. With any theme on, the Altar of Rites (season 28) and Visions of Enmity portals (season 29) are on too, as in 2.7.7. With this mod on, themes can also be turned on and off while the game runs, several at once, from the Mods menu's Season themes page or the theme rows of Options > Mods: World and events; the game keeps the choice for the next start.",
+    "description": "Turn on one of 2.7.7's season themes. On the Switch these were switched on by Blizzard's servers for the length of a season, so offline none ever start. The chosen season's theme follows the season chosen above (seasons 14 to 40; season 23's theme, followers that fight like heroes, is built into 2.7.7). The theme applies to every hero, seasonal or not. With any theme on, the Altar of Rites (season 28) and Visions of Enmity portals (season 29) are on too, as in 2.7.7. With this mod on, themes can also be turned on and off while the game runs, several at once, from the Mods menu's Season themes page or the theme rows of Options > Mods: World and events; the game keeps the choice for the next start.",
     "type": "choice",
     "default": "Season",
     "pattern": "^[A-Za-z]+(,[A-Za-z]+)*$",
