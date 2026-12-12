@@ -722,6 +722,14 @@ the stash. Choose mods in the game.
     not drawn) as with any unmet requirement; turned back on, their stats return after
     leaving and rejoining the game.
     The equip checks in `cmake/DecompSources.cmake`.
+  - **Polymorph hero (prototype)** (setting `polymorph`, off; issue #299): when the hero
+    uses a skill that belongs to another class, it takes that class's body (same gender)
+    so the skill plays its own animations, and goes back to its own body when it uses one of
+    its own skills or after a moment with no skill. The hero's class doesn't change. For
+    testing, `polymorph_skills` (power names, comma-separated, such as
+    `Wizard_Meteor,Monk_WaveOfLight`) puts those skills on the last skill slots. Prototype
+    only: no skill picker, foreign skills cost the hero's own resource, and their passive
+    parts aren't applied. `src/mods/polymorph.cpp`.
   - **Nephalem Glory always on** (setting `glory`): the console's Nephalem Glory bonus (the
     globes elites drop) is started on every hero in the host's game that lacks it, and
     refreshed before it runs out.

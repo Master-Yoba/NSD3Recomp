@@ -3387,6 +3387,29 @@ d3_patch_source_lines("X/Client/UserInterface/Console/UIConsoleHUD.cpp"
     BOOL afD3FollowerSlot[4] = { FALSE, FALSE, FALSE, FALSE };]=])
 list(APPEND D3_DECOMP_SOURCES "${PROJECT_SOURCE_DIR}/src/mods/followers.cpp")
 
+# Polymorph hero, prototype (always built; setting polymorph, off; issue #299; src/mods/polymorph.cpp).
+# Using another class's skill gives the hero that class's body (ActorCommonData::ChangeActor, as
+# Mirror Image's clones use) so the skill plays the animations it was made for; the hero's class
+# itself never changes. The server swaps as a class skill starts (PowerStartEx) and swaps back
+# after a moment with no skill (D3ModPolymorphUpdate, from D3ModCheatsUpdate). A skill that swaps
+# the body can't be preplayed by the client, so CPlayerInput lets the server play it.
+list(APPEND D3_DECOMP_SOURCES "${PROJECT_SOURCE_DIR}/src/mods/polymorph.cpp")
+d3_patch_source_lines("X/Server/Powers/Powers.cpp"
+    [=[    PowerID idPower = PowerCreate(tACD.id, snoPower, tStartDataTarget);]=]
+    [=[    {
+        void D3ModPolymorphBeforePower(ActorCommonData & tACD, int snoPower);  // src/mods/polymorph.cpp
+        D3ModPolymorphBeforePower(tACD, (int)snoPower);
+    }
+    PowerID idPower = PowerCreate(tACD.id, snoPower, tStartDataTarget);]=])
+d3_patch_source_lines("X/Client/CPlayerInput.cpp"
+    [=[    BOOL bPrePlayAnim = PowerPreplaysAnimation(AutoPowerDefinitionR(snoPowerToUse));]=]
+    [=[    BOOL bPrePlayAnim = PowerPreplaysAnimation(AutoPowerDefinitionR(snoPowerToUse));
+    {
+        int D3ModPolymorphSwaps(int snoBody, int snoPower);  // src/mods/polymorph.cpp
+        if (D3ModPolymorphSwaps((int)ptPlayerRActor->snoActor, (int)snoPowerToUse))
+            bPrePlayAnim = FALSE;
+    }]=])
+
 # Adventure Mode from the start (setting adventure_mode; issue #129): the hero and game-settings
 # screens ask IsAdventureModeLocked, which keeps Adventure Mode shut for a normal hero until the
 # account has finished the story once (account flag 0x4, 0x200 for hardcore; seasonal heroes are

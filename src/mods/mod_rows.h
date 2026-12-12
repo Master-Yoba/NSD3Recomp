@@ -401,6 +401,8 @@ static const char * const kD3ModGameplayRows[][3] = {
      "Every hero can pick Adventure Mode without finishing the story first."},
     {"Any class equips any item", "on any_class_gear",
      "Heroes and followers can wear other classes' weapons and gear. Some swings look odd."},
+    {"Polymorph hero (prototype)", "on polymorph",
+     "Using another class's skill turns the hero into that class's body until it stops fighting."},
     {"Unlock all cosmetics", "on all_cosmetics",
      "Every wing, pet, portrait frame and pennant in the game. Kept if turned off."},
     {"Unlock all transmog", "on all_transmog",
