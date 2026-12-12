@@ -436,6 +436,7 @@ void Load()
     AddBuiltIn("Accessibility", kD3ModAccessibilityRows);
     AddBuiltIn("Map Overlay", kD3ModMapOverlayRows);
     AddBuiltIn("Auto-cast skills", kD3ModAutoCastRows);
+    AddBuiltIn("Experimental", kD3ModExperimentalRows);
     g_builtIn = g_pages.size();
 
     const std::string folder = MenuFolder();

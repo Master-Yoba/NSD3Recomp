@@ -1163,6 +1163,11 @@ d3_patch_source_lines("X/Client/UserInterface/Console/UIConsoleFollower.cpp"
     [=[    m_tEquippedView.SelectItem(UIInventory::Console::GetEquippedItem(GetPlayer(), GetFilter(), FALSE)); m_tEquippedView.ForceUpdate(UIInventory::Console::KEEP_ITEM_SELECTED);]=])
 list(APPEND D3_DECOMP_SOURCES "${PROJECT_SOURCE_DIR}/src/mods/followers.cpp")
 
+# Classless hero (always built; setting classless, Mods: Experimental; issue #299). Its patches are
+# in patches/ (SkillKitDefinition.cpp, UISkillsConsole.cpp, Powers.cpp, CPlayerInput.cpp).
+# Kind: mod.
+list(APPEND D3_DECOMP_SOURCES "${PROJECT_SOURCE_DIR}/src/mods/classless.cpp")
+
 # Any class equips any item (setting any_class_gear; issue #274): every item type carries a
 # "usable by" bit per class and per follower. With the setting on, the equip checks skip them so
 # a Necromancer can hold a flail and a Templar a bow; level, slot and dual-wield rules stay.

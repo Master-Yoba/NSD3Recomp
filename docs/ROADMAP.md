@@ -6,7 +6,56 @@ player's own PS4 or Switch copy. Android and iOS/iPadOS follow as betas, built o
 own computer from their Switch copy; iOS is sideload only and will never be on the App Store. The `2.6.2` branch, which builds the cartridge version, is kept
 as it is.
 
-## Latest release: v0.4.53
+
+## Latest release: v0.4.54
+
+Released on 2026-12-12. New since v0.4.53:
+
+- **Map overlay mod**
+  ([#349](https://github.com/loremipsum1077/NSD3Recomp/pull/349), for
+  [#293](https://github.com/loremipsum1077/NSD3Recomp/issues/293)). A see-through map centred on
+  the hero that stays on screen while you play, like the PC game's Tab map. Turn it on under
+  Mods > User Interface > Map Overlay (or the F10 overlay), then show and hide it with M or a
+  stick click (L3 or R3, your choice). Transparency, size and zoom are adjustable; the default
+  zoom lines the map up with the world. Off by default. Thanks to gpdxd7302-sudo for the request.
+- **Seasons 1 to 40**
+  ([#343](https://github.com/loremipsum1077/NSD3Recomp/pull/343), for
+  [#339](https://github.com/loremipsum1077/NSD3Recomp/issues/339)). Mods > World and Events >
+  Season now offers 1 to 40 (was 14 to 37). Seasons 38 to 40 get their real themes: Ethereal
+  Memory, Shades of the Nephalem and Light's Calling. Past 40 the themes repeat every 27 seasons.
+  Thanks to Davb37 for the request.
+- **Soul shard ranks add their bonuses**
+  (decomp [#96](https://github.com/loremipsum1077/NSDiablo3Decomp/pull/96) and
+  [#352](https://github.com/loremipsum1077/NSD3Recomp/pull/352), for
+  [#347](https://github.com/loremipsum1077/NSD3Recomp/issues/347)). A Hellforge Ember raised a
+  soul shard's rank but never added that rank's bonus. Each rank now adds its bonus, and the
+  bonuses survive a save and reload. The Ember's list also leaves out shards already at rank 3,
+  so an Ember is no longer used up for nothing. Thanks to WeaponsLeft for the report.
+- **Belial's final phase keeps its camera with Camera distance on**
+  ([#354](https://github.com/loremipsum1077/NSD3Recomp/pull/354), for
+  [#336](https://github.com/loremipsum1077/NSD3Recomp/issues/336)). With the Camera distance mod
+  above 1.0, boss orbit cameras such as Belial's giant form flew away within seconds, leaving a
+  flat blue screen and no sound. The orbit now starts from the game's own position. Thanks to
+  Davb37 for the report.
+- **Developers:**
+  - The decomp's build-time patches now live in readable files under `patches/`, one per decomp
+    file, each tagged `fix`, `mod` or `port`
+    ([#351](https://github.com/loremipsum1077/NSD3Recomp/pull/351), format in
+    [docs/PATCHES.md](PATCHES.md)). The issue 235 follower-screen fix moved from the decomp into a
+    patch, so the decomp matches the original game again
+    ([#348](https://github.com/loremipsum1077/NSD3Recomp/pull/348), decomp
+    [#90](https://github.com/loremipsum1077/NSDiablo3Decomp/pull/90)).
+  - A patch check applies every decomp patch on each PR here and in the decomp, with no game data
+    ([#350](https://github.com/loremipsum1077/NSD3Recomp/pull/350), decomp
+    [#91](https://github.com/loremipsum1077/NSDiablo3Decomp/pull/91)), and the controller-icons
+    patch was re-anchored for the decomp's matching work
+    ([#344](https://github.com/loremipsum1077/NSD3Recomp/pull/344)).
+  - Replay checks for catch-up treasure drops
+    ([#337](https://github.com/loremipsum1077/NSD3Recomp/pull/337)).
+- The decomp's dev is now b4b8ed2 (was 512e74d): the fixes above plus Astra's matching work
+  (decomp PRs 51 to 104, besides the three above).
+
+## v0.4.53
 
 Released on 2026-12-12. New since v0.4.52:
 
@@ -1291,7 +1340,7 @@ passes on a clean checkout, not before. Last reviewed 2026-12-05.
 | 5 | In game | Create a hero, enter the first area, move and fight | Done: campaign played into Act V, Adventure Mode and rifts work |
 | 6 | Sound | Music, effects and voice play | Done, with reverb and effects; no voice priorities |
 | 7 | Keeps progress | Saves and settings survive a restart | Done |
-| 8 | Release quality | A full act played without a crash; packaged for players | In progress: releases for every system, installable from RecompLauncher; v0.4.53 released |
+| 8 | Release quality | A full act played without a crash; packaged for players | In progress: releases for every system, installable from RecompLauncher; v0.4.54 released |
 | 9 | More platforms | Linux, then Windows, then phones and tablets | In progress: Windows plays; Linux and the Steam Deck draw in a container, not yet played on real hardware (the Linux setup in v0.4.2 and v0.4.3 was broken, [#27](https://github.com/loremipsum1077/NSD3Recomp/issues/27), fixed in v0.4.4); Android (beta) reaches hero creation in the emulator; iOS (beta, sideload only) runs on an iPhone 18 Pro |
 
 ## 0. Foundations

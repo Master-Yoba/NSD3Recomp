@@ -13,3 +13,34 @@ uint32 PowerGetCastingCooldown(AutoPowerDefinitionR pdefPower, const ActorCommon
     if (D3ModNoCooldown(tACD))
         return 0;
 @@ end
+
+# Unlimited resource (setting unlimited_resource): the checks before a skill starts ("Not enough
+# Fury") let a hero cast with an empty pool too, or a skill whose cost is over the pool's size
+# (src/mods/cheats.cpp, D3ModUnlimitedResourceFor).
+@@ patch mod
+@@ find
+BOOL PowerActorCanPayResourceCost(const ActorCommonData & tACD, AutoPowerDefinitionR pdefPower) {
+@@ replace
+bool D3ModUnlimitedResourceFor(const ActorCommonData & tACD);
+BOOL PowerActorCanPayResourceCost(const ActorCommonData & tACD, AutoPowerDefinitionR pdefPower) {
+    if (D3ModUnlimitedResourceFor(tACD))
+        return TRUE;
+@@ end
+
+@@ patch mod
+@@ find
+BOOL PowerActorHasResourceMinCostToStart(const ActorCommonData & tACD, AutoPowerDefinitionR pdefPower) {
+@@ replace
+BOOL PowerActorHasResourceMinCostToStart(const ActorCommonData & tACD, AutoPowerDefinitionR pdefPower) {
+    if (D3ModUnlimitedResourceFor(tACD))
+        return TRUE;
+@@ end
+
+@@ patch mod
+@@ find
+    float flCurrentValue = tACD.ResourceAttributeGetFloat(ATTRIBUTE_RESOURCE_CUR, eCostType);
+@@ replace
+    if (D3ModUnlimitedResourceFor(tACD))
+        return 0;
+    float flCurrentValue = tACD.ResourceAttributeGetFloat(ATTRIBUTE_RESOURCE_CUR, eCostType);
+@@ end

@@ -4,20 +4,30 @@
 # 72 and 71: sanctify a legendary, raise a jewel one rank), and 2.7.7's console inventory has no
 # way to pick that item. Its Use only acts on items that need no target, and only the PC
 # inventory (a click on the item) sends one. So they go through the console's own Ramaladni's
-# Gift flow: Use lists the items they can go on (legendaries of level 70 that are not equipped,
-# crafted or already sanctified; jewels in the bags), and choosing one uses them on it, with no
+# Gift flow: Use lists the items they can go on (legendaries of level 70 that are not equipped
+# or crafted, sanctified ones too: a crucible re-rolls those, as on PC, issue 353; jewels in the
+# bags below their top rank, issue 347), and
+# choosing one uses them on it, with no
 # sockets confirmation and no sockets animation. The server's checks are the game's own.
 # Each patch stays on its line, so the files' line numbers (in "Game check failed") hold.
+# IsJewelMaxRank is declared here, at file scope: the filter below is inside UIInventory::Console.
+@@ patch mod
+@@ find
+ItemEnchantAffixError ItemCanEnchantAffix(const ActorCommonData &tACDItem); namespace UITrade { namespace Console { BOOL ItemIsBeingOffered(const ACDID idACDItem); } }
+@@ replace
+ItemEnchantAffixError ItemCanEnchantAffix(const ActorCommonData &tACDItem); namespace UITrade { namespace Console { BOOL ItemIsBeingOffered(const ACDID idACDItem); } } namespace UIJewelUpgrade { BOOL IsJewelMaxRank(const ActorCommonData & tACDJewel); }
+@@ end
+
 @@ patch mod
 @@ find
 BOOL ShouldIncludeCanHaveSocketsAddedItem(
 @@ replace
-extern "C" int gnD3TargetedUseType; extern "C" BOOL sub_71004f7280(const ActorCommonData &); extern "C" BOOL sub_7100505c90(const ActorCommonData &); BOOL ShouldIncludeCanHaveSocketsAddedItem(
+extern "C" int gnD3TargetedUseType; extern "C" BOOL sub_71004f7280(const ActorCommonData &); BOOL ShouldIncludeCanHaveSocketsAddedItem(
 @@ end
 
 @@ patch mod
 @@ find
     return IsSocketAddable(*ptACDItem, ATTRIBUTE_ADD_SOCKETS_TYPE_WEAPON) == -1;
 @@ replace
-    if (gnD3TargetedUseType == 71) return ItemIsUpgradeableJewel(*ptACDItem) && !ItemIsUnidentified(*ptACDItem) && !ItemIsEquipped(*ptACDItem); if (gnD3TargetedUseType == 72) return sub_71004f7280(*ptACDItem) && !sub_7100505c90(*ptACDItem) && !ItemIsUnidentified(*ptACDItem) && !ItemIsEquipped(*ptACDItem); return IsSocketAddable(*ptACDItem, ATTRIBUTE_ADD_SOCKETS_TYPE_WEAPON) == -1;
+    if (gnD3TargetedUseType == 71) return ItemIsUpgradeableJewel(*ptACDItem) && !ItemIsUnidentified(*ptACDItem) && !ItemIsEquipped(*ptACDItem) && !UIJewelUpgrade::IsJewelMaxRank(*ptACDItem); if (gnD3TargetedUseType == 72) return sub_71004f7280(*ptACDItem) && !ItemIsUnidentified(*ptACDItem) && !ItemIsEquipped(*ptACDItem); return IsSocketAddable(*ptACDItem, ATTRIBUTE_ADD_SOCKETS_TYPE_WEAPON) == -1;
 @@ end

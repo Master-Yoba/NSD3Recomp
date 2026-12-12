@@ -12,6 +12,8 @@ unsigned long long d3_game_clock(unsigned long long now, unsigned long long smoo
 // From sClientCheckClock (X/Client/CGame.cpp): the predicted server time is <error> ticks off
 // after <ticks> client ticks.
 void d3_game_clock_check(float error, unsigned ticks);
+// The <error> of the last d3_game_clock_check. Main thread.
+float d3_game_clock_gap(void);
 // The frame log's "clock:" line for the frames since the last call, without a newline; 0 when
 // there were none. Any thread.
 int d3_game_clock_line(char * out, unsigned long size);
@@ -22,8 +24,9 @@ int d3_game_clock_line(char * out, unsigned long size);
 unsigned d3_game_pause_time(unsigned raw);
 void d3_game_pause_frame(unsigned raw, int pausable);
 int d3_game_pause_line(char * out, unsigned long size);
-// Nonzero for a moment after a loading screen lifts in such a game: sClientCheckClock then sets
-// the predicted server time to the server's at once instead of slewing it.
+// Nonzero for a moment after a loading screen lifts in such a game, or while the predicted server
+// time is far off in one: sClientCheckClock then sets it to the server's at once instead of
+// slewing it.
 int d3_game_pause_snap(void);
 
 #ifdef __cplusplus

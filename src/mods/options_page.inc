@@ -86,7 +86,7 @@ struct ModPage
 
 enum { PAGE_LOOKS = 1, PAGE_CLASSES = 3, PAGE_CONTROLS = 5, PAGE_KEYS = 8, PAGE_HUD = 10,
        PAGE_BUFF_COUNTDOWN = 11, PAGE_STATUS = 12, PAGE_MODS = 13, PAGE_ITEM_LABELS = 14,
-       PAGE_ITEM_FILTER = 15, PAGE_MAP_OVERLAY = 16, PAGE_AUTOCAST = 17, PARENT_GAME = -2,
+       PAGE_ITEM_FILTER = 15, PAGE_MAP_OVERLAY = 16, PAGE_AUTOCAST = 17, PAGE_EXPERIMENTAL = 18, PARENT_GAME = -2,
        PARENT_MODS = -3 };  // PAGE_MODS is the main/pause menu's Mods list, not an Options tab
 
 // A page's number is part of its rows' option ids: add new pages at the end.
@@ -110,6 +110,7 @@ const ModPage sgarModPages[] = {
     D3_MOD_PAGE("Item Label Options", kD3ModItemFilterRows, PAGE_ITEM_LABELS, -1),
     D3_MOD_PAGE("Map Overlay", kD3ModMapOverlayRows, PAGE_HUD, -1),  // PAGE_MAP_OVERLAY
     D3_MOD_PAGE("Mods: Auto-cast skills", kD3ModAutoCastRows, -1, -1),  // PAGE_AUTOCAST
+    D3_MOD_PAGE("Mods: Experimental", kD3ModExperimentalRows, -1, -1),  // PAGE_EXPERIMENTAL
 };
 #undef D3_MOD_PAGE
 const int32 cnModPages = (int32)(sizeof(sgarModPages) / sizeof(sgarModPages[0]));
