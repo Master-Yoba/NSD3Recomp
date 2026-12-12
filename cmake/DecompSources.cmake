@@ -1739,9 +1739,11 @@ d3_patch_source("X/Client/Gfx/NX64/NX64NVNCore.cpp"
               "            SigmaMemoryCopy(pInfo->tMemory.ptMemory, pBufferWalker, ptTexHeader->dataSize)$<SEMICOLON> { void D3ModIconsData(void *, uint32)$<SEMICOLON> D3ModIconsData(pInfo->tMemory.ptMemory, ptTexHeader->dataSize)$<SEMICOLON> }")
 # From the PS4's data, the PS4's own Xbox One sheet: each picture looked up by name. A picture
 # the PS4's list lacks (the left stick's left/right and up/down) is found too, so it reports one.
+# Anchored on the function's only "return bResult;" (after the frame is set), which reads the
+# same whether the decomp writes the frame as a ternary or an if/else.
 d3_patch_source("X/Client/ImageCollection.cpp"
-    --replace "    tImageTexFrame = bResult ? ptImageInfo->tImageTexFrame : cgtImageTextureFrameNull$<SEMICOLON>"
-              "    tImageTexFrame = bResult ? ptImageInfo->tImageTexFrame : cgtImageTextureFrameNull$<SEMICOLON> { bool D3ModIconsImage(int, uint32, ImageTextureFrame &)$<SEMICOLON> if (D3ModIconsImage(eCollection, hImage, tImageTexFrame)) bResult = TRUE$<SEMICOLON> }")
+    --replace "    return bResult$<SEMICOLON>"
+              "    { bool D3ModIconsImage(int, uint32, ImageTextureFrame &)$<SEMICOLON> if (D3ModIconsImage(eCollection, hImage, tImageTexFrame)) bResult = TRUE$<SEMICOLON> } return bResult$<SEMICOLON>")
 # The skill bar's and skills screen's button under each skill: the Switch's button map names
 # the Switch's own pictures, which the formatted text then swaps again as if Xbox-named, so
 # the bottom and right buttons came out the wrong way round there (issue #28). The mod gives
