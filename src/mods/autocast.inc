@@ -46,6 +46,10 @@ struct D3AutoState
     BOOL bNoBuff;           // buff mode found no buff after casting: stop and say so
 };
 D3AutoState sgtD3Auto[kD3AutoPlayers][kD3AutoSlots];
+// The Town Portal's cast (the Stone of Recall power) isn't a channel the client tracks, and
+// a cast of ours cuts it short: once a player starts it, auto-cast waits for it to finish.
+uint32 sgdwD3AutoRecallUntil[kD3AutoPlayers];
+BOOL sgbD3AutoRecallSeen[kD3AutoPlayers];
 
 struct D3AutoSettings
 {
@@ -143,6 +147,16 @@ void sD3ModAutoCast(Player * ptPlayer)
         return;
 
     const uint32 dwNow = CGameGetClientTicks();
+    const SNO snoRecall = GlobalSNOGet(GLOBALSNO_POWERS_USE_STONE_OF_RECALL);
+    const BOOL bRecall = ptPlayer->tClientInfo.snoCurrentPower == snoRecall || ptPlayer->tClientInfo.snoCurrentAnimPower == snoRecall;
+    if (bRecall && !sgbD3AutoRecallSeen[nPlayer])
+    {
+        sgdwD3AutoRecallUntil[nPlayer] = dwNow + 360;  // the cast takes about 5 s; a little over
+        fprintf(stderr, "auto-cast: player %d started Town Portal, waiting\n", (int)(nPlayer + 1));
+    }
+    sgbD3AutoRecallSeen[nPlayer] = bRecall;
+    if ((int32)(sgdwD3AutoRecallUntil[nPlayer] - dwNow) > 0)
+        return;
     for (int32 i = 0; i < kD3AutoSlots; i++)
     {
         const int32 eMode = tSettings.arMode[i];
