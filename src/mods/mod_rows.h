@@ -283,10 +283,10 @@ static const char * const kD3ModMapOverlayRows[][3] = {
      "Clicking this stick shows or hides the map. Clicking both sticks together still opens Mods."},
     {"Transparency", "set map_overlay_alpha 60=60%|40=40%|25=25%|80=80%|100=Solid",
      "How solid the map is drawn. Lower lets more of the game show through."},
-    {"Size", "set map_overlay_size 80=Large|60=Medium|40=Small|100=Full Height",
-     "How much of the screen the map covers."},
-    {"Zoom", "set map_overlay_zoom 1.5=Normal|1=Close|2=Far|3=Very Far",
-     "How much of the area the map shows."},
+    {"Size", "set map_overlay_size 80=Large|60=Medium|40=Small|100=Screen Height|140=Whole Screen",
+     "How much of the screen the map's oval covers. Whole Screen fades only at the corners."},
+    {"Zoom", "set map_overlay_zoom 4=4x|3=3x|2=2x|6=6x|8=8x",
+     "How many times bigger than on the corner minimap the map is drawn."},
 };
 
 // User Interface: the Options menu's "Mods: User Interface" > "Item Labels" submenu.

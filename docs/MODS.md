@@ -151,13 +151,15 @@ The pages:
   their stock four full-height rows, and the rift entry lists are unaffected. **Menu Wrap**
   (issue #275) makes the Options, Mods and other menu lists wrap: up on the first entry goes to
   the last, down on the last goes to the first. Only a new press wraps, so holding the D-pad or
-  stick still stops at the end. **Map Overlay** (issue #293) shows a see-through map over the
-  middle of the screen that stays up while you play, like the PC game's Tab map: turn on
-  **Enable**, then press **M** on the keyboard, or click the stick chosen as **Controller Button**
-  (None, L3 or R3; clicking both sticks together still opens Mods), to show or hide it.
-  **Transparency**, **Size** and **Zoom** change how it looks, and apply at once. The hero
-  keeps moving and fighting while it is up. It is drawn from the HUD's corner minimap, so it
-  hides with the HUD in menus (and with the Hide HUD mod). Menu Wrap is on by default (setting `menu_wrap`, build option
+  stick still stops at the end. **Map Overlay** (issue #293) shows a see-through map centred on
+  your hero that stays up while you play, like the PC game's Tab map: turn on **Enable**, then
+  press **M** on the keyboard, or click the stick chosen as **Controller Button** (None, L3 or
+  R3), to show or hide it. The click only toggles the map while you play: in menus it does what
+  it always did (L3 Unequip and R3 Junk in the inventory), and clicking both sticks together
+  still opens Mods. **Transparency**, **Size** (an oval with soft edges; Whole Screen fades only
+  at the corners) and **Zoom** (how many times bigger than the corner minimap) apply at once.
+  The hero keeps moving and fighting while it is up. It is drawn from the HUD's corner minimap,
+  so it hides with the HUD in menus, and doesn't show with the Hide HUD mod. Menu Wrap is on by default (setting `menu_wrap`, build option
   `D3_MOD_MENU_WRAP`); the others are off by default;
   settings `buff_countdown`, `buff_countdown_color`, `buff_countdown_inside`, `xbox_art`, `pc_fonts`,
   `pcf_corner_info`, `pcf_corner_show_time`, `pcf_corner_time_format`, `anointed_item_level`,
