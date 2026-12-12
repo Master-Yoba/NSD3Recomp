@@ -7,7 +7,7 @@
 //                             "buff":  when the skill's buff (the timer the game shows on its
 //                                      skill button) is gone or about to end
 //                             anything else: off
-//   autocast_lead             seconds before the buff ends to cast again (default 1)
+//   autocast_lead             seconds before the buff ends to cast again (unset or -1: 1)
 //   autocast_town             also cast in town (default off)
 // Skill N is numbered as the game's controller screen (and Mods: Controls) numbers it.
 // The settings are shared by every local player; each casts from their own skill bar.
@@ -39,6 +39,8 @@ struct D3AutoState
 {
     uint32 dwNextTry;       // client tick of the next attempt
     uint32 dwCastAt;        // client tick of the last cast sent (0: none yet)
+    uint32 dwFirstCast;     // buff mode: client tick of the first cast with no buff seen yet
+    uint32 dwLogAt;         // client tick of the last log line for this slot
     SNO snoLast;            // the power the slot had last time
     BOOL bBuffSeen;         // a buff has shown for this power since it was put on the slot
     BOOL bNoBuff;           // buff mode found no buff after casting: stop and say so
@@ -72,8 +74,8 @@ const D3AutoSettings & sD3AutoSettings()
                                                                     : AUTO_OFF;
             tSettings.bAny = tSettings.bAny || tSettings.arMode[i] != AUTO_OFF;
         }
-        float flLead = d3_mod_float("autocast_lead", 1.0f);
-        if (flLead < 0.0f) flLead = 0.0f;
+        float flLead = d3_mod_float("autocast_lead", -1.0f);
+        if (flLead < 0.0f) flLead = 1.0f;  // unset, or the row's "-1": the default
         if (flLead > 30.0f) flLead = 30.0f;
         tSettings.dwLeadTicks = (uint32)(flLead * 60.0f + 0.5f);
         tSettings.bTown = d3_mod_on("autocast_town");
@@ -135,6 +137,10 @@ void sD3ModAutoCast(Player * ptPlayer)
         return;
     if (!tSettings.bTown && ACDIsInTown(*ptACD))
         return;
+    // A channelled power (Whirlwind, Strafe, the Town Portal's cast) is running: the game turns
+    // other casts down until it ends, and must not have it cut short.
+    if (ptPlayer->tClientInfo.snoCurrentChannelledPower != SNO_NONE)
+        return;
 
     const uint32 dwNow = CGameGetClientTicks();
     for (int32 i = 0; i < kD3AutoSlots; i++)
@@ -162,7 +168,7 @@ void sD3ModAutoCast(Player * ptPlayer)
                 continue;
             // Cast once and saw no buff come up within 3 seconds: this skill shows none, so
             // buff mode can't tell when to cast it again. Stop rather than cast it non-stop.
-            if (!tState.bBuffSeen && tState.dwCastAt != 0 && dwNow - tState.dwCastAt > 180)
+            if (!tState.bBuffSeen && tState.dwFirstCast != 0 && dwNow - tState.dwFirstCast > 180)
             {
                 tState.bNoBuff = TRUE;
                 fprintf(stderr, "auto-cast: player %d skill %d (power %d) shows no buff; buff mode stops for it (use When ready)\n",
@@ -185,7 +191,10 @@ void sD3ModAutoCast(Player * ptPlayer)
         }
 
         ResolvedClick tResolvedClick;
-        CPlayerUtilResolveConsoleButton(snoPower, tResolvedClick, ptPlayer, TRUE, FALSE, FALSE);
+        // Resolved as a fresh press that looks for monsters but not for things to use: a held
+        // button's resolve finds nothing here, and with gizmos on a skill next to an NPC turns
+        // into talking to them.
+        CPlayerUtilResolveConsoleButton(snoPower, tResolvedClick, ptPlayer, FALSE, TRUE, FALSE);
         if (tResolvedClick.snoPower == SNO_NONE)
         {
             tState.dwNextTry = dwNow + 6;
@@ -194,11 +203,14 @@ void sD3ModAutoCast(Player * ptPlayer)
         if (CPlayerConsoleUseSkill(ptPlayer, tResolvedClick, FALSE, FALSE))
         {
             tState.dwCastAt = dwNow ? dwNow : 1;
+            if (eMode == AUTO_BUFF && !tState.bBuffSeen && tState.dwFirstCast == 0)
+                tState.dwFirstCast = tState.dwCastAt;
             tState.dwNextTry = dwNow + 30;  // half a second for the cooldown or buff to show
-            static int snLogged = 0;
-            if (snLogged < 60)
+            // At most one line every 5 seconds a slot, so a skill cast non-stop doesn't flood
+            // the log.
+            if (tState.dwLogAt == 0 || dwNow - tState.dwLogAt >= 300)
             {
-                snLogged++;
+                tState.dwLogAt = dwNow ? dwNow : 1;
                 fprintf(stderr, "auto-cast: player %d skill %d cast power %d (%s)\n", (int)(nPlayer + 1), (int)(i + 1),
                         (int)snoPower, eMode == AUTO_BUFF ? "buff" : "ready");
             }

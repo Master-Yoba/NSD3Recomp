@@ -337,7 +337,7 @@ static const char * const kD3ModAutoCastRows[][3] = {
      "Casts this skill by itself: whenever it's ready, or only when its buff (the timer on its skill button) is about to end."},
     {"Skill 6", "set autocast_6 off=Off|ready=When ready|buff=Before buff ends",
      "Casts this skill by itself: whenever it's ready, or only when its buff (the timer on its skill button) is about to end."},
-    {"Recast before buff ends", "set autocast_lead 1=1 s|0=at the end|0.5=0.5 s|2=2 s|3=3 s|5=5 s",
+    {"Recast before buff ends", "set autocast_lead 0=at the end|0.5=0.5 s|-1=1 s|2=2 s|3=3 s|5=5 s",
      "With Before buff ends: how many seconds before the buff runs out to cast again, to keep stacks such as Sweeping Wind's."},
     {"Auto-cast in town", "on autocast_town",
      "Lets auto-cast skills cast in town too. Off saves buffs and resource for fights."},
