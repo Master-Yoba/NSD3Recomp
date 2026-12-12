@@ -276,6 +276,12 @@ static const char * const kD3ModStatusRows[][3] = {
 };
 
 // User Interface: the Options menu's "Mods: User Interface" > "Map Overlay" submenu (issue #293).
+// Mods: Experimental. Mods that work but aren't finished: expect rough edges.
+static const char * const kD3ModExperimentalRows[][3] = {
+    {"Classless hero", "on classless",
+     "Experimental. Use every class's skills: in Skills, page past the last category. They cost your own resource."},
+};
+
 static const char * const kD3ModMapOverlayRows[][3] = {
     {"Enable", "on map_overlay",
      "M on the keyboard, or the controller button below, shows a see-through map over the screen while you play."},
