@@ -275,6 +275,20 @@ static const char * const kD3ModStatusRows[][3] = {
     {"Time Format", "set pcf_corner_time_format 24h=24h|12h=12h", "24-hour (18:07) or 12-hour (6:07 PM)."},
 };
 
+// User Interface: the Options menu's "Mods: User Interface" > "Map Overlay" submenu (issue #293).
+static const char * const kD3ModMapOverlayRows[][3] = {
+    {"Enable", "on map_overlay",
+     "M on the keyboard, or the controller button below, shows a see-through map over the screen while you play."},
+    {"Controller Button", "set map_overlay_button 0=None|1=L3|2=R3",
+     "Clicking this stick shows or hides the map. Clicking both sticks together still opens Mods."},
+    {"Transparency", "set map_overlay_alpha 60=60%|40=40%|25=25%|80=80%|100=Solid",
+     "How solid the map is drawn. Lower lets more of the game show through."},
+    {"Size", "set map_overlay_size 80=Large|60=Medium|40=Small|100=Full Height",
+     "How much of the screen the map covers."},
+    {"Zoom", "set map_overlay_zoom 1.5=Normal|1=Close|2=Far|3=Very Far",
+     "How much of the area the map shows."},
+};
+
 // User Interface: the Options menu's "Mods: User Interface" > "Item Labels" submenu.
 static const char * const kD3ModItemLabelRows[][3] = {
     {"Enable", "on item_labels", "Show item names on the ground."},
@@ -300,6 +314,7 @@ static const char * const kD3ModHudRows[][3] = {
     {"Buff Countdown", "page Buff", "Buff countdown settings."},
     {"Status", "page Status", "Status display settings."},
     {"Item Labels", "page Item Labels", "Show item names on the ground instead of icons."},
+    {"Map Overlay", "page Map", "A see-through map that stays on screen while you play."},
     {"Xbox Controller Buttons", "on xbox_art", "Plain Xbox button letters on the skill bar and Skills menu."},
     {"PC Fonts", "on pc_fonts", "PC-style fonts for enemy names, damage and pickup text. (WIP)"},
     {"Anointed Item Level", "on anointed_item_level", "Show the real required level under Anointed."},

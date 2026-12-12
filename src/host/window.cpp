@@ -750,6 +750,43 @@ void Sample()
     s.rightX = Clamp(s.rightX + g_scriptRStickX);
     s.rightY = Clamp(s.rightY + g_scriptRStickY);
 
+    // The map overlay's stick click (setting map_overlay_button: 1 L3, 2 R3; issue #293). The
+    // game never sees that stick's click. It shows or hides the overlay when let go, unless
+    // the other stick was pressed in meanwhile (both together open the Mods menu below).
+    {
+        static bool s_down, s_spoiled;
+        const int which = d3_mod_on("map_overlay") ? d3_mod_int("map_overlay_button", 0) : 0;
+        if (which == 1 || which == 2)
+        {
+            const uint64_t mine = 1ull << (which == 1 ? D3_PAD_STICK_L : D3_PAD_STICK_R);
+            const uint64_t other = 1ull << (which == 1 ? D3_PAD_STICK_R : D3_PAD_STICK_L);
+            const bool down = (s.buttons & mine) != 0;
+            if (down && !s_down)
+            {
+                s_spoiled = false;
+            }
+            if (down && (s.buttons & other))
+            {
+                s_spoiled = true;
+            }
+            if (!down && s_down && !s_spoiled)
+            {
+                pthread_mutex_lock(&g_lock);
+                g_hotkeys |= D3_HOTKEY_MAP_OVERLAY;
+                pthread_mutex_unlock(&g_lock);
+            }
+            s_down = down;
+            if (down && !(s.buttons & other))
+            {
+                s.buttons &= ~mine;
+            }
+        }
+        else
+        {
+            s_down = false;
+        }
+    }
+
     // Both sticks pressed in together (L3 + R3) is F8 for a controller: the Mods menu. The
     // game does not see the two presses while they are held together.
     {
@@ -1076,6 +1113,7 @@ void OnKeyDown(SDL_Scancode key, Uint16 mod, bool repeat)
                   : key == SDL_SCANCODE_F7 ? D3_HOTKEY_STICK_VIEW
                   : key == SDL_SCANCODE_F8 ? D3_HOTKEY_DESIGNER
                   : key == SDL_SCANCODE_F9 ? D3_HOTKEY_FREECAM
+                  : key == SDL_SCANCODE_M && !(mod & (KMOD_CTRL | KMOD_ALT | KMOD_GUI)) ? D3_HOTKEY_MAP_OVERLAY
                      : 0;
         if (hotkey)
         {

@@ -4876,6 +4876,52 @@ d3_patch_source_lines("X/Client/UserInterface/Controls/UIConsoleListboxControl.c
         return;
     }]=])
 
+# Map overlay (setting map_overlay, issue #293; off unless chosen in Mods: User Interface >
+# Map Overlay): M, or the stick click chosen as map_overlay_button, shows a see-through map
+# over the middle of the screen that stays up while the hero plays. The HUD's corner minimap
+# draws its map a second time in the overlay's rectangle (src/mods/map_overlay.cpp gives the
+# rectangle, transparency and zoom), with the full map's square mask and no corner arrow
+# region, then puts its own size and look back for the next frame.
+d3_patch_source_lines("X/Client/UserInterface/Interface/UIMinimap.cpp"
+    [=[    UIWindow::Draw(bLayerAlpha, flZSlice);
+    if (UpdateTransform())
+        sDrawMap(flZSlice);
+}]=]
+    [=[    UIWindow::Draw(bLayerAlpha, flZSlice);
+    if (UpdateTransform())
+        sDrawMap(flZSlice);
+    {
+        int D3ModMapOverlayParams(float * arParams);  // src/mods/map_overlay.cpp
+        float arOverlay[6];
+        if (GetID() == sgtMinimapGlobals->idMinimap && D3ModMapOverlayParams(arOverlay))
+        {
+            const Rect2D rectSaved = m_rect;
+            const uint8 bAlphaSaved = m_bAlpha;
+            const SNO snoMaskSaved = m_snoTextureMask;
+            const BOOL fRoundSaved = m_fRound;
+            const UIID idArrowSaved = m_idArrowRegion;
+            const float flZoomSaved = m_flZoomScaleFactor;
+            m_rect.Set(arOverlay[2], arOverlay[3], arOverlay[4], arOverlay[5]);
+            m_bAlpha = (uint8)(arOverlay[0] * 255.0f);
+            m_snoTextureMask = GlobalSNOGet(GLOBALSNO_MINIMAP_TEXTURE_SIDEBAR_MASK);
+            m_fRound = FALSE;
+            m_idArrowRegion = GetUIIDNone();
+            m_flZoomScaleFactor = flZoomSaved * arOverlay[1];
+            if (UpdateTransform())
+                sDrawMap(flZSlice);
+            m_rect = rectSaved;
+            m_bAlpha = bAlphaSaved;
+            m_snoTextureMask = snoMaskSaved;
+            m_fRound = fRoundSaved;
+            m_idArrowRegion = idArrowSaved;
+            m_flZoomScaleFactor = flZoomSaved;
+            UpdateTransform();
+            sRecalculateRegions();
+        }
+    }
+}]=])
+list(APPEND D3_DECOMP_SOURCES "${PROJECT_SOURCE_DIR}/src/mods/map_overlay.cpp")
+
 # D3_MOD_MENU_WRAP (setting menu_wrap, issue #275; on unless set empty or 0): in a vertical
 # console list (Options, the Mods pages, the main menu, inventory and stash lists), pressing
 # up on the first entry goes to the last and down on the last goes to the first. Only a new
