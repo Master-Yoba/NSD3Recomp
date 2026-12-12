@@ -1,0 +1,33 @@
+# Patches to the decomp's src/X/Server/LuaScript/ScriptUtil.cpp (docs/PATCHES.md).
+
+# Desktop Lua aliases retired crafter names to INVALID.
+@@ patch port
+@@ when D3_NO_SWITCH
+@@ find
+#include "ScriptUtil.h"
+@@ replace
+#include "ScriptUtil.h"
+#include "../../Common/Crafting/ItemCraftingSwig.h"
+@@ end
+
+@@ patch port
+@@ when D3_NO_SWITCH
+@@ find
+void UnlockCrafter(VACDID idActorPlayer, CrafterType eCrafterType)
+{
+@@ replace
+void UnlockCrafter(VACDID idActorPlayer, CrafterType eCrafterType)
+{
+    if (eCrafterType < CRAFTER_TYPE_BLACKSMITH || eCrafterType >= CRAFTER_TYPE_COUNT)
+        return;
+@@ end
+
+# The brawler in town (PVP_Dueling_NPC) sends heroes to PVP_Duel_Small through the
+# scripts' PlayerWarpToWorld; the mod may send them to one of the folder's arenas instead.
+@@ patch mod
+@@ when D3_MOD_LOOSE_FILES
+@@ find
+    uint32 uEntranceGUID = StartingLocationNameToGUID(szEntranceName);
+@@ replace
+    { LPCSTR D3ModDuelWorld(LPCSTR); LPCSTR szArena = D3ModDuelWorld(szWorldName); if (szArena != szWorldName) snoWorld = SNOFileLookupGUID(WORLD_SNO, szArena); } uint32 uEntranceGUID = StartingLocationNameToGUID(szEntranceName);
+@@ end

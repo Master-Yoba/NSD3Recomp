@@ -1,0 +1,126 @@
+# Patches to the decomp's src/X/Server/SWorld.cpp (docs/PATCHES.md).
+
+@@ patch port
+@@ when D3_NO_SWITCH
+@@ find
+            if (ptSWorld->tWCD.snoWorld == GlobalSNOGet(GLOBALSNO_WORLD_MARKERSET_TOOL))
+@@ replace
+            const SNO snoMarkerTool = GlobalSNOGet(GLOBALSNO_WORLD_MARKERSET_TOOL);
+            if (snoMarkerTool != SNO_NONE && ptSWorld->tWCD.snoWorld == snoMarkerTool)
+@@ end
+
+# Going to a world that is not made yet (another act, a waypoint, a town portal) has the server
+# finish it at once, and that loop (SWorldFlushWorldCreationList) asks, as fast as it can,
+# whether the world's files are in, taking the prefetcher's lock each time. The main thread
+# loads those files a little each frame under the same lock (Prefetch::Update), and our nn::os
+# mutex (src/nn/os/os_sync.cpp) does not hand a lock to a thread waiting for it, so against the
+# spinning server thread it got little done: on Linux the loop asked up to 157,000 times and a
+# new world took up to 27.7 s to be ready (2.3 s on Windows), and on a Steam Deck the picture
+# froze for 6 s, once 54 s, before the loading screen (issue 291). While the world is still
+# waiting on its files, the loop now sleeps a millisecond between asks: at most 1.4 s on Linux
+# and 0.5 s on Windows in the same test.
+@@ patch port
+@@ find
+void SWorldFlushWorldCreationList()
+{
+    SGame & tSGame = SGameManager::GameGet();
+    while (tSGame.ptSWorldGlobals->listWorldsToCreate.Count() > 0)
+        SWorldCreateUpdate(TRUE);
+@@ replace
+namespace Blizzard { namespace Process { void Sleep(uint32); } }
+void SWorldFlushWorldCreationList()
+{
+    SGame & tSGame = SGameManager::GameGet();
+    while (tSGame.ptSWorldGlobals->listWorldsToCreate.Count() > 0)
+    {
+        SWorldCreateUpdate(TRUE);
+        if (tSGame.ptSWorldGlobals->listWorldsToCreate.Count() > 0)
+        {
+            SWorld * ptSWorldWaiting = SWorldTryToGet(tSGame.ptSWorldGlobals->listWorldsToCreate.GetHead().idSWorld);
+            if (ptSWorldWaiting && ptSWorldWaiting->eCreateStage == SWORLD_CREATE_PRELOADING)
+                Blizzard::Process::Sleep(1);
+        }
+    }
+@@ end
+
+# Starting a game in the dueling world (D3_LOAD_WORLD=PvP_Duel_Small) gave the hero the
+# arena's ghost buff before the hero's actor existed; it is skipped until there is one.
+@@ patch mod
+@@ find
+        SPlayerGhostedBuffApply(ACDGet(ptPlayerToUse->idPlayerACD), FALSE);
+@@ replace
+        if (ACDTryToGet(ptPlayerToUse->idPlayerACD)) SPlayerGhostedBuffApply(ACDGet(ptPlayerToUse->idPlayerACD), FALSE);
+@@ end
+
+@@ patch mod
+@@ when D3_MOD_LOOSE_FILES
+@@ find
+    const WaypointInfo & tInfo = tWaypoints[nWaypointNumber].tInfo;
+@@ replace
+    const WaypointInfo & tInfo = tWaypoints[nWaypointNumber].tInfo;
+    bool D3ModHideoutIsWaypoint(int32);
+    bool D3ModHideoutGoWaypoint(ACDID, int32);
+    if (D3ModHideoutIsWaypoint(nWaypointNumber))
+        return D3ModHideoutGoWaypoint(idACDPlayer, nWaypointNumber);
+@@ end
+
+# In a game with others it is the host's: each copy of the game makes its own from its own
+# layout, so a guest's does not have the rooms. The game's own check covers banners and portals.
+@@ patch mod
+@@ when D3_MOD_LOOSE_FILES
+@@ find
+    const uint64 idPlayer = tPlayer.tAccount.tHandle.m_id;
+@@ replace
+    bool D3ModHideoutClosedTo(SWorldID, const Player &);
+    if (D3ModHideoutClosedTo(idSWorld, tPlayer))
+        return FALSE;
+    const uint64 idPlayer = tPlayer.tAccount.tHandle.m_id;
+@@ end
+
+@@ patch mod
+@@ find
+        ACDID idACDHireling = PlayerGetHireling(ptPlayer->idPlayerACD);
+        if (idACDHireling != ACDID_INVALID)
+        {
+            ActorCommonData & tACDHireling = ACDGet(idACDHireling);
+            if (ACDIsHireling(tACDHireling))
+            {
+                if (tACDHireling.GetPlace().idSWorld == idSWorld)
+                {
+                    NPCHandleDismissal(tACDHireling, FALSE, TRUE);
+                }
+                else
+                {
+                    ACDID idACDHeadStone = GetLastHeadstoneACD(tACDHireling);
+                    ActorCommonData * ptACDHeadStone = ACDTryToGet(idACDHeadStone);
+                    if (ptACDHeadStone && ptACDHeadStone->GetPlace().idSWorld == idSWorld)
+                        DeleteLastHeadstone(tACDHireling);
+                }
+            }
+        }
+@@ replace
+        int arnD3Followers[8];
+        const int nD3Followers = D3ModFollowersList((int)(ptPlayer->idPlayerACD), arnD3Followers, 8);
+        for (int iD3Follower = 0; iD3Follower < nD3Followers; iD3Follower++)
+        {
+        ACDID idACDHireling = (ACDID)arnD3Followers[iD3Follower];
+        if (idACDHireling != ACDID_INVALID)
+        {
+            ActorCommonData & tACDHireling = ACDGet(idACDHireling);
+            if (ACDIsHireling(tACDHireling))
+            {
+                if (tACDHireling.GetPlace().idSWorld == idSWorld)
+                {
+                    NPCHandleDismissal(tACDHireling, FALSE, TRUE);
+                }
+                else
+                {
+                    ACDID idACDHeadStone = GetLastHeadstoneACD(tACDHireling);
+                    ActorCommonData * ptACDHeadStone = ACDTryToGet(idACDHeadStone);
+                    if (ptACDHeadStone && ptACDHeadStone->GetPlace().idSWorld == idSWorld)
+                        DeleteLastHeadstone(tACDHireling);
+                }
+            }
+        }
+        }
+@@ end

@@ -1,0 +1,8 @@
+# Patches to the decomp's src/X/Common/NPC.cpp (docs/PATCHES.md).
+
+@@ patch mod
+@@ find
+    return ActorDefinitionGetTagMapValueInt(TAG_ACTOR_NPC_TRADE, tACD.snoActor);
+@@ replace
+    { BOOL D3ModVendorIsVendor(const ActorCommonData &); if (D3ModVendorIsVendor(tACD)) return TRUE; } return ActorDefinitionGetTagMapValueInt(TAG_ACTOR_NPC_TRADE, tACD.snoActor);
+@@ end

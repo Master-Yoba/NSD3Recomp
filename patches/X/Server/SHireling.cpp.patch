@@ -1,0 +1,111 @@
+# Patches to the decomp's src/X/Server/SHireling.cpp (docs/PATCHES.md).
+
+@@ patch mod
+@@ find
+    ACDID idACDHireling = PlayerGetHireling(tPlayer.idPlayerACD);
+    if (idACDHireling != ACDID_INVALID)
+    {
+        ActorCommonData & tACDHireling = ACDGet(idACDHireling);
+        HirelingClass eClass = HirelingGetClass(tACDHireling);
+
+
+        sGetInfoFromACD(tPlayer.tHirelingStable.tHireling[eClass].tInfo, tACDHireling);
+    }
+@@ replace
+    int arnD3Followers[8];
+    const int nD3Followers = D3ModFollowersList((int)(tPlayer.idPlayerACD), arnD3Followers, 8);
+    for (int iD3Follower = 0; iD3Follower < nD3Followers; iD3Follower++)
+    {
+    ACDID idACDHireling = (ACDID)arnD3Followers[iD3Follower];
+    if (idACDHireling != ACDID_INVALID)
+    {
+        ActorCommonData & tACDHireling = ACDGet(idACDHireling);
+        HirelingClass eClass = HirelingGetClass(tACDHireling);
+
+
+        sGetInfoFromACD(tPlayer.tHirelingStable.tHireling[eClass].tInfo, tACDHireling);
+    }
+    }
+@@ end
+
+@@ patch mod
+@@ find
+        ACDID idACDHireling = PlayerGetHireling(ptPlayer->idPlayerACD);
+        ActorCommonData * ptACDHireling = ACDTryToGet(idACDHireling);
+
+        if (ptACDHireling && ptACDHireling->IsAlive())
+        {
+            if (eHirelingClass != HC_NONE && HirelingGetClass(*ptACDHireling) != eHirelingClass)
+                continue;
+
+            const WorldLocation & tWorldLocHireling = ptACDHireling->GetWorldLocation();
+            if (tWorldLocOrigin.idSWorld == tWorldLocHireling.idSWorld)
+            {
+
+                if (ACDGetDistanceSquared(tACDOrigin, *ptACDHireling, FALSE) < flRangeSq)
+                {
+
+                    idValidHirelings[nCount++] = ptACDHireling->id;
+                }
+            }
+        }
+@@ replace
+        int arnD3Followers[8];
+        const int nD3Followers = D3ModFollowersList((int)(ptPlayer->idPlayerACD), arnD3Followers, 8);
+        for (int iD3Follower = 0; iD3Follower < nD3Followers; iD3Follower++)
+        {
+        ACDID idACDHireling = (ACDID)arnD3Followers[iD3Follower];
+        ActorCommonData * ptACDHireling = ACDTryToGet(idACDHireling);
+
+        if (ptACDHireling && ptACDHireling->IsAlive())
+        {
+            if (eHirelingClass != HC_NONE && HirelingGetClass(*ptACDHireling) != eHirelingClass)
+                continue;
+
+            const WorldLocation & tWorldLocHireling = ptACDHireling->GetWorldLocation();
+            if (tWorldLocOrigin.idSWorld == tWorldLocHireling.idSWorld)
+            {
+
+                if (ACDGetDistanceSquared(tACDOrigin, *ptACDHireling, FALSE) < flRangeSq)
+                {
+
+                    idValidHirelings[nCount++] = ptACDHireling->id;
+                }
+            }
+        }
+        }
+@@ end
+
+@@ patch mod
+@@ find
+                    idValidHirelings[nCount++] = ptACDHireling->id;
+@@ replace
+                    if (nCount < 4) idValidHirelings[nCount++] = ptACDHireling->id;
+@@ end
+
+@@ patch mod
+@@ find
+    if (eClass == eHirelingClass)
+        return idACDCurrentHireling;
+@@ replace
+    if (eClass == eHirelingClass)
+        return idACDCurrentHireling;
+    if (eType == HT_NORMAL)
+    {
+        int arnD3Followers[8];
+        const int nD3Followers = D3ModFollowersList((int)tACDPlayer.id, arnD3Followers, 8);
+        for (int iD3Follower = 0; iD3Follower < nD3Followers; iD3Follower++)
+        {
+            ActorCommonData * ptD3Follower = ACDTryToGet((ACDID)arnD3Followers[iD3Follower]);
+            if (ptD3Follower && HirelingGetClass(*ptD3Follower) == eHirelingClass)
+            {
+                SHirelingSetActive(tACDPlayer.id, eHirelingClass, TRUE);
+                return ptD3Follower->id;
+            }
+        }
+    }
+@@ end
+
+@@ append mod
+#include "@PROJECT_SOURCE_DIR@/src/mods/followers_spawn.inc"
+@@ end

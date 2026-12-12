@@ -1,0 +1,11 @@
+# Patches to the decomp's src/X/Client/Console/ConsoleGameConnection.cpp (docs/PATCHES.md).
+
+# Where a guest's game connection goes (server: lines in the log).
+@@ patch port
+@@ when D3_HEADLESS_HOST
+@@ find
+        stServerIncomingConnectionQueue.enqueue(ptGameConnection);
+@@ replace
+        stServerIncomingConnectionQueue.enqueue(ptGameConnection);
+        fputs("server: a player's game connection is waiting\n", stderr);
+@@ end

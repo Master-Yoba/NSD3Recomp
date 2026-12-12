@@ -125,10 +125,10 @@ function(file)
     endif()
 endfunction()
 
-# set_property(SOURCE ...) sets compile options: nothing to do here. Others (GLOBAL, which the
-# patches are collected in) go through.
+# set_property(SOURCE ...) sets compile options and set_property(DIRECTORY ...) what reruns
+# CMake: nothing to do here. Others (GLOBAL, which the patches are collected in) go through.
 function(set_property)
-    if(ARGV0 STREQUAL "SOURCE")
+    if(ARGV0 STREQUAL "SOURCE" OR ARGV0 STREQUAL "DIRECTORY")
         return()
     endif()
     set(_call "")

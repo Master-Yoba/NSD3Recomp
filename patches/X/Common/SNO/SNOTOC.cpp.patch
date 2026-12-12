@@ -1,0 +1,26 @@
+# Patches to the decomp's src/X/Common/SNO/SNOTOC.cpp (docs/PATCHES.md).
+
+# Two test scenes missing from the game's file list are added once it is read (dev.cpp).
+@@ patch mod
+@@ find
+    return Read(sPrepareSNOFilesFromTOC, sAppendEntryToSNOFiles, NULL) != FALSE;
+@@ replace
+    BOOL bRead = Read(sPrepareSNOFilesFromTOC, sAppendEntryToSNOFiles, NULL) != FALSE; { void D3ModSceneRegister(); D3ModSceneRegister(); } return bRead;
+@@ end
+
+# After the dev mods' patch of the same line, which this one still matches.
+@@ patch mod
+@@ when D3_MOD_LOOSE_FILES
+@@ find
+Read(sPrepareSNOFilesFromTOC, sAppendEntryToSNOFiles, NULL) != FALSE
+@@ replace
+D3ModLooseRegister(Read(sPrepareSNOFilesFromTOC, sAppendEntryToSNOFiles, NULL) != FALSE)
+@@ end
+
+@@ patch mod
+@@ when D3_MOD_LOOSE_FILES
+@@ find
+BOOL SNOTOC::ReadIntoFileTable()
+@@ replace
+BOOL D3ModLooseRegister(BOOL); BOOL SNOTOC::ReadIntoFileTable()
+@@ end

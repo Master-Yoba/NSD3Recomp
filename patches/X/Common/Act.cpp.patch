@@ -1,0 +1,41 @@
+# Patches to the decomp's src/X/Common/Act.cpp (docs/PATCHES.md).
+
+# Its place on the waypoint maps is the last of each, and is open in the story once another
+# is (with none, the only way back would be a town portal). It is not in a hero's saved list.
+@@ patch mod
+@@ when D3_MOD_LOOSE_FILES
+@@ find
+            }
+        }
+    }
+}
+
+
+
+const CachedWaypointArray & ActGetCachedWaypointArray()
+@@ replace
+            }
+        }
+    }
+    void D3ModHideoutWaypoints(CachedWaypointArray &);
+    D3ModHideoutWaypoints(ptActGlobals->arWaypoints);
+}
+
+
+
+const CachedWaypointArray & ActGetCachedWaypointArray()
+@@ end
+
+# Act VI, for the zones made for it: a page of the waypoint map (act 500 there, and only
+# there: to the rest of the game such a zone is in the act of its monsters) and a place
+# on the world map to open it from.
+@@ patch mod
+@@ when D3_MOD_LOOSE_FILES
+@@ find
+            return tWaypoint.eSourceAct;
+@@ replace
+        {
+            Act D3ModZoneRealAct(SNO, Act);
+            return D3ModZoneRealAct(snoLevelArea, tWaypoint.eSourceAct);
+        }
+@@ end

@@ -1,0 +1,13 @@
+# Patches to the decomp's src/X/Client/Definitions/ShaderDefinition.cpp (docs/PATCHES.md).
+
+# Pipelines made ahead (Metal only): each shader pass is told to the renderer as it is loaded
+# (src/mods/shader_passes.cpp, docs/SHADERS.md).
+@@ patch mod
+@@ when APPLE AND NOT D3_MAC_VULKAN AND NOT D3_DEDICATED_PROBE AND NOT D3_HEADLESS_HOST
+@@ find
+        GfxShaderStateBlockCreate(pdef, i, tPass.tPostprocessed.ptStateBlock);
+@@ replace
+        GfxShaderStateBlockCreate(pdef, i, tPass.tPostprocessed.ptStateBlock);
+        void D3ModShaderPassLoaded(const ShaderDefinition *, int32);
+        D3ModShaderPassLoaded(pdef, i);
+@@ end

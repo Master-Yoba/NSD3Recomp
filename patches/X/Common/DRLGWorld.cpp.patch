@@ -1,0 +1,21 @@
+# Patches to the decomp's src/X/Common/DRLGWorld.cpp (docs/PATCHES.md).
+
+# The builder (src/mods/hideout_builder.cpp) needs room around the layout, and is drawn with
+# the game's own debug views.
+@@ patch mod
+@@ when D3_MOD_LOOSE_FILES
+@@ find
+    nWorldSizeInFeetY = pointWorldMax.y - pointWorldMin.y;
+@@ replace
+    nWorldSizeInFeetY = pointWorldMax.y - pointWorldMin.y; { void D3ModHideoutSize(SNO, int32 &, int32 &); D3ModHideoutSize(snoWorld, nWorldSizeInFeetX, nWorldSizeInFeetY); }
+@@ end
+
+@@ patch mod
+@@ when D3_MOD_LOOSE_FILES
+@@ find
+            pointWorldOrigin.y = pointSceneOrigin.y;
+    }
+@@ replace
+            pointWorldOrigin.y = pointSceneOrigin.y;
+    } void D3ModHideoutOrigin(SNO, int32 &, int32 &); D3ModHideoutOrigin(snoWorld, pointWorldOrigin.x, pointWorldOrigin.y);
+@@ end

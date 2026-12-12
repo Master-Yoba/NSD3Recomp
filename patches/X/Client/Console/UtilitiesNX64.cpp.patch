@@ -1,0 +1,27 @@
+# Patches to the decomp's src/X/Client/Console/UtilitiesNX64.cpp (docs/PATCHES.md).
+
+@@ patch mod
+@@ when D3_MOD_NAME_ENTRY
+@@ find
+#line 55 "X/Client/Console/UtilitiesNX64.cpp"
+@@ replace
+BOOL D3ModNameEntryShow(int32, LPCSTR, LPCSTR, LPCSTR, uint32, const StringInputCallback &);
+#line 55 "X/Client/Console/UtilitiesNX64.cpp"
+@@ end
+
+@@ patch mod
+@@ when D3_MOD_NAME_ENTRY
+@@ find
+    nn::swkbd::ShowKeyboardArg arg;
+@@ replace
+    if (D3ModNameEntryShow(nUserIndex, szDefaultText, szDialogTitle, szDialogMessage, dwMaxTextLength, cb)) return; nn::swkbd::ShowKeyboardArg arg;
+@@ end
+
+@@ patch mod
+@@ when D3_MOD_NAME_ENTRY
+@@ find
+#line 138 "X/Client/Console/UtilitiesNX64.cpp"
+@@ replace
+void D3ModNameEntryDeliver(StringInputCallback cb, BOOL bSuccess, LPCSTR szText) { GamerProfile::Internal::QueueCallback(OnlineService::internal::method_binder_2<void, OnlineService::internal::callback_base<2, StringInputCallback>, int, const CRefString&>::bind<&OnlineService::internal::callback_base<2, StringInputCallback>::execute>(cb, bSuccess != FALSE, szText)); }
+#line 138 "X/Client/Console/UtilitiesNX64.cpp"
+@@ end

@@ -1,0 +1,79 @@
+# Patches to the decomp's src/X/Server/SHero.cpp (docs/PATCHES.md).
+
+# The original save restores ATTRIBUTE_SKILLKIT. Desktop save v1 does not
+# serialize it, so rehydrate the default class kit on the fresh actor before
+# the normal setter. Let that setter handle actual changes as usual.
+@@ patch port
+@@ when D3_NO_SWITCH
+@@ find
+tACD.SetSkillKit(pHeroData->arSkillKit[0], FALSE);
+@@ replace
+if (!bNewHero && pHeroData->arSkillKit[0] != SNO_NONE && tACD.GetSkillKit() == SNO_NONE)
+            tACD.AttributesSetInt(FastAttribKey(ATTRIBUTE_SKILLKIT), pHeroData->arSkillKit[0]);
+        tACD.SetSkillKit(pHeroData->arSkillKit[0], FALSE);
+@@ end
+
+@@ patch mod
+@@ find
+pHero->flAttributesWalkSpeed)
+@@ replace
+pHero->flAttributesWalkSpeed * d3_mod_float("run_speed", 1.0f))
+@@ end
+
+@@ patch mod
+@@ find
+pHero->flAttributesRunSpeed)
+@@ replace
+pHero->flAttributesRunSpeed * d3_mod_float("run_speed", 1.0f))
+@@ end
+
+@@ patch mod
+@@ find
+pHero->flAttributesSprintSpeed)
+@@ replace
+pHero->flAttributesSprintSpeed * d3_mod_float("run_speed", 1.0f))
+@@ end
+
+@@ patch mod
+@@ find
+        ConsoleUpdateBonusItems(tPlayer, tACD, uConsoleLicenses);
+@@ replace
+        ConsoleUpdateBonusItems(tPlayer, tACD, uConsoleLicenses); { void D3ModExclusivesOnJoin(Player &); D3ModExclusivesOnJoin(tPlayer); void D3ModEditionCosmeticsOnJoin(Player &); D3ModEditionCosmeticsOnJoin(tPlayer); }
+@@ end
+
+# Unlocks (always built; issue #100, src/mods/unlocks.cpp), switched in the game:
+#   all_cosmetics  every wing, pet, portrait frame and pennant in the data is learned;
+#   all_transmog   every appearance the transmog list can hold is unlocked;
+#   stash_tabs     5: the console stash's five tabs without buying them; 13: thirteen tabs
+#                  (910 slots, the stash's whole grid, as on PC);
+#   glory          Nephalem Glory stays on: started when missing, refreshed before it runs out.
+# The first three happen when a hero joins a game, and at once when turned on in one; the call is
+# in the SHero.cpp patch above, the update in D3ModCheatsUpdate (src/mods/cheats.cpp).
+@@ patch mod
+@@ find
+D3ModEditionCosmeticsOnJoin(tPlayer); }
+@@ replace
+D3ModEditionCosmeticsOnJoin(tPlayer); void D3ModUnlocksOnJoin(Player &); D3ModUnlocksOnJoin(tPlayer); }
+@@ end
+
+@@ patch mod
+@@ find
+    ACDID idACDHireling = PlayerGetHireling(ptPlayer->idPlayerACD);
+    ActorCommonData * ptACDHireling = ACDTryToGet(idACDHireling);
+    if (ptACDHireling)
+    {
+        ACDInventoryDeleteAll(*ptACDHireling);
+    }
+@@ replace
+    int arnD3Followers[8];
+    const int nD3Followers = D3ModFollowersList((int)(ptPlayer->idPlayerACD), arnD3Followers, 8);
+    for (int iD3Follower = 0; iD3Follower < nD3Followers; iD3Follower++)
+    {
+    ACDID idACDHireling = (ACDID)arnD3Followers[iD3Follower];
+    ActorCommonData * ptACDHireling = ACDTryToGet(idACDHireling);
+    if (ptACDHireling)
+    {
+        ACDInventoryDeleteAll(*ptACDHireling);
+    }
+    }
+@@ end

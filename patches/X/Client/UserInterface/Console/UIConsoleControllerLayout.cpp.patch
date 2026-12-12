@@ -1,0 +1,25 @@
+# Patches to the decomp's src/X/Client/UserInterface/Console/UIConsoleControllerLayout.cpp (docs/PATCHES.md).
+
+@@ patch mod
+@@ when D3_NO_SWITCH
+@@ find
+void SetControllerFields()
+
+{
+@@ replace
+void SetControllerFields()
+
+{ bool D3ModControllerLayoutFill(const UIID &, bool); if (D3ModControllerLayoutFill(UIWND_CONSOLE_CONTROLLER_LAYOUT, true)) return;
+@@ end
+
+@@ patch mod
+@@ when D3_NO_SWITCH
+@@ find
+void RefreshDisplayedControllerLayout()
+
+{
+@@ replace
+void RefreshDisplayedControllerLayout()
+
+{ bool D3ModControllerLayoutFill(const UIID &, bool); if (D3ModControllerLayoutFill(UIWND_CONSOLE_CONTROLLER_LAYOUT, false)) return;
+@@ end

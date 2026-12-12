@@ -1,0 +1,181 @@
+# Patches to the decomp's src/X/Client/UserInterface/Console/UIConsoleOptionsDataSource.cpp (docs/PATCHES.md).
+
+@@ patch mod
+@@ find
+struct ConsoleOptionsDataSourceGlobals {
+@@ replace
+void D3ModOptionsAddTabs(SelectionArray &); void D3ModOptionsOpenTab(ConsoleOptionsListDataSource &, OptionID); int32 D3ModOptionsTabIndex(int32); int32 D3ModOptionsCount(OptionID); void D3ModOptionsValueText(OptionID, int32, CRefString &); void D3ModOptionsIndex(OptionID, int32 &); void D3ModOptionsChose(Selection &, int32); void D3ModOptionsToggled(Selection &, UICheckBox &); void D3ModOptionsAccept(const Selection &); CRefString D3ModOptionsTooltip(const Selection &); void D3ModOptionsAddRows(SelectionArray &, int32); extern "C" void D3ModOptionsAcceptMenu(const Selection &);  // src/mods/options_page.inc
+struct ConsoleOptionsDataSourceGlobals {
+@@ end
+
+# The PC's display settings go on the game's own Video page and LAN play on its Multiplayer
+# page (issue #53), after the game's rows.
+@@ patch mod
+@@ find
+    m_tVideo.push_back(tSubtitlesCinematics);
+@@ replace
+    m_tVideo.push_back(tSubtitlesCinematics); D3ModOptionsAddRows(m_tVideo, VIDEO);
+@@ end
+
+@@ patch mod
+@@ find
+    m_tMultiplayer.push_back(tLanguagePreference);
+@@ replace
+    m_tMultiplayer.push_back(tLanguagePreference); D3ModOptionsAddRows(m_tMultiplayer, MULTIPLAYER);
+@@ end
+
+@@ patch mod
+@@ find
+    m_tSubMenuSelector.push_back(tController);
+@@ replace
+    m_tSubMenuSelector.push_back(tController); D3ModOptionsAddTabs(m_tSubMenuSelector);
+@@ end
+
+@@ patch mod
+@@ find
+    case BATTLENET_TAB:
+        UIBattlenetLink::SetOnCloseFunction(OnReturnToOptions);
+@@ replace
+    default: D3ModOptionsOpenTab(tListData, tSelection.m_eOptionID); break;
+    case BATTLENET_TAB:
+        UIBattlenetLink::SetOnCloseFunction(OnReturnToOptions);
+@@ end
+
+@@ patch mod
+@@ find
+        int32 nPrevMenu = tListData.m_eCurrentMenu;
+        tListData.m_ptActiveList = &tListData.m_tSubMenuSelector;
+@@ replace
+        int32 nPrevMenu = D3ModOptionsTabIndex(tListData.m_eCurrentMenu);
+        tListData.m_ptActiveList = &tListData.m_tSubMenuSelector;
+@@ end
+
+@@ patch mod
+@@ find
+    switch (m_eCurrentOptionID)
+    {
+    case MUSIC_VOLUME: case MASTER_VOLUME
+@@ replace
+    if (int32 nMod = D3ModOptionsCount(m_eCurrentOptionID)) return nMod;
+    switch (m_eCurrentOptionID)
+    {
+    case MUSIC_VOLUME: case MASTER_VOLUME
+@@ end
+
+@@ patch mod
+@@ find
+    UIText & tText = UI_GetTextFromID(idText);
+    tText.SetText(sDisplayText, FALSE);
+@@ replace
+    D3ModOptionsValueText(m_eCurrentOptionID, nIndex, sDisplayText);
+    UIText & tText = UI_GetTextFromID(idText);
+    tText.SetText(sDisplayText, FALSE);
+@@ end
+
+@@ patch mod
+@@ find
+    tSelector.SetSelectedIndex(nNewIndex, FALSE);
+@@ replace
+    D3ModOptionsIndex(m_eCurrentOptionID, nNewIndex); tSelector.SetSelectedIndex(nNewIndex, FALSE);
+@@ end
+
+@@ patch mod
+@@ find
+    SoundPrefs & tSoundPrefs = Prefs::GetMutableSoundPrefs();
+@@ replace
+    SoundPrefs & tSoundPrefs = Prefs::GetMutableSoundPrefs(); D3ModOptionsChose(tSelection, nIndex);
+@@ end
+
+@@ patch mod
+@@ find
+    (*GetListDataSource().m_ptActiveList)[nIndex].m_bChecked = tCheckbox.IsChecked();
+@@ replace
+    (*GetListDataSource().m_ptActiveList)[nIndex].m_bChecked = tCheckbox.IsChecked(); D3ModOptionsToggled((*GetListDataSource().m_ptActiveList)[nIndex], tCheckbox);
+@@ end
+
+@@ patch mod
+@@ find
+    CRefString sTooltip = StringListFetch(tCurrentSelection.m_sToolTip);
+@@ replace
+    CRefString sTooltip = D3ModOptionsTooltip(tCurrentSelection);
+@@ end
+
+@@ patch mod
+@@ find
+    case VIDEO:
+        OnAcceptVideo(tSelection);
+        break;
+@@ replace
+    case VIDEO:
+        OnAcceptVideo(tSelection); D3ModOptionsAccept(tSelection);
+        break;
+    default: D3ModOptionsAcceptMenu(tSelection); break;
+@@ end
+
+@@ append mod
+#include "@PROJECT_SOURCE_DIR@/src/mods/options_page.inc"
+@@ end
+
+@@ patch mod
+@@ when D3_MOD_NO_SAFE_ZONE
+@@ find
+    m_tVideo.push_back(tSafeZone);
+@@ replace
+    /* no Safe Zone entry (D3_MOD_NO_SAFE_ZONE) */
+@@ end
+
+# After "Press any button" (and from Options), the save's text language is applied again: the
+# same check, so a language the copy has no archives for gives way to the one its files are read in.
+@@ patch port
+@@ find
+        const GameplayPrefs & tGameplayPrefs = Prefs::GetGameplayPrefs(); // line 1038
+        m_eTextLocaleOverride = tGameplayPrefs.GetSelectedTextLocale();
+
+@@ replace
+        const GameplayPrefs & tGameplayPrefs = Prefs::GetGameplayPrefs(); // line 1038
+        m_eTextLocaleOverride = tGameplayPrefs.GetSelectedTextLocale();
+        if (m_eTextLocaleOverride != UnicodeText::GetCurrentLocale() && !::D3TextLocaleInstalled(XLocaleToString(m_eTextLocaleOverride))) m_eTextLocaleOverride = UnicodeText::GetCurrentLocale();
+
+@@ end
+
+# (declared at file scope: a declaration inside the function would land in its namespace)
+@@ patch mod
+@@ find
+#include "../../../Sigma/UnicodeText.h"
+
+@@ replace
+#include "../../../Sigma/UnicodeText.h"
+bool D3TextLocaleInstalled(const char *);  // src/mods/language_packs.cpp
+bool D3LanguageMissing(int32, int32, bool);  // src/mods/language_packs.cpp
+
+@@ end
+
+# A text or spoken language picked in Options that the copy has no archives for (a Switch
+# language pack the setup was not given: issue 122) is not taken: a message says which pack is
+# needed and the language in use stays, instead of the silent fall-back above. A Switch copy has
+# the text of every language it lists (Japanese, Chinese and Korean included), so only a spoken
+# language can need a pack there; the text checks above apply to PS4 copies
+# (src/mods/language_packs.cpp D3TextLocaleInstalled).
+@@ patch mod
+@@ find
+    case TEXT_LANGUAGE_OVERRIDE: {
+            GameplayPrefs & tPrefs = Prefs::GetMutableGameplayPrefs();
+
+@@ replace
+    case TEXT_LANGUAGE_OVERRIDE: { if (::D3LanguageMissing(m_eTextLocaleOverride, UI_GetPrimaryUIController(), true)) { m_eTextLocaleOverride = Prefs::GetGameplayPrefs().GetSelectedTextLocale(); UI_GetConsoleListBoxFromID(GetListDataSource().m_idList).ResetAllItems(); break; }
+            GameplayPrefs & tPrefs = Prefs::GetMutableGameplayPrefs();
+
+@@ end
+
+@@ patch mod
+@@ find
+    case AUDIO_LANGUAGE_OVERRIDE: {
+
+            int32 nController = UI_GetPrimaryUIController();
+
+@@ replace
+    case AUDIO_LANGUAGE_OVERRIDE: { if (::D3LanguageMissing(m_eAudioLocaleOverride, UI_GetPrimaryUIController(), false)) { m_eAudioLocaleOverride = Prefs::GetGameplayPrefs().GetSelectedAudioLocale(); UI_GetConsoleListBoxFromID(GetListDataSource().m_idList).ResetAllItems(); break; }
+
+            int32 nController = UI_GetPrimaryUIController();
+
+@@ end

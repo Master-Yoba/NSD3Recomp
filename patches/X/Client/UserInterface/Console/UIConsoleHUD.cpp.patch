@@ -1,0 +1,524 @@
+# Patches to the decomp's src/X/Client/UserInterface/Console/UIConsoleHUD.cpp (docs/PATCHES.md).
+
+# The marker: the game shows it only with two or more local players. The function is declared
+# at the top of the file, as the code using it is inside namespace UIHUD::Console.
+@@ patch mod
+@@ find
+#include "../../../../BlizzardCore/Include/Blizzard/Types.h"
+@@ replace
+#include "../../../../BlizzardCore/Include/Blizzard/Types.h"
+int D3ModTargetMarker();  // src/mods/target_marker.cpp
+@@ end
+
+@@ patch mod
+@@ find
+    if (bApply && (PlayerGetLocalPlayerCount() < 2 || RActorIsHidden(ptRActor))) {
+@@ replace
+    const int nD3ModMarker = D3ModTargetMarker();
+    if (bApply && ((PlayerGetLocalPlayerCount() < 2 ? !(nD3ModMarker & 2) : nD3ModMarker == 0) || RActorIsHidden(ptRActor))) {
+@@ end
+
+# Buff countdown (issue #149, src/mods/mod_rows.h, src/mods/options_page.inc): remaining
+# seconds above buff icons, switched in Options > Mods: HUD. The timer data and the file's
+# unused m_idText slot are already in the decomp; no gameplay rules change.
+@@ patch mod
+@@ find
+#include "../UIInit.h"
+@@ replace
+#include "../UIInit.h"
+#include "../Controls/UITextControl.h"
+#include "../../../Common/GlobalSNO.h"
+#include <time.h>
+extern "C" CRefString D3ModSkillIconName(const char *);
+SNO RActorGetLevelArea(RActorID idRActor);
+RActorID LocalPlayerRActorGet();
+CRefString LevelAreaGetLocalizedName(SNO snoLevelArea);
+int32 GameGetHandicapLevel();
+int32 GameGetMonsterLevel();
+extern const UIID cgUIIDNormalLayer;
+extern UIID UIWND_PAUSE_CONSOLE;
+extern UIID UILIST_PAUSE_CONSOLE;
+const UIID & UI_GetControllerFocus();
+extern "C" void D3ModCornerSetIds(UIID, UIID);
+#include "../../../Common/UserInterface/FontDefinition.h"
+RGBAColor FontGetColorForFontSpecifier(FontSpecifier eFS, BOOL fIgnorePlayerOverrides);
+BOOL GameIsPaused();
+BOOL GameIsSoftPaused();
+@@ end
+
+@@ patch mod
+@@ find
+            UI_GetTimerFromID(idTimer).SetReverseColor(TRUE);
+            tHIndicator.SetTimerId(idTimer);
+        }
+@@ replace
+            UI_GetTimerFromID(idTimer).SetReverseColor(TRUE);
+            tHIndicator.SetTimerId(idTimer);
+        }
+        if (d3_mod_on("buff_countdown")) {
+            TextCreationParams tCountdownParams(UIT_TEXT, "buffcountdown", idBuffIndicator);
+            tCountdownParams.snoFont = GlobalSNOGet(GLOBALSNO_FONT_SANS_SERIF);
+            tCountdownParams.nFontSize = 12;
+            // ShrinkToFit resets m_nFontSize to the original on every text update; turn it off
+            // so the per-value font size set in the update loop is kept.
+            tCountdownParams.fShrinkToFit = FALSE;
+            tCountdownParams.eJustifyHorizontal = UIJH_CENTER;
+            const char * szCountdownColor = d3_mod_str("buff_countdown_color");
+            tCountdownParams.rgbaText = (szCountdownColor && szCountdownColor[0] == 'g') ? crgbaUIGold : RGBAColor(255, 255, 255, 255);
+            tCountdownParams.rgbaDropShadow = RGBAColor(0, 0, 0, 255);
+            tCountdownParams.fUseDropShadow = TRUE;
+            // With more than seven buffs the second row sits above the first for players 1/2,
+            // covering the numbers of the first row. Lift those numbers above the second row.
+            float flCountdownLift = 0.0f;
+            if (nSlot < 2 && nBuffIndex < BUFF_SLOTS_PER_ROW) {
+                int32 nBuffCount = 0;
+                for (int32 i = 0; i < BUFF_SLOT_COUNT; i++) {
+                    const eBuffType eBuffTypeHere = tMPSlot.tLocal.arCurrentBuffs[i].eType;
+                    if (eBuffTypeHere != BUFF_TYPE_NONE && eBuffTypeHere != BUFF_TYPE_DEBUFF) nBuffCount++;
+                }
+                if (nBuffCount > BUFF_SLOTS_PER_ROW) flCountdownLift = clipRect.Height() + BUFF_HEIGHT_OFFSET;
+            }
+            Vector2D vecCountdownTL(clipRect.left - 4.0f, clipRect.top - 20.0f - flCountdownLift);
+            Vector2D vecCountdownDim(clipRect.Width() + 8.0f, 20.0f);
+            if (d3_mod_on("buff_countdown_inside")) {
+                vecCountdownTL = Vector2D(clipRect.left, clipRect.top);
+                vecCountdownDim = Vector2D(clipRect.Width(), clipRect.Height());
+            }
+            UIID idCountdown = CreateControl<UIText, TextCreationParams>(tCountdownParams, vecCountdownTL, vecCountdownDim);
+            UIText & tCountdownText = UI_GetTextFromID(idCountdown);
+            tCountdownText.SetIgnoresClipping(TRUE);
+            tCountdownText.SetText(CRefString().Format(""), FALSE);
+            tHIndicator.m_idText = idCountdown;
+        }
+@@ end
+
+@@ patch mod
+@@ find
+                UIID timerID = tHIndicator.m_idTimer;
+                if (timerID != GetUIIDNone()) {
+                    UITimer & tTimer = UI_GetTimerFromID(tHIndicator.m_idTimer);
+                    tTimer.SetTimer(nDelta, dwEndTick);
+                }
+@@ replace
+                UIID timerID = tHIndicator.m_idTimer;
+                if (timerID != GetUIIDNone()) {
+                    UITimer & tTimer = UI_GetTimerFromID(tHIndicator.m_idTimer);
+                    tTimer.SetTimer(nDelta, dwEndTick);
+                }
+            if (d3_mod_on("buff_countdown")) {
+                UIID idCountdownText = tHIndicator.m_idText;
+                if (idCountdownText == GetUIIDNone()) {
+                    // A buff that was already running when the mod was turned on has no text yet.
+                    Rect2D rectNewText;
+                    tHIndicator.GetClippingRect(rectNewText);
+                    TextCreationParams tNewParams(UIT_TEXT, "buffcountdown", tInfo.tLocal.arCurrentBuffs[nDisplayIndex].idBuffIndicator);
+                    tNewParams.snoFont = GlobalSNOGet(GLOBALSNO_FONT_SANS_SERIF);
+                    tNewParams.nFontSize = 12;
+                    tNewParams.fShrinkToFit = FALSE;
+                    tNewParams.eJustifyHorizontal = UIJH_CENTER;
+                    const char * szNewColor = d3_mod_str("buff_countdown_color");
+                    tNewParams.rgbaText = (szNewColor && szNewColor[0] == 'g') ? crgbaUIGold : RGBAColor(255, 255, 255, 255);
+                    tNewParams.rgbaDropShadow = RGBAColor(0, 0, 0, 255);
+                    tNewParams.fUseDropShadow = TRUE;
+                    idCountdownText = CreateControl<UIText, TextCreationParams>(tNewParams,
+                        Vector2D(rectNewText.left - 4.0f, rectNewText.top - 20.0f),
+                        Vector2D(rectNewText.Width() + 8.0f, 20.0f));
+                    UI_GetTextFromID(idCountdownText).SetIgnoresClipping(TRUE);
+                    tHIndicator.m_idText = idCountdownText;
+                }
+                if (idCountdownText != GetUIIDNone()) {
+                    UIText & tCountdownText = UI_GetTextFromID(idCountdownText);
+                    Rect2D rectCountdownIcon;
+                    tHIndicator.GetClippingRect(rectCountdownIcon);
+                    const int32 nSlotHere = PlayerGetHUDSlot(ptPlayer);
+                    bool bInsideHere = d3_mod_on("buff_countdown_inside") != 0;
+                    if (!bInsideHere && nSlotHere < 2 && nDisplayIndex < BUFF_SLOTS_PER_ROW) {
+                        // A second-row icon sits above this column, so put this timer inside it.
+                        int32 nColumn = nDisplayIndex % BUFF_SLOTS_PER_ROW;
+                        if (nSlotHere % 2 == 1) nColumn = BUFF_SLOTS_PER_ROW - 1 - nColumn;
+                        for (int32 j = BUFF_SLOTS_PER_ROW; j < BUFF_SLOT_COUNT; j++) {
+                            const eBuffType eTypeHere2 = tInfo.tLocal.arCurrentBuffs[j].eType;
+                            if (eTypeHere2 == BUFF_TYPE_NONE || eTypeHere2 == BUFF_TYPE_DEBUFF) continue;
+                            int32 nColumn2 = j % BUFF_SLOTS_PER_ROW;
+                            if (nSlotHere % 2 == 1) nColumn2 = BUFF_SLOTS_PER_ROW - 1 - nColumn2;
+                            if (nColumn2 == nColumn) { bInsideHere = true; break; }
+                        }
+                    }
+                    Rect2D rectCountdown = rectCountdownIcon;
+                    if (!bInsideHere) {
+                        float flCountdownLift2 = 0.0f;
+                        if (nSlotHere < 2 && nDisplayIndex < BUFF_SLOTS_PER_ROW) {
+                            int32 nBuffCount2 = 0;
+                            for (int32 i = 0; i < BUFF_SLOT_COUNT; i++) {
+                                const eBuffType eTypeHere2 = tInfo.tLocal.arCurrentBuffs[i].eType;
+                                if (eTypeHere2 != BUFF_TYPE_NONE && eTypeHere2 != BUFF_TYPE_DEBUFF) nBuffCount2++;
+                            }
+                            if (nBuffCount2 > BUFF_SLOTS_PER_ROW) flCountdownLift2 = rectCountdownIcon.Height() + BUFF_HEIGHT_OFFSET;
+                        }
+                        rectCountdown.left -= 4.0f;
+                        rectCountdown.top -= 20.0f + flCountdownLift2;
+                        rectCountdown.right += 4.0f;
+                        rectCountdown.bottom = rectCountdownIcon.top - flCountdownLift2;
+                    }
+                    UI_GetWindowFromID(idCountdownText).SetWindowRect(rectCountdown);
+                    const char * szCountdownColor = d3_mod_str("buff_countdown_color");
+                    tCountdownText.SetTextColor((szCountdownColor && szCountdownColor[0] == 'g') ? crgbaUIGold : RGBAColor(255, 255, 255, 255));
+                    if (!bInfinite && nTimeLeft > 0) {
+                        int32 nSeconds = (nTimeLeft + 60 - 1) / 60;
+                        // 11 snaps to the same font point-size entry as 12; 9 is a real smaller entry.
+                        tCountdownText.SetFontSize(bInsideHere && nSeconds >= 100 ? 9 : 12);
+                        tCountdownText.SetText(CRefString().Format("%ds", nSeconds), FALSE);
+                    } else {
+                        tCountdownText.SetFontSize(12);
+                        tCountdownText.SetText(CRefString().Format(""), FALSE);
+                    }
+                }
+            } else {
+                UIID idCountdownText = tHIndicator.m_idText;
+                if (idCountdownText != GetUIIDNone()) UI_GetTextFromID(idCountdownText).SetText(CRefString().Format(""), FALSE);
+            }
+@@ end
+
+@@ patch mod
+@@ find
+        tBinding.SetText(Controller::GetActionButtonIconName(Controller::GetSlotFromButton(tSkillInfo.eControllerButton, ptPlayer), ptPlayer, TRUE).str(), FALSE);
+@@ replace
+        tBinding.SetText(Controller::GetActionButtonIconName(eSkillButton, ptPlayer, TRUE).str(), FALSE);
+@@ end
+
+# Skill-bar button icons only (src/mods/controller_icons.cpp), after the Controls patch above:
+# give the seven HUD bindings their own icon names so no other prompt changes style.
+@@ patch mod
+@@ find
+        tBinding.SetText(Controller::GetActionButtonIconName(eSkillButton, ptPlayer, TRUE).str(), FALSE);
+@@ replace
+        tBinding.SetText(D3ModSkillIconName(Controller::GetActionButtonIconName(eSkillButton, ptPlayer, TRUE).str()).str(), FALSE);
+@@ end
+
+@@ patch mod
+@@ find
+        tPotionButtonText.SetText(sIconName.str(), FALSE);
+@@ replace
+        tPotionButtonText.SetText(D3ModSkillIconName(sIconName.str()).str(), FALSE);
+@@ end
+
+# HUD: alone, the game draws its one follower's portrait, name, level and health in party slot 2.
+# Every follower out gets one, in the game's order (Templar, Scoundrel, Enchantress), so they keep
+# their places when the follower screen switches. The first has slot 2, at the top left, as in the
+# game. The others borrow slots 1 and 3, which the game has at the bottom right (on the minimap)
+# and the top right, and put back once followers leave them. Those frames are laid out
+# differently inside (the shadow behind the name sits elsewhere, issue #294), so a borrowed frame
+# takes slot 2's layout: every window in it goes where its twin in slot 2's frame is (the window
+# at the same place in the child lists), moved down. If the two frames are not built the same,
+# only the frame moves, so the portraits line up.
+@@ patch mod
+@@ find
+void UpdateForHireling(
+    Player * ptPlayer,
+    const ActorCommonData & tACDHireling)
+{
+    DisplayInfo & tInfo = sgtHUDGlobals.tMultiPlayers[HIRELING_HUD_SLOT];
+@@ replace
+static int32 snD3FollowerHUDSlot = HIRELING_HUD_SLOT;
+static const int32 scarnD3FollowerSlots[3] = { HIRELING_HUD_SLOT, 1, 3 };
+static const int32 scnD3FollowerSavedMax = 64;
+struct D3FollowerSavedWindow {
+    UIID id;
+    Vector2D vecTL;
+    Vector2D vecDim;
+};
+static D3FollowerSavedWindow s_aarD3FollowerSaved[3][scnD3FollowerSavedMax];
+static int32 s_anD3FollowerSaved[3];
+
+// TRUE when the windows under idA and idB are built the same (child counts and kinds match).
+static BOOL sD3FollowerTwins(const UIID & idA, const UIID & idB, int32 nDepth, int32 & nWindows) {
+    UIWindow & tA = UI_GetWindowFromID(idA);
+    UIWindow & tB = UI_GetWindowFromID(idB);
+    const UIControlItemArray & listA = tA.GetChildList();
+    const UIControlItemArray & listB = tB.GetChildList();
+    nWindows++;
+    if (listA.size() != listB.size() || nDepth > 6 || nWindows > scnD3FollowerSavedMax) {
+        return FALSE;
+    }
+    for (uint32 i = 0; i < listA.size(); i++) {
+        const BOOL bWindowA = UI_GetControlFromID(listA[i].id).IsType(UIT_WINDOW);
+        const BOOL bWindowB = UI_GetControlFromID(listB[i].id).IsType(UIT_WINDOW);
+        if (bWindowA != bWindowB) {
+            return FALSE;
+        }
+        if (bWindowA && !sD3FollowerTwins(listA[i].id, listB[i].id, nDepth + 1, nWindows)) {
+            return FALSE;
+        }
+    }
+    return TRUE;
+}
+
+static void sD3FollowerSave(int32 nAt, const UIID & idWindow) {
+    if (s_anD3FollowerSaved[nAt] >= scnD3FollowerSavedMax) {
+        return;
+    }
+    D3FollowerSavedWindow & tSaved = s_aarD3FollowerSaved[nAt][s_anD3FollowerSaved[nAt]++];
+    tSaved.id = idWindow;
+    UI_GetWindowFromID(idWindow).GetRelativePosition(tSaved.vecTL, tSaved.vecDim);
+    const UIControlItemArray & list = UI_GetWindowFromID(idWindow).GetChildList();
+    for (uint32 i = 0; i < list.size(); i++) {
+        if (UI_GetControlFromID(list[i].id).IsType(UIT_WINDOW)) {
+            sD3FollowerSave(nAt, list[i].id);
+        }
+    }
+}
+
+// Puts idTo (and the windows in it) where idFrom is, flDY lower.
+static void sD3FollowerCopyPlace(const UIID & idFrom, const UIID & idTo, float flDY) {
+    UIWindow & tFrom = UI_GetWindowFromID(idFrom);
+    UIWindow & tTo = UI_GetWindowFromID(idTo);
+    Rect2D rectFrom, rectTo;
+    tFrom.GetWindowRect(rectFrom);
+    tTo.GetWindowRect(rectTo);
+    if (Math::Abs(rectFrom.Width() - rectTo.Width()) > 0.5f || Math::Abs(rectFrom.Height() - rectTo.Height()) > 0.5f) {
+        Vector2D vecTL, vecDim;
+        tTo.GetRelativePosition(vecTL, vecDim);
+        vecDim.Set(rectFrom.Width(), rectFrom.Height());
+        tTo.SetRelativePosition(vecTL, vecDim);
+        tTo.GetWindowRect(rectTo);
+    }
+    const float flMoveX = rectFrom.left - rectTo.left;
+    const float flMoveY = rectFrom.top + flDY - rectTo.top;
+    if (Math::Abs(flMoveX) > 0.5f || Math::Abs(flMoveY) > 0.5f) {
+        Vector2D vecTL;
+        vecTL.x = rectTo.left + flMoveX;
+        vecTL.y = rectTo.top + flMoveY;
+        tTo.MoveTo(vecTL);
+    }
+    const UIControlItemArray & listFrom = tFrom.GetChildList();
+    const UIControlItemArray & listTo = tTo.GetChildList();
+    for (uint32 i = 0; i < listFrom.size() && i < listTo.size(); i++) {
+        if (UI_GetControlFromID(listFrom[i].id).IsType(UIT_WINDOW)) {
+            sD3FollowerCopyPlace(listFrom[i].id, listTo[i].id, flDY);
+        }
+    }
+}
+
+// Puts the frame of scarnD3FollowerSlots[nAt] nAt places below the first, or back where it was.
+static void sD3FollowerFramePlace(int32 nAt, BOOL bFollower) {
+    static BOOL s_abMoved[3];
+    static BOOL s_abTwins[3];
+    DisplayInfo::OnlineHUD & tHUD = sgtHUDGlobals.tMultiPlayers[scarnD3FollowerSlots[nAt]].tOnline;
+    DisplayInfo::OnlineHUD & tFirst = sgtHUDGlobals.tMultiPlayers[HIRELING_HUD_SLOT].tOnline;
+    if (!UI_TestID(tHUD.idMain) || !UI_TestID(tFirst.idMain) || !UI_TestID(tHUD.idHirelingPortrait) || !UI_TestID(tFirst.idHirelingPortrait)) {
+        return;
+    }
+    UIWindow & tFrame = UI_GetWindowFromID(tHUD.idMain);
+    if (!bFollower) {
+        if (s_abMoved[nAt]) {
+            for (int32 i = 0; i < s_anD3FollowerSaved[nAt]; i++) {
+                const D3FollowerSavedWindow & tSaved = s_aarD3FollowerSaved[nAt][i];
+                if (UI_TestID(tSaved.id)) {
+                    UI_GetWindowFromID(tSaved.id).SetRelativePosition(tSaved.vecTL, tSaved.vecDim);
+                }
+            }
+            s_anD3FollowerSaved[nAt] = 0;
+            s_abMoved[nAt] = FALSE;
+        }
+        return;
+    }
+    if (!s_abMoved[nAt]) {
+        int32 nWindows = 0;
+        s_abTwins[nAt] = sD3FollowerTwins(tFirst.idMain, tHUD.idMain, 0, nWindows);
+        s_anD3FollowerSaved[nAt] = 0;
+        if (s_abTwins[nAt]) {
+            sD3FollowerSave(nAt, tHUD.idMain);
+        } else {
+            sD3FollowerSave(nAt, tHUD.idMain);
+            s_anD3FollowerSaved[nAt] = 1;  // only the frame moves
+        }
+        fprintf(stderr, "followers: HUD slot %d %s slot %d's layout (%d windows)\n", (int)scarnD3FollowerSlots[nAt],
+                s_abTwins[nAt] ? "takes" : "differs from, moving only the frame to", (int)HIRELING_HUD_SLOT, (int)nWindows);
+        s_abMoved[nAt] = TRUE;
+    }
+    Rect2D rectFirst;
+    UI_GetWindowFromID(tFirst.idHirelingPortrait).GetWindowRect(rectFirst);
+    const float flDY = nAt * rectFirst.Height() * 1.15f;
+    if (s_abTwins[nAt]) {
+        sD3FollowerCopyPlace(tFirst.idMain, tHUD.idMain, flDY);
+        return;
+    }
+    Rect2D rectPortrait, rectFrame;
+    UI_GetWindowFromID(tHUD.idHirelingPortrait).GetWindowRect(rectPortrait);
+    const float flDX = rectFirst.left - rectPortrait.left;
+    const float flDYFrame = rectFirst.top + flDY - rectPortrait.top;
+    if (Math::Abs(flDX) > 0.5f || Math::Abs(flDYFrame) > 0.5f) {
+        tFrame.GetWindowRect(rectFrame);
+        Vector2D vecTL;
+        vecTL.x = rectFrame.left + flDX;
+        vecTL.y = rectFrame.top + flDYFrame;
+        tFrame.MoveTo(vecTL);
+    }
+}
+
+void UpdateForHireling(
+    Player * ptPlayer,
+    const ActorCommonData & tACDHireling)
+{
+    DisplayInfo & tInfo = sgtHUDGlobals.tMultiPlayers[snD3FollowerHUDSlot];
+@@ end
+
+@@ patch mod
+@@ find
+        if (ptACDHireling) {
+            UpdateForHireling(ptPlayer, *ptACDHireling);
+        }
+    }
+    for (int32 i = 0; i < 4; i++) {
+        BOOL fShow = i < nNumPlayers;
+        if (i == HIRELING_HUD_SLOT && ptACDHireling) {
+            fShow = TRUE;
+        }
+@@ replace
+        if (ptACDHireling) {
+            int arnD3Followers[8];
+            int nD3Followers = D3ModFollowersList((int)ptPlayer->idPlayerACD, arnD3Followers, 8);
+            const ActorCommonData * aptD3Followers[3];
+            int32 nD3Shown = 0;
+            for (int32 nD3Class = 1; nD3Class <= 3; nD3Class++) {  // Templar, Scoundrel, Enchantress
+                for (int iD3 = 0; iD3 < nD3Followers && nD3Shown < 3; iD3++) {
+                    const ActorCommonData * ptD3 = ACDTryToGet((ACDID)arnD3Followers[iD3]);
+                    if (ptD3 && (int32)ACDGetHirelingClass(*ptD3) == nD3Class) {
+                        aptD3Followers[nD3Shown++] = ptD3;
+                        break;
+                    }
+                }
+            }
+            if (nD3Shown == 0) {
+                aptD3Followers[nD3Shown++] = ptACDHireling;
+            }
+            for (int32 iD3 = 0; iD3 < nD3Shown; iD3++) {
+                snD3FollowerHUDSlot = scarnD3FollowerSlots[iD3];
+                UpdateForHireling(ptPlayer, *aptD3Followers[iD3]);
+                afD3FollowerSlot[snD3FollowerHUDSlot] = TRUE;
+            }
+        }
+    }
+    for (int32 iD3 = 1; iD3 < 3; iD3++) {
+        sD3FollowerFramePlace(iD3, afD3FollowerSlot[scarnD3FollowerSlots[iD3]]);
+    }
+    for (int32 i = 0; i < 4; i++) {
+        BOOL fShow = i < nNumPlayers;
+        if (afD3FollowerSlot[i]) {
+            fShow = TRUE;
+        }
+@@ end
+
+@@ patch mod
+@@ find
+    ActorCommonData * ptACDHireling = NULL;
+@@ replace
+    ActorCommonData * ptACDHireling = NULL;
+    BOOL afD3FollowerSlot[4] = { FALSE, FALSE, FALSE, FALSE };
+@@ end
+
+# PC-style corner info (src/mods/mod_rows.h): location, difficulty + level, clock, top right.
+@@ patch mod
+@@ find
+                    UpdateBuffs(ptPlayer);
+@@ replace
+                    UpdateBuffs(ptPlayer);
+    static UIID s_idCorner = GetUIIDNone();
+    static UIID s_idCornerInfo = GetUIIDNone();
+    if (d3_mod_on("pcf_corner_info") && !GameIsPaused() && !GameIsSoftPaused() &&
+        !(UI_TestID(UIWND_PAUSE_CONSOLE) && UI_GetWindowFromID(UIWND_PAUSE_CONSOLE).IsActive()) &&
+        UI_GetControllerFocus() != UILIST_PAUSE_CONSOLE) {
+        if (!UI_TestID(s_idCorner) || !UI_TestID(s_idCornerInfo)) {
+            const UIID idRoot = cgUIIDNormalLayer;
+            Rect2D rectRoot;
+            UI_GetWindowFromID(idRoot).GetWindowRect(rectRoot);
+            const float x = rectRoot.Width() > 100 ? rectRoot.right - 318.0f : 1602.0f;
+            const float y = rectRoot.Height() > 100 ? rectRoot.top + 2.0f : 2.0f;
+            TextCreationParams tParams(UIT_TEXT, "d3modcorner", idRoot);
+            tParams.snoFont = GlobalSNOGet(GLOBALSNO_FONT_EXOCETLIGHT);
+            tParams.nFontSize = 11;
+            tParams.eJustifyHorizontal = UIJH_RIGHT;
+            tParams.rgbaDropShadow = RGBAColor(0, 0, 0, 255);
+            tParams.fUseDropShadow = TRUE;
+            s_idCorner = CreateControl<UIText, TextCreationParams>(tParams, Vector2D(x + 1.0f, y), Vector2D(300.0f, 26.0f));
+            TextCreationParams tInfo(UIT_TEXT, "d3modcornerinfo", idRoot);
+            tInfo.snoFont = GlobalSNOGet(GLOBALSNO_FONT_SANS_SERIF);
+            tInfo.nFontSize = 9;
+            tInfo.eJustifyHorizontal = UIJH_RIGHT;
+            tInfo.rgbaDropShadow = RGBAColor(0, 0, 0, 255);
+            tInfo.fUseDropShadow = TRUE;
+            s_idCornerInfo = CreateControl<UIText, TextCreationParams>(tInfo, Vector2D(x, y + 15.0f), Vector2D(300.0f, 26.0f));
+            D3ModCornerSetIds(s_idCorner, s_idCornerInfo);
+        }
+        CRefString sArea;
+        const SNO snoArea = RActorGetLevelArea(LocalPlayerRActorGet());
+        if (snoArea != SNO_NONE) sArea = LevelAreaGetLocalizedName(snoArea);
+        static const char * const kDifficulties[] = {"Normal", "Hard", "Expert", "Master"};
+        const int nDiff = (int)GameGetHandicapLevel();
+        CRefString sDiff;
+        if (nDiff >= 0 && nDiff < 4) sDiff = kDifficulties[nDiff];
+        else {
+            static const struct { int value; const char * symbol; } kRoman[] = {
+                {1000, "M"}, {900, "CM"}, {500, "D"}, {400, "CD"},
+                {100, "C"}, {90, "XC"}, {50, "L"}, {40, "XL"},
+                {10, "X"}, {9, "IX"}, {5, "V"}, {4, "IV"}, {1, "I"},
+            };
+            int nTorment = nDiff - 3;
+            if (nTorment < 0) nTorment = 0;
+            if (nTorment > 3999) nTorment = 3999;
+            char szRoman[64];
+            szRoman[0] = 0;
+            for (const auto & digit : kRoman)
+            {
+                while (nTorment >= digit.value)
+                {
+                    strcat(szRoman, digit.symbol);
+                    nTorment -= digit.value;
+                }
+            }
+            sDiff = CRefString().Format("Torment %s", szRoman);
+        }
+        struct tm tNow;
+        time_t tRaw = time(NULL);
+#ifdef _WIN32
+        localtime_s(&tNow, &tRaw);
+#else
+        localtime_r(&tRaw, &tNow);
+#endif
+        char szTime[16];
+        strftime(szTime, sizeof szTime, "%H:%M", &tNow);
+        if (UI_TestID(s_idCorner)) {
+            UIText & tCorner = UI_GetTextFromID(s_idCorner);
+            tCorner.SetText(sArea, FALSE);
+            tCorner.SetTextColor(crgbaWhite);
+            tCorner.SetIgnoresClipping(TRUE);
+            tCorner.SetActive(TRUE);
+        }
+        if (UI_TestID(s_idCornerInfo)) {
+            UIText & tInfo = UI_GetTextFromID(s_idCornerInfo);
+            char szTimeShown[32];
+            snprintf(szTimeShown, sizeof szTimeShown, "%s", szTime);
+            if (d3_mod_on("pcf_corner_show_time")) {
+                if (d3_mod_str("pcf_corner_time_format")[0] == '1') {
+                    const int32 nHour = atoi(szTime), nMinute = atoi(szTime + 3);
+                    const int32 n12 = nHour % 12 == 0 ? 12 : nHour % 12;
+                    snprintf(szTimeShown, sizeof szTimeShown, "%d:%02d %s", n12, nMinute,
+                             nHour >= 12 ? "PM" : "AM");
+                }
+                tInfo.SetText(CRefString().Format("%s (%d) %s", sDiff.str(),
+                                                  GameGetMonsterLevel(), szTimeShown), FALSE);
+            } else {
+                tInfo.SetText(CRefString().Format("%s (%d)", sDiff.str(),
+                                                  GameGetMonsterLevel()), FALSE);
+            }
+            const RGBAColor rgbaGold = FontGetColorForFontSpecifier(FONTCOLOR_PALEYELLOW, FALSE);
+            tInfo.SetTextColor(RGBAColor(rgbaGold.r, (uint8)((rgbaGold.g + 255) / 2),
+                                         (uint8)((rgbaGold.b + 255) / 2), 255));
+            tInfo.SetIgnoresClipping(TRUE);
+            tInfo.SetActive(TRUE);
+        }
+    } else {
+        if (UI_TestID(s_idCorner)) UI_GetWindowFromID(s_idCorner).SetActive(FALSE);
+        if (UI_TestID(s_idCornerInfo)) UI_GetWindowFromID(s_idCornerInfo).SetActive(FALSE);
+    }
+@@ end

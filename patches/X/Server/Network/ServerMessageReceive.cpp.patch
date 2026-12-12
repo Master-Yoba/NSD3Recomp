@@ -1,0 +1,55 @@
+# Patches to the decomp's src/X/Server/Network/ServerMessageReceive.cpp (docs/PATCHES.md).
+
+@@ patch port
+@@ when D3_HEADLESS_HOST
+@@ find
+            JoinConsoleGameMessage * ptJoinGameMsg = (JoinConsoleGameMessage *)pMessage;
+
+@@ replace
+            JoinConsoleGameMessage * ptJoinGameMsg = (JoinConsoleGameMessage *)pMessage;
+            fprintf(stderr, "server: a player asks to join (%d in the game)\n", (int)PlayersGetCount());
+
+@@ end
+
+@@ patch port
+@@ when D3_HEADLESS_HOST
+@@ find
+    SGameID idSGame = AppServerGetFirstGame();
+
+    if (nErrorCode != 0 ||
+@@ replace
+    SGameID idSGame = AppServerGetFirstGame();
+    fprintf(stderr, "server: player resolved (error %d, game %d)\n", (int)nErrorCode, (int)idSGame);
+
+    if (nErrorCode != 0 ||
+@@ end
+
+@@ patch port
+@@ when D3_HEADLESS_HOST
+@@ find
+        tQuitMessage.eReason = QUIT_REASON_JOIN_FAILED;
+        ServerSendOutOfGameMessage(idServerSocket, &tQuitMessage, SMSG_QUIT, sizeof(tQuitMessage));
+
+        XServerSocketDisconnect(idServerSocket, SDR_JOIN_FAILED);
+        return;
+    }
+@@ replace
+        tQuitMessage.eReason = QUIT_REASON_JOIN_FAILED;
+        ServerSendOutOfGameMessage(idServerSocket, &tQuitMessage, SMSG_QUIT, sizeof(tQuitMessage));
+        fputs("server: the join failed\n", stderr);
+
+        XServerSocketDisconnect(idServerSocket, SDR_JOIN_FAILED);
+        return;
+    }
+    fputs("server: the player was added to the game\n", stderr);
+@@ end
+
+# Issue 309: the 2.6.2 server took Kanai's Cube slots 0-2 only, so a power put in 2.7.7's fourth
+# slot (Shades of the Nephalem theme, ATTRIBUTE_FOURTH_KANAIS_CUBE_SLOT) was dropped before
+# sub_7100506d10's slot-3 check could allow it. Saved data and loadouts already hold four.
+@@ patch port
+@@ find
+            if ((uint32)ptMessage->nSlot > 2)
+@@ replace
+            if ((uint32)ptMessage->nSlot > 3)
+@@ end

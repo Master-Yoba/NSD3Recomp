@@ -72,15 +72,12 @@ All of Act 1 in one top-down map (the free camera's map, `D3_MAP_SIZE=world`).
 
 A deliberate change to the game is made here, never in the decomp, which has to stay
 identical to the original. A mod is a patched copy of one decomp source file compiled in
-place of the original (`cmake/DecompSources.cmake`, `tools/patch_source.py`). Every build
+place of the original (`patches/`, `cmake/DecompSources.cmake`, `tools/patch_source.py`). Every build
 has every mod's patch; each patched line asks the mod's setting whether to act
 (`src/compat/d3_mod_settings.h`), so mods are switched in the game, not by rebuilding.
 All are off by default. Fixes for bugs in the original game (issue #235's follower pane, say)
-are patched the same way, and are always on.
-
-Each patch must match the decomp's text exactly once. `tools/patch_check/check_all.sh <decomp>`
-checks every patch for every build profile and platform in about a minute, with no game data
-or compiler; GitHub runs it on every pull request here and in the decomp.
+are patched the same way, and are always on. How patches are written, tagged and checked:
+docs/PATCHES.md.
 
 **The Mods menu.** The **Mods** entry below **Options** on the main menu and the pause menu
 opens the categories: **Gameplay**, **Looks**, **World and Events**, **Classes**, **Controls**,
@@ -164,7 +161,7 @@ The pages:
   `item_filter_gems`, `item_filter_special`, `item_filter_inferior`, `item_filter_normal`,
   `item_filter_magic`, `item_filter_rare`, `item_filter_legendary`, `item_filter_set`.
 
-**Removed option, kept for reference:** Buff Countdown previously had a **Font** row (Sans-serif / Serif). To restore it, add `{"Font", "set buff_countdown_font sans=Sans-serif|serif=Serif", "Font for the countdown text."}` to `kD3ModBuffRows` in `src/mods/mod_rows.h`, and change the two countdown font assignments in `cmake/DecompSources.cmake` (`tCountdownParams.snoFont` and `tNewParams.snoFont`) from `GlobalSNOGet(GLOBALSNO_FONT_SANS_SERIF)` to `GlobalSNOGet(d3_mod_str("buff_countdown_font")[1] == 'e' ? GLOBALSNO_FONT_SERIF : GLOBALSNO_FONT_SANS_SERIF)`.
+**Removed option, kept for reference:** Buff Countdown previously had a **Font** row (Sans-serif / Serif). To restore it, add `{"Font", "set buff_countdown_font sans=Sans-serif|serif=Serif", "Font for the countdown text."}` to `kD3ModBuffRows` in `src/mods/mod_rows.h`, and change the two countdown font assignments in `patches/X/Client/UserInterface/Console/UIConsoleHUD.cpp.patch` (`tCountdownParams.snoFont` and `tNewParams.snoFont`) from `GlobalSNOGet(GLOBALSNO_FONT_SANS_SERIF)` to `GlobalSNOGet(d3_mod_str("buff_countdown_font")[1] == 'e' ? GLOBALSNO_FONT_SERIF : GLOBALSNO_FONT_SANS_SERIF)`.
 
 A setting the game only reads as it starts (render size, the season, LAN play, the sharper
 textures and shadows, among others) says so in its description, and its name has a ` *`
@@ -715,7 +712,7 @@ the stash. Choose mods in the game.
     Mode can be picked for every hero, as on a seasonal hero, without finishing the story
     once first. The account isn't changed: after turning it off, a hero already in
     Adventure Mode can continue there until you pick Campaign, and then it is locked again
-    until the story is finished. `IsAdventureModeLocked` in `cmake/DecompSources.cmake`.
+    until the story is finished. `IsAdventureModeLocked` in `patches/X/Client/UserInterface/Console/OnlineActions.cpp.patch`.
   - **Any class equips any item** (setting `any_class_gear`; issue #274): heroes can
     equip weapons, off-hands and armour made for other classes (a Necromancer with a flail,
     a Wizard with a mojo), and followers can use any weapon or special item in their slots.
@@ -728,7 +725,7 @@ the stash. Choose mods in the game.
     Turned off, worn off-class items stay in their slots but go inactive (red X, no stats,
     not drawn) as with any unmet requirement; turned back on, their stats return after
     leaving and rejoining the game.
-    The equip checks in `cmake/DecompSources.cmake`.
+    The equip checks in `patches/` (docs/PATCHES.md).
   - **Nephalem Glory always on** (setting `glory`): the console's Nephalem Glory bonus (the
     globes elites drop) is started on every hero in the host's game that lacks it, and
     refreshed before it runs out.

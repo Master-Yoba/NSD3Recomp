@@ -1,0 +1,15 @@
+# Patches to the decomp's src/X/Server/Definitions/DungeonFinderDefinition.cpp (docs/PATCHES.md).
+
+@@ patch mod
+@@ find
+    BOOL bExcludePlaystationPopulations = TRUE;
+@@ replace
+    BOOL bExcludePlaystationPopulations = d3_mod_on("exclusives") ? FALSE : TRUE;
+@@ end
+
+@@ patch mod
+@@ find
+if (tWeightedPopulation.bPlaystationOnly != FALSE || tWeightedPopulation.bExcludeFromTieredRift != FALSE)
+@@ replace
+if ((tWeightedPopulation.bPlaystationOnly != FALSE && !d3_mod_on("exclusives")) || tWeightedPopulation.bExcludeFromTieredRift != FALSE)
+@@ end

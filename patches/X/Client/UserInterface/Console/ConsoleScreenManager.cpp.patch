@@ -1,0 +1,64 @@
+# Patches to the decomp's src/X/Client/UserInterface/Console/ConsoleScreenManager.cpp (docs/PATCHES.md).
+
+@@ patch mod
+@@ find
+    UIMail::Console::OpenForController( nControllerOpening );
+@@ replace
+    extern int gnD3ModMailboxScreen;
+    if (gnD3ModMailboxScreen == 0)
+        UIMail::Console::OpenForController( nControllerOpening );
+    gnD3ModMailboxScreen = 0;
+@@ end
+
+# Hide the corner info for any console menu: refresh after modal dialog and screen set changes.
+@@ patch mod
+@@ find
+#include "ConsoleScreenManager.h"
+@@ replace
+#include "ConsoleScreenManager.h"
+extern "C" void D3ModCornerRefresh();
+@@ end
+
+@@ patch mod
+@@ find
+    UI_GetWindowFromID( idDialog ).SetActive( TRUE );
+@@ replace
+    UI_GetWindowFromID( idDialog ).SetActive( TRUE );
+    D3ModCornerRefresh();
+@@ end
+
+@@ patch mod
+@@ find
+        UI_GetWindowFromID( idDialog ).SetActive( FALSE );
+@@ replace
+        UI_GetWindowFromID( idDialog ).SetActive( FALSE );
+        D3ModCornerRefresh();
+@@ end
+
+@@ patch mod
+@@ find
+        gptScreenManagerData->m_listModalDialogInfoStack.RemoveTail();
+    }
+}
+@@ replace
+        gptScreenManagerData->m_listModalDialogInfoStack.RemoveTail();
+    }
+    D3ModCornerRefresh();
+}
+@@ end
+
+@@ patch mod
+@@ find
+    gptScreenManagerData->m_ptCurrentScreenSet->OpenToScreen( idScreen, nControllerOpening );
+@@ replace
+    gptScreenManagerData->m_ptCurrentScreenSet->OpenToScreen( idScreen, nControllerOpening );
+    D3ModCornerRefresh();
+@@ end
+
+@@ patch mod
+@@ find
+    Console::Screens::ShowButtonLegend( FALSE );
+@@ replace
+    Console::Screens::ShowButtonLegend( FALSE );
+    D3ModCornerRefresh();
+@@ end

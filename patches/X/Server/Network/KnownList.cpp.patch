@@ -1,0 +1,12 @@
+# Patches to the decomp's src/X/Server/Network/KnownList.cpp (docs/PATCHES.md).
+
+# With the KEEP_ALL_SCENES_ACTIVE rule, which loads a whole world when it is made, the
+# server also sends the hero every scene of it, as for a world flagged to be treated
+# as one scene, instead of only those around the hero: the free camera (D3_MOD_DEV_TOOLS)
+# can then fly over all of it.
+@@ patch port
+@@ find
+    BOOL bTreatAsOneScene = WorldTreatAsOneScene(idSWorld);
+@@ replace
+    BOOL bTreatAsOneScene = WorldTreatAsOneScene(idSWorld) || GameIsParamFlagSet(GPF_KEEP_ALL_SCENES_ACTIVE);
+@@ end
