@@ -6,8 +6,8 @@
 // stash, Paragon levels and Season Journey roll into the non-seasonal ones, and the heroes of
 // the season that ended become normal heroes). A number that went back down would bring an
 // ended season's heroes back as seasonal and skip that roll-over. So after season 37, the last
-// the Season row offers, the rotation goes on with 38, 39 and so on; the themes repeat every
-// 24 seasons from there (theme.cpp) and the Season Journey's content every 12 (the game's own
+// of the game's own seasons when the rotation was made, it goes on with 38, 39 and so on; 38 to
+// 40 have Blizzard's themes for them, and past 40 the themes repeat every 27 seasons (theme.cpp) and the Season Journey's content every 12 (the game's own
 // season cycle).
 //
 // Everyone on the same rotation length is on the same season on the same day: the season
@@ -23,7 +23,7 @@
 namespace D3SeasonRotation {
 
 const long kEpochDay = 20788;  // 2026-12-01, in days since 1970-01-01 (UTC)
-const int kFirstSeason = 38;   // the calendar's first season, one past the last the Season row offers
+const int kFirstSeason = 38;   // the calendar's first season (the Season row offers 1 to 40 by hand)
 
 struct State
 {

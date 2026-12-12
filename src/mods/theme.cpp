@@ -73,8 +73,8 @@ struct SeasonTheme
 
 // Each themed season's buffs, as Blizzard's servers set them. Season 23's theme (followers
 // that fight like heroes) is built into 2.7.7 and has no buff. The list follows d3hack's
-// season map (github.com/god-jester/d3hack, source/program/config.cpp); seasons 30 on
-// brought back earlier themes.
+// season map (github.com/god-jester/d3hack, source/program/config.cpp) to 37, and Blizzard's
+// season announcements for 38 to 40 (issue 339); seasons 30 on brought back earlier themes.
 const SeasonTheme sarThemes[] = {
     {14, "Season of Greed", "DoubleGoblins"},
     {15, "Boon of the Horadrim", "DoubleBountyBags"},
@@ -99,15 +99,18 @@ const SeasonTheme sarThemes[] = {
     {35, "Season of Eternal Conflict", "Pandemonium"},
     {36, "The Lords of Hell", "SoulShards"},
     {37, "Season of the Forbidden Archives", "KanaiPowers"},
+    {38, "Ethereal Memory", "EtherealItems"},
+    {39, "Shades of the Nephalem", "ShadowClones,FourthKanaisCubeSlot"},
+    {40, "Light's Calling", "SanctifiedItems"},
 };
 
 const SeasonTheme * sFindSeason(int nSeason)
 {
-    // Past 37 (the seasons the rotation adds, season_rotation.h) the themes go round again
-    // from 14's, a theme a season, every 24 seasons.
-    if (nSeason > 37)
+    // Past 40, the last season in this table (the rotation goes on past it, season_rotation.h),
+    // the themes go round again from 14's, a season's theme a season, every 27 seasons.
+    if (nSeason > 40)
     {
-        nSeason = 14 + (nSeason - 38) % 24;
+        nSeason = 14 + (nSeason - 41) % 27;
     }
     for (const SeasonTheme & tTheme : sarThemes)
     {
@@ -414,7 +417,7 @@ void sSwitch(const std::string & sRequest)
     std::string sKeys;
     if (!sResolve(sRequest, sKeys))
     {
-        fprintf(stderr, "theme: \"%s\" is not a season (14 to 37), off, default or buff names\n", sRequest.c_str());
+        fprintf(stderr, "theme: \"%s\" is not a season (14 and up), off, default or buff names\n", sRequest.c_str());
         sWriteStatus("\"" + sTrim(sRequest) + "\" is not a theme.");
         return;
     }
