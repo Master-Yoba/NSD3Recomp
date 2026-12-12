@@ -307,6 +307,27 @@ static const char * const kD3ModHudRows[][3] = {
     {"Menu Wrap", "on menu_wrap", "Up on the first entry of a menu goes to the last, and down on the last to the first."},
 };
 
+// Auto-cast skills (issue #313, src/mods/autocast.inc): a skill slot casts by itself, as the
+// PC's num-lock trick does. Skills are numbered as on Mods: Controls. Shared by every local player.
+static const char * const kD3ModAutoCastRows[][3] = {
+    {"Skill 1", "set autocast_1 off=Off|ready=When ready|buff=Before buff ends",
+     "Casts this skill by itself: whenever it's ready, or only when its buff (the timer on its skill button) is about to end."},
+    {"Skill 2", "set autocast_2 off=Off|ready=When ready|buff=Before buff ends",
+     "Casts this skill by itself: whenever it's ready, or only when its buff (the timer on its skill button) is about to end."},
+    {"Skill 3", "set autocast_3 off=Off|ready=When ready|buff=Before buff ends",
+     "Casts this skill by itself: whenever it's ready, or only when its buff (the timer on its skill button) is about to end."},
+    {"Skill 4", "set autocast_4 off=Off|ready=When ready|buff=Before buff ends",
+     "Casts this skill by itself: whenever it's ready, or only when its buff (the timer on its skill button) is about to end."},
+    {"Skill 5", "set autocast_5 off=Off|ready=When ready|buff=Before buff ends",
+     "Casts this skill by itself: whenever it's ready, or only when its buff (the timer on its skill button) is about to end."},
+    {"Skill 6", "set autocast_6 off=Off|ready=When ready|buff=Before buff ends",
+     "Casts this skill by itself: whenever it's ready, or only when its buff (the timer on its skill button) is about to end."},
+    {"Recast before buff ends", "set autocast_lead 1=1 s|0=at the end|0.5=0.5 s|2=2 s|3=3 s|5=5 s",
+     "With Before buff ends: how many seconds before the buff runs out to cast again, to keep stacks such as Sweeping Wind's."},
+    {"Auto-cast in town", "on autocast_town",
+     "Lets auto-cast skills cast in town too. Off saves buffs and resource for fights."},
+};
+
 // Gameplay.
 static const char * const kD3ModGameplayRows[][3] = {
     {"Run speed", "set run_speed 1|1.5|2|3",

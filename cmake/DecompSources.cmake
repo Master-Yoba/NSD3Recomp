@@ -3839,6 +3839,30 @@ d3_patch_source_lines("X/Client/CPlayerInput.cpp"
 d3_patch_source_lines("X/Client/CPlayerInput.cpp"
     "            BOOL bHandled = CPlayerConsoleTryUseSkill(tInput);"
     "            BOOL bHandled = sD3ModHoldFiredTake(tInput) || CPlayerConsoleTryUseSkill(tInput);")
+# Auto-cast skills (issue #313, src/mods/autocast.inc): Mods: Auto-cast Skills sets a skill
+# slot to cast by itself whenever it is ready, or when its buff is about to end, as the PC's
+# num-lock trick does. Once a frame for each local player, PlayerInputUpdate asks
+# sD3ModAutoCast, which casts through the same calls as holding the skill's button.
+d3_patch_source_lines("X/Client/CPlayerInput.cpp"
+    [=[#include "CPlayerUtil.h"]=]
+    [=[#include "CPlayerUtil.h"
+#include "UserInterface/Interface/UIBuffs.h"
+#include "../../Contrib/Contrib/blz/include/blz/func_poly.h"]=])
+d3_patch_source_lines("X/Client/CPlayerInput.cpp"
+    [=[void PlayerInputUpdate(
+    Player * ptPlayer)
+{]=]
+    "#include \"${PROJECT_SOURCE_DIR}/src/mods/autocast.inc\"
+void PlayerInputUpdate(
+    Player * ptPlayer)
+{")
+d3_patch_source_lines("X/Client/CPlayerInput.cpp"
+    [=[    ScopedGlobalDefinitionLockR pdefGlobal;
+    if (dwNow > ptPlayer->tClientInfo.dwTimeLastComboAttack]=]
+    [=[    sD3ModAutoCast(ptPlayer);
+
+    ScopedGlobalDefinitionLockR pdefGlobal;
+    if (dwNow > ptPlayer->tClientInfo.dwTimeLastComboAttack]=])
 # CoopEffects: the low-effects mode is only ever turned on for a second local player
 # (CPlayer.cpp's PlayersAddLocalPlayer), so its getter answers no while the tweak is on.
 d3_patch_source("X/Client/Definitions/PreferencesDefinition.cpp"

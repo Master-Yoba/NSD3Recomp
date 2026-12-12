@@ -86,7 +86,7 @@ struct ModPage
 
 enum { PAGE_LOOKS = 1, PAGE_CLASSES = 3, PAGE_CONTROLS = 5, PAGE_KEYS = 8, PAGE_HUD = 10,
        PAGE_BUFF_COUNTDOWN = 11, PAGE_STATUS = 12, PAGE_MODS = 13, PAGE_ITEM_LABELS = 14,
-       PAGE_ITEM_FILTER = 15, PARENT_GAME = -2,
+       PAGE_ITEM_FILTER = 15, PAGE_AUTOCAST = 16, PARENT_GAME = -2,
        PARENT_MODS = -3 };  // PAGE_MODS is the main/pause menu's Mods list, not an Options tab
 
 // A page's number is part of its rows' option ids: add new pages at the end.
@@ -108,6 +108,7 @@ const ModPage sgarModPages[] = {
     {"Mods", NULL, 0, PARENT_MODS, -1},  // PAGE_MODS: lists the pages above as its entries
     D3_MOD_PAGE("Item Labels", kD3ModItemLabelRows, PAGE_HUD, -1),
     D3_MOD_PAGE("Item Label Options", kD3ModItemFilterRows, PAGE_ITEM_LABELS, -1),
+    D3_MOD_PAGE("Mods: Auto-cast skills", kD3ModAutoCastRows, -1, -1),  // PAGE_AUTOCAST
 };
 #undef D3_MOD_PAGE
 const int32 cnModPages = (int32)(sizeof(sgarModPages) / sizeof(sgarModPages[0]));
@@ -803,7 +804,8 @@ bool sPageNeedsRestart(int32 nPage)
 
 void sAddRestart(SelectionArray & tList, int32 nPage)
 {
-    if ((nPage == PAGE_HUD || nPage == PAGE_BUFF_COUNTDOWN || nPage == PAGE_STATUS || nPage == PAGE_ITEM_LABELS || nPage == PAGE_ITEM_FILTER) &&
+    if ((nPage == PAGE_HUD || nPage == PAGE_BUFF_COUNTDOWN || nPage == PAGE_STATUS || nPage == PAGE_ITEM_LABELS || nPage == PAGE_ITEM_FILTER ||
+         nPage == PAGE_AUTOCAST) &&
         !sPageNeedsRestart(nPage)) return;
     Selection tRestart;
     tRestart.Initialize(TEXT, "", "", (OptionID)(MOD_ROW + nPage * 100 + RESTART_ROW));
@@ -1315,6 +1317,11 @@ CRefString D3ModOptionsTooltip(const Selection & tSelection)
         }
         const bool bLooks = (int32)tSelection.m_eOptionID == MOD_TAB + PAGE_LOOKS;
         const bool bHud = (int32)tSelection.m_eOptionID == MOD_TAB + PAGE_HUD;
+        if ((int32)tSelection.m_eOptionID == MOD_TAB + PAGE_AUTOCAST && !d3_mods_reverted())
+        {
+            sText = "Skills that cast by themselves when ready or when their buff is ending, like the PC's num-lock trick.";
+            return sText;
+        }
         sText = d3_mods_reverted() == 1 ? "The game didn't start with your last changes, so they were undone. They're kept in mods-failed.txt."
               : d3_mods_reverted() == 2 ? "The game didn't start with your settings, so the defaults are used. Yours are in mods-failed.txt."
               : bHud                    ? "Buff timers, status line, button prompts, fonts and inventory rows."
