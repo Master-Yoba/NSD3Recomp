@@ -285,8 +285,8 @@ static const char * const kD3ModMapOverlayRows[][3] = {
      "How solid the map is drawn. Lower lets more of the game show through."},
     {"Size", "set map_overlay_size 80=Large|60=Medium|40=Small|100=Screen Height|140=Whole Screen",
      "How much of the screen the map's oval covers. Whole Screen fades only at the corners."},
-    {"Zoom", "set map_overlay_zoom 4=4x|3=3x|2=2x|6=6x|8=8x",
-     "How many times bigger than on the corner minimap the map is drawn."},
+    {"Zoom", "set map_overlay_zoom 24=Matches the World|16=Far|12=Farther|8=Farthest|32=Close",
+     "How big the map is drawn. Matches the World lines its walls up with the game's."},
 };
 
 // User Interface: the Options menu's "Mods: User Interface" > "Item Labels" submenu.

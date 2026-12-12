@@ -157,7 +157,7 @@ The pages:
   R3), to show or hide it. The click only toggles the map while you play: in menus it does what
   it always did (L3 Unequip and R3 Junk in the inventory), and clicking both sticks together
   still opens Mods. **Transparency**, **Size** (an oval with soft edges; Whole Screen fades only
-  at the corners) and **Zoom** (how many times bigger than the corner minimap) apply at once.
+  at the corners) and **Zoom** (Matches the World lines the map's walls up with the game's; the others show more of the area) apply at once.
   The hero keeps moving and fighting while it is up. It is drawn from the HUD's corner minimap,
   so it hides with the HUD in menus, and doesn't show with the Hide HUD mod. Menu Wrap is on by default (setting `menu_wrap`, build option
   `D3_MOD_MENU_WRAP`); the others are off by default;

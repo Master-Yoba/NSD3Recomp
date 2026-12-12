@@ -75,9 +75,17 @@ int D3ModMapOverlayParams(float * arParams)
 
     int nAlpha = d3_mod_int("map_overlay_alpha", 60);  // percent opaque
     nAlpha = nAlpha < 10 ? 10 : nAlpha > 100 ? 100 : nAlpha;
-    // How many times bigger than on the corner minimap things are drawn.
-    float flMagnify = d3_mod_float("map_overlay_zoom", 4.0f);
-    flMagnify = flMagnify < 1.0f ? 1.0f : flMagnify > 12.0f ? 12.0f : flMagnify;
+    // How many times bigger than on the corner minimap things are drawn. About 24 lines the
+    // map up with the world at the game's camera distance (measured on the test PC: the
+    // waypoint and follower markers sit on them); the Camera distance mod moves the camera
+    // back by its factor, so the world looks that much smaller and the map follows it.
+    float flMagnify = d3_mod_float("map_overlay_zoom", 24.0f);
+    flMagnify = flMagnify < 1.0f ? 1.0f : flMagnify > 40.0f ? 40.0f : flMagnify;
+    const float flCamera = d3_mod_float("camera_distance", 1.0f);
+    if (flCamera >= 1.0f && flCamera <= 4.0f)
+    {
+        flMagnify /= flCamera;
+    }
     // The oval's height, in percent of the screen's. Past 100 its soft edge leaves the
     // screen, so the map reaches the edges and only the corners fade.
     int nSize = d3_mod_int("map_overlay_size", 80);
