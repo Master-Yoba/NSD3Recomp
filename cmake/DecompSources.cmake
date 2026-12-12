@@ -692,9 +692,13 @@ d3_patch_source("X/Client/Gfx/Gfx.cpp"
 # choosing one uses them on it, with no
 # sockets confirmation and no sockets animation. The server's checks are the game's own.
 # Each patch stays on its line, so the files' line numbers (in "Game check failed") hold.
+# Declared at file scope: the filter below sits inside namespace UIInventory::Console.
+d3_patch_source_lines("X/Client/UserInterface/Console/UIConsoleInventoryFilters.cpp"
+    [=[ItemEnchantAffixError ItemCanEnchantAffix(const ActorCommonData &tACDItem); namespace UITrade { namespace Console { BOOL ItemIsBeingOffered(const ACDID idACDItem); } }]=]
+    [=[ItemEnchantAffixError ItemCanEnchantAffix(const ActorCommonData &tACDItem); namespace UITrade { namespace Console { BOOL ItemIsBeingOffered(const ACDID idACDItem); } } namespace UIJewelUpgrade { BOOL IsJewelMaxRank(const ActorCommonData & tACDJewel); }]=])
 d3_patch_source_lines("X/Client/UserInterface/Console/UIConsoleInventoryFilters.cpp"
     [=[BOOL ShouldIncludeCanHaveSocketsAddedItem(]=]
-    [=[extern "C" int gnD3TargetedUseType; extern "C" BOOL sub_71004f7280(const ActorCommonData &); extern "C" BOOL sub_7100505c90(const ActorCommonData &); namespace UIJewelUpgrade { BOOL IsJewelMaxRank(const ActorCommonData & tACDJewel); } BOOL ShouldIncludeCanHaveSocketsAddedItem(]=])
+    [=[extern "C" int gnD3TargetedUseType; extern "C" BOOL sub_71004f7280(const ActorCommonData &); extern "C" BOOL sub_7100505c90(const ActorCommonData &); BOOL ShouldIncludeCanHaveSocketsAddedItem(]=])
 d3_patch_source_lines("X/Client/UserInterface/Console/UIConsoleInventoryFilters.cpp"
     [=[    return IsSocketAddable(*ptACDItem, ATTRIBUTE_ADD_SOCKETS_TYPE_WEAPON) == -1;]=]
     [=[    if (gnD3TargetedUseType == 71) return ItemIsUpgradeableJewel(*ptACDItem) && !ItemIsUnidentified(*ptACDItem) && !ItemIsEquipped(*ptACDItem) && !UIJewelUpgrade::IsJewelMaxRank(*ptACDItem); if (gnD3TargetedUseType == 72) return sub_71004f7280(*ptACDItem) && !sub_7100505c90(*ptACDItem) && !ItemIsUnidentified(*ptACDItem) && !ItemIsEquipped(*ptACDItem); return IsSocketAddable(*ptACDItem, ATTRIBUTE_ADD_SOCKETS_TYPE_WEAPON) == -1;]=])
