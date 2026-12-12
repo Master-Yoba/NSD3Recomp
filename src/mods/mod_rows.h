@@ -449,7 +449,7 @@ static const char * const kD3ModWorldRows[][3] = {
     {"Hideout is home", "on hideout_home",
      "Town portals lead to your hideout instead of the town."},
     {"Season", "set* season 0=off|1|2|3|4|5|6|7|8|9|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30|31|32|33|34|35|36|37|38|39|40",
-     "This season offline: Season Journey and seasonal heroes. Lower numbers skip the roll-over."},
+     "This season offline: Season Journey and seasonal heroes. A change ends the current season."},
     {"New season every", "set* season_rotate 0=off|15=15 days|30=30 days|60=60 days|90=90 days",
      "A new season starts by itself, with the next theme."},
     {"World boss", "item events WorldBoss",
