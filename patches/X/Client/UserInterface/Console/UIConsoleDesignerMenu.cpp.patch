@@ -1,0 +1,23 @@
+# Patches to the decomp's src/X/Client/UserInterface/Console/UIConsoleDesignerMenu.cpp (docs/PATCHES.md).
+
+# The Mods menu is the developer "designer menu" (F8): the release dropped its setup and
+# list code, and runs none of its entries' commands; src/mods/designer_menu.inc supplies
+# both, with the mods' settings as its entries.
+@@ patch mod
+@@ find
+DesignerMenuGlobals * sgptDesignerMenuGlobals;
+@@ replace
+DesignerMenuGlobals * sgptDesignerMenuGlobals; static void D3ModDesignerCommand(LPCSTR);
+@@ end
+
+@@ patch mod
+@@ find
+        puszCurrentCommand += strlen(puszCurrentCommand);
+@@ replace
+        D3ModDesignerCommand(puszCurrentCommand); puszCurrentCommand += strlen(puszCurrentCommand);
+@@ end
+
+@@ append mod
+@@ when TRUE
+#include "@PROJECT_SOURCE_DIR@/src/mods/designer_menu.inc"
+@@ end

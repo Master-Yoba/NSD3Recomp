@@ -1,0 +1,251 @@
+# Patches to the decomp's src/X/Common/Game.cpp (docs/PATCHES.md).
+
+# Nobody answers the offer to get a missing language's files, and while it is up the start
+# screen signs in again and again: a server never makes it (seen on Windows with a PS4 copy
+# holding English only).
+@@ patch port
+@@ when D3_HEADLESS_HOST
+@@ find
+    bool bPrompt = false;
+    XLocale eXLocale
+@@ replace
+    if (getenv("D3_HEADLESS"))
+    {
+        return false;
+    }
+    bool bPrompt = false;
+    XLocale eXLocale
+@@ end
+
+# D3_SERVER_NO_HERO=1 (experimental): when the party's host starts the game, start only its
+# server, networked, as Blizzard's game servers ran (GAME_PARTS_BATTLENET_NETWORK), instead
+# of a client and server for the host's hero. Guests still reach it through the host's
+# party connections (XServerSocket takes them from GameGetServerPendingConnection).
+@@ patch mod
+@@ when D3_HEADLESS_HOST
+@@ find
+    tParams.nGameParts = bIsHost ? GAME_PARTS_CLIENT_SERVER_NETWORK : GAME_PARTS_CLIENT_NETWORK;
+@@ replace
+    tParams.nGameParts = bIsHost ? GAME_PARTS_CLIENT_SERVER_NETWORK : GAME_PARTS_CLIENT_NETWORK;
+    if (bIsHost && getenv("D3_SERVER_NO_HERO"))
+    {
+        fputs("server: starting the game as a server only, with no hero\n", stderr);
+        tParams.nGameParts = GAME_PARTS_BATTLENET_NETWORK;
+    }
+@@ end
+
+# Blizzard's servers made each game when Battle.net asked; here the one game starts at once,
+# with no players yet, and is kept while it has none.
+@@ patch mod
+@@ when D3_HEADLESS_HOST
+@@ find
+    if (tParams.nGameParts == GAME_PARTS_CLIENT_SERVER || tParams.nGameParts == GAME_PARTS_CLIENT_SERVER_NETWORK ||
+        tParams.nGameParts == GAME_PARTS_HIDDEN_SERVER) {
+@@ replace
+    if (tParams.nGameParts == GAME_PARTS_CLIENT_SERVER || tParams.nGameParts == GAME_PARTS_CLIENT_SERVER_NETWORK ||
+        tParams.nGameParts == GAME_PARTS_HIDDEN_SERVER || tParams.nGameParts == GAME_PARTS_BATTLENET_NETWORK) {
+@@ end
+
+@@ patch mod
+@@ when D3_HEADLESS_HOST
+@@ find
+    if (tParams.nGameParts == GAME_PARTS_CLIENT_SERVER_NETWORK) {
+
+        SNetworkStart();
+@@ replace
+    if (tParams.nGameParts == GAME_PARTS_CLIENT_SERVER_NETWORK || tParams.nGameParts == GAME_PARTS_BATTLENET_NETWORK) {
+
+        SNetworkStart();
+@@ end
+
+# The client's frame drives Prefetch::Update, which finishes the server's SNO loads too; with
+# no client nothing ran it and the starting world waited for its files forever.
+@@ patch port
+@@ when D3_HEADLESS_HOST
+@@ find
+    SNOFilesUpdate();
+@@ replace
+    SNOFilesUpdate();
+    if (getenv("D3_SERVER_NO_HERO"))
+        Prefetch::Update(FALSE);
+@@ end
+
+# With nothing drawn there is no vsync to wait on, so the main loop ran one core flat out.
+# Hold it to 60 updates a second (the game servers' own loop has its own limit).
+@@ patch port
+@@ when D3_HEADLESS_HOST
+@@ find
+    uint32 dwMinFrameMs = sgtAppGlobals.dwMinFrameMs;
+@@ replace
+    uint32 dwMinFrameMs = sgtAppGlobals.dwMinFrameMs;
+    if (dwMinFrameMs == 0)
+        dwMinFrameMs = 16;
+@@ end
+
+@@ patch port
+@@ when D3_DEDICATED_PROBE
+@@ find
+void GameStartServer()
+{
+@@ replace
+void D3ProbeStartGame()
+{
+    GameParams params;
+    GameParamsSetDefault(params, GT_DIABLO3);
+    params.bValid = TRUE;
+    params.bResumeFromSave = FALSE;
+    params.snoInitialWorld = GlobalSNOGet(cgeGlobalSnoDefaultStartWorld);
+    params.dwSeed = GameParamsGetGameSeed();
+    params.eMode = GAMEMODE_PLAYING;
+    params.nGameParts = GAME_PARTS_HIDDEN_SERVER;
+    params.dwInitialUpdateCount = INITIAL_UPDATE_COUNT_DEFAULT;
+    params.dwMaxGameTime = (uint32)-1;
+    strcpy(params.szGameName, "DedicatedProbe");
+    GameQueueGameStart(params);
+}
+
+void GameStartServer()
+{
+@@ end
+
+# The PC marker-tool world is intentionally not registered. Do not
+# treat an unset world as that editor's special spawn location.
+@@ patch port
+@@ when D3_NO_SWITCH
+@@ find
+    if (tParams.snoInitialWorld == GlobalSNOGet(GLOBALSNO_WORLD_MARKERSET_TOOL)) {
+@@ replace
+    const SNO snoMarkerTool = GlobalSNOGet(GLOBALSNO_WORLD_MARKERSET_TOOL);
+    if (snoMarkerTool != SNO_NONE && tParams.snoInitialWorld == snoMarkerTool) {
+@@ end
+
+# Game speed above 60 frames a second (issue 247): the game smooths the client's clock for
+# the consoles' 60, and faster it races ahead and stops still after every hitch. Above about
+# 75 frames a second the client gets the time itself (src/host/game_clock.cpp), which also
+# counts, for the frame log's "clock:" line, how often the predicted server time catches up.
+# Each patch stays on its line, so the files' line numbers (in "Game check failed") hold.
+@@ patch port
+@@ find
+static uint64 sSmoothGameClockTime(const uint64 dwGameClockTime)
+@@ replace
+extern "C" unsigned long long d3_game_clock(unsigned long long, unsigned long long); static uint64 sSmoothGameClockTime(const uint64 dwGameClockTime)
+@@ end
+
+@@ patch port
+@@ find
+    dwGameClockTime = (uint32)sSmoothGameClockTime(dwGameClockTime);
+@@ replace
+    dwGameClockTime = (uint32)d3_game_clock(dwGameClockTime, sSmoothGameClockTime(dwGameClockTime));
+@@ end
+
+# Issue 304: while the main thread is stuck (loading a new area's files), the game's time stops
+# for the client and the in-process server alike, so the world does not race to catch up after
+# the load (src/host/game_pause.cpp). AppIdle tells it each frame whether the client is in a
+# game this process hosts alone, with no loading screen up. A single player game is hosted as a
+# network game (GAME_PARTS_CLIENT_SERVER_NETWORK),
+# so "alone" is the test the game's own pause menu uses: every player in the game is local.
+@@ patch port
+@@ find
+    return SigmaGetGameClockTicks();
+@@ replace
+    return d3_game_pause_time(SigmaGetGameClockTicks());
+@@ end
+
+@@ patch port
+@@ find
+uint32 GameClockGetTime()
+@@ replace
+extern "C" unsigned d3_game_pause_time(unsigned); extern "C" void d3_game_pause_frame(unsigned, int); BOOL PlayersAreAllLocal(); uint32 GameClockGetTime()
+@@ end
+
+@@ patch port
+@@ find
+    GameCheckForQueuedGameStart();
+@@ replace
+    GameCheckForQueuedGameStart(); d3_game_pause_frame(SigmaGetGameClockTicks(), (GameGetParts() == GAME_PARTS_CLIENT_SERVER || GameGetParts() == GAME_PARTS_CLIENT_SERVER_NETWORK) && CGameIsValid() && !CGameLoadingScreenIsEnabled() && PlayersAreAllLocal());
+@@ end
+
+@@ patch mod
+@@ find
+uint32 GameClockGetTime()
+@@ replace
+namespace SNOPreload { void D3ModPreloadGameSet(); }
+uint32 GameClockGetTime()
+@@ end
+
+@@ patch mod
+@@ find
+    GameCheckForQueuedGameStart(); d3_game_pause_frame(
+@@ replace
+    { static BOOL s_bD3GameSet = FALSE; if (!s_bD3GameSet) { s_bD3GameSet = TRUE; SNOPreload::D3ModPreloadGameSet(); } }
+    GameCheckForQueuedGameStart(); d3_game_pause_frame(
+@@ end
+
+# The cheats' game rules turn a game type's GameParamFlags on or off.
+@@ patch mod
+@@ find
+    return (tGCD.tTemplate.uFlags >> eFlag) & 1;
+@@ replace
+    { unsigned long long D3ModRulesApply(unsigned long long); return (D3ModRulesApply(tGCD.tTemplate.uFlags) >> eFlag) & 1; }
+@@ end
+
+# A save whose spoken language is one this copy has no files for (made with an American
+# copy, played with a European one that has enGB and no enUS: issue 18) would offer, after
+# "Press any button", to download that language, which nothing here can do. When the language
+# the game runs in is installed, the save is switched to it instead and nothing is shown.
+@@ patch port
+@@ find
+    BOOL bNotInstalled = blz::find(tDetectedLocales.begin(), tDetectedLocales.end(), eXLocale) == tDetectedLocales.end();
+
+@@ replace
+    BOOL bNotInstalled = blz::find(tDetectedLocales.begin(), tDetectedLocales.end(), eXLocale) == tDetectedLocales.end();
+    if (bNotInstalled && blz::find(tDetectedLocales.begin(), tDetectedLocales.end(), UnicodeText::GetCurrentLocale()) != tDetectedLocales.end())
+    {
+        Prefs::GetMutableGameplayPrefs().SetSelectedAudioLocale(UnicodeText::GetCurrentLocale());
+        return false;
+    }
+
+@@ end
+
+# A save whose spoken language this copy doesn't have, with no American English to fall back
+# on, started the game in the first language installed: a Brazilian PS4 copy with esMX and ptBR
+# and no English (CUSA00243) ran in Spanish with a save made on an American copy. The language
+# the game was started in (src/nn/oe/oe.cpp GetDesiredLanguage: ptBR for that copy) comes first,
+# when installed.
+@@ patch port
+@@ find
+            else
+            {
+                eXLocale = DetectFirstInstalledLocale();
+            }
+
+@@ replace
+            else if (blz::find(tDetectedLocales.begin(), tDetectedLocales.end(), Console::Utilities::GetSystemLanguage()) != tDetectedLocales.end())
+            {
+                eXLocale = Console::Utilities::GetSystemLanguage();
+            }
+            else
+            {
+                eXLocale = DetectFirstInstalledLocale();
+            }
+
+@@ end
+
+# D3_SUBSCENE=<n> (dev.cpp): the release's debug sub-scene override, set at start-up and
+# used only for clusters that have that variant.
+@@ patch mod
+@@ find
+    sgtAppGlobals.nSubSceneOverride = -1;
+@@ replace
+    { int D3ModSubSceneOverride(); sgtAppGlobals.nSubSceneOverride = D3ModSubSceneOverride(); }
+@@ end
+
+# D3_GAME_TYPE (dev.cpp): the game type of the game a D3_LOAD_WORLD start makes. The
+# console client starts such a game as type "none", through GamePlayWorld, and would not
+# start a PvP type at all, so the type is set only on the game GamePlayWorld creates.
+@@ patch mod
+@@ find
+    strcpy(tParams.szGameName, "GamePlayWorld");
+@@ replace
+    strcpy(tParams.szGameName, "GamePlayWorld"); { int D3ModDevGameType(); int n = D3ModDevGameType(); if (n >= 0) tParams.eGameType = (GameType)n; }
+@@ end

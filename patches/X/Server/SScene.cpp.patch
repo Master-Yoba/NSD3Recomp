@@ -1,0 +1,16 @@
+# Patches to the decomp's src/X/Server/SScene.cpp (docs/PATCHES.md).
+
+# D3_SCENE_SWAP (src/mods/dev.cpp): every scene the server adds is first offered to the mod.
+@@ patch mod
+@@ find
+SSceneID SSceneAdd(const SNO snoScene,
+@@ replace
+SSceneID SSceneAdd(SNO snoScene,
+@@ end
+
+@@ patch mod
+@@ find
+    SSceneID idSScene = tSGame.ptSScenes->ElementNew();
+@@ replace
+    { unsigned int D3ModSceneSwap(unsigned int); snoScene = D3ModSceneSwap(snoScene); } SSceneID idSScene = tSGame.ptSScenes->ElementNew();
+@@ end

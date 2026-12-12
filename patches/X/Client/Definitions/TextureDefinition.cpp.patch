@@ -1,0 +1,8 @@
+# Patches to the decomp's src/X/Client/Definitions/TextureDefinition.cpp (docs/PATCHES.md).
+
+@@ patch mod
+@@ find
+    gptGFXAPI->LoadAllMipLevels(ptSNOElement, ptSNOData, dwSNODataDeltaOffset, pdefTexture->tTexData.htex, pdefTexture->serTex[0][0]);
+@@ replace
+    void D3ModIconsBegin(const TextureDefinition *); D3ModIconsBegin(pdefTexture); gptGFXAPI->LoadAllMipLevels(ptSNOElement, ptSNOData, dwSNODataDeltaOffset, pdefTexture->tTexData.htex, pdefTexture->serTex[0][0]); D3ModIconsBegin(NULL);
+@@ end

@@ -1,0 +1,8 @@
+# Patches to the decomp's src/X/Client/Console/DLCManager.cpp (docs/PATCHES.md).
+
+@@ patch mod
+@@ find
+    uLicenses |= (1 << LICENSE_NECROMANCER);
+@@ replace
+    uLicenses |= (1 << LICENSE_NECROMANCER); { uint32_t D3ModBonusLicenses(); uLicenses |= D3ModBonusLicenses(); }
+@@ end

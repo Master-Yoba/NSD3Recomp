@@ -1,0 +1,59 @@
+# Patches to the decomp's src/X/Client/UserInterface/Interface/UIMinimap.cpp (docs/PATCHES.md).
+
+# Map overlay (setting map_overlay, issue #293; off unless chosen in Mods: User Interface >
+# Map Overlay): M, or the stick click chosen as map_overlay_button, shows a see-through map
+# over the screen that stays up while the hero plays. The HUD's corner minimap draws its map a
+# second time in the overlay's rectangle (src/mods/map_overlay.cpp gives its size,
+# transparency and magnification), moved so its middle is where the hero stands on screen,
+# then puts its own size and look back for the next frame. The minimap's own round mask is
+# kept, stretched over the rectangle, as an oval with soft edges: the full map's square mask
+# (GLOBALSNO_MINIMAP_TEXTURE_SIDEBAR_MASK) hides every map tile when used here.
+@@ patch mod
+@@ find
+    UIWindow::Draw(bLayerAlpha, flZSlice);
+    if (UpdateTransform())
+        sDrawMap(flZSlice);
+}
+@@ replace
+    UIWindow::Draw(bLayerAlpha, flZSlice);
+    if (UpdateTransform())
+        sDrawMap(flZSlice);
+    {
+        int D3ModMapOverlayParams(float * arParams);  // src/mods/map_overlay.cpp
+        BOOL WorldPointToScreenPointUIC(const Vector3D & wp, Vector2D & wpUIC, const int32 nCameraIndex);  // X/Client/Camera/CameraManager.cpp
+        float arOverlay[6];
+        if (GetID() == sgtMinimapGlobals->idMinimap && D3ModMapOverlayParams(arOverlay))
+        {
+            // Centre the map on the hero as the camera shows them (the camera stops short
+            // of a level's edge, so the hero is not always in the middle of the screen).
+            const RActor * ptRActorHero = RActorTryToGet(LocalPlayerRActorGet());
+            Vector2D vecHeroUIC;
+            if (ptRActorHero && WorldPointToScreenPointUIC(ptRActorHero->tLocation.tWorldLocation.transform.wp, vecHeroUIC, -1))
+            {
+                const float flShiftX = vecHeroUIC.x - (arOverlay[2] + arOverlay[4]) * 0.5f;
+                const float flShiftY = vecHeroUIC.y - (arOverlay[3] + arOverlay[5]) * 0.5f;
+                arOverlay[2] += flShiftX;
+                arOverlay[4] += flShiftX;
+                arOverlay[3] += flShiftY;
+                arOverlay[5] += flShiftY;
+            }
+            const Rect2D rectSaved = m_rect;
+            const uint8 bAlphaSaved = m_bAlpha;
+            const UIID idArrowSaved = m_idArrowRegion;
+            const float flZoomSaved = m_flZoomScaleFactor;
+            m_rect.Set(arOverlay[2], arOverlay[3], arOverlay[4], arOverlay[5]);
+            m_bAlpha = (uint8)(arOverlay[0] * 255.0f);
+            m_idArrowRegion = GetUIIDNone();
+            m_flZoomScaleFactor = flZoomSaved * arOverlay[1];
+            if (UpdateTransform())
+                sDrawMap(flZSlice);
+            m_rect = rectSaved;
+            m_bAlpha = bAlphaSaved;
+            m_idArrowRegion = idArrowSaved;
+            m_flZoomScaleFactor = flZoomSaved;
+            UpdateTransform();
+            sRecalculateRegions();
+        }
+    }
+}
+@@ end

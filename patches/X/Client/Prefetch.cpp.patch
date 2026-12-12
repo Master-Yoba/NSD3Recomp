@@ -1,0 +1,49 @@
+# Patches to the decomp's src/X/Client/Prefetch.cpp (docs/PATCHES.md).
+
+# Which files each file needs, as the game's updates list it, is looked up in a table of 256
+# lists. The updates list tens of thousands of files (2.6.0's alone 78,354 in the PS4's data),
+# and working out what a world needs held the prefetcher's lock, and the frames with it, for
+# 0.4 s at a time.
+@@ patch port
+@@ find
+mapSNOToDynRunInfo.SetHashTableSize_Tracked(256)
+@@ replace
+mapSNOToDynRunInfo.SetHashTableSize_Tracked(0x10000)
+@@ end
+
+# The prefetcher reads only from the archives, so a file found only in the folder would
+# stay "unloaded" and whatever waits on it (a scene on its lightmap) would wait forever.
+# Such a file is loaded from the folder when it is queued, and one that will not load is
+# reported as loaded. (Only reporting it loaded is not enough: some readers then take
+# the definition only if it is already in memory, as the lights take the weather's.)
+@@ patch mod
+@@ when D3_MOD_LOOSE_FILES
+@@ find
+    sQueueAndStartAsyncRead(ptSNOElement, ePriority);
+@@ replace
+    { BOOL D3ModSnoLoadLoose(int32, uint32); if (D3ModSnoLoadLoose(snoname.snoGroup, snoname.snoHandle)) return; } sQueueAndStartAsyncRead(ptSNOElement, ePriority);
+@@ end
+
+@@ patch mod
+@@ when D3_MOD_LOOSE_FILES
+@@ find
+    return PREFETCH_UNLOADED;
+@@ replace
+    { BOOL D3ModSnoIsLoose(int32, uint32); if (D3ModSnoIsLoose(ptSNOElement->tEntry.snoGroup, ptSNOElement->tEntry.uGuid)) return PREFETCH_LOADED; BOOL D3ModSnoIsLooseReading(int32, uint32); if (D3ModSnoIsLooseReading(ptSNOElement->tEntry.snoGroup, ptSNOElement->tEntry.uGuid)) return PREFETCH_LOADING; } return PREFETCH_UNLOADED;
+@@ end
+
+@@ patch mod
+@@ when D3_MOD_LOOSE_FILES
+@@ find
+    if (!HasPending())
+@@ replace
+    { void D3ModLooseUpdate(BOOL); D3ModLooseUpdate(fUpdateToCompletion ? 1 : ptPrefetchGlobals->nIsActiveWaitingCounter > 0 ? 2 : 0); } if (!HasPending())
+@@ end
+
+@@ patch mod
+@@ when D3_MOD_LOOSE_FILES
+@@ find
+    uint32 dwIndex = sno;
+@@ replace
+    SNO D3ModHideoutSource(SNO); uint32 dwIndex = D3ModHideoutSource(sno);
+@@ end

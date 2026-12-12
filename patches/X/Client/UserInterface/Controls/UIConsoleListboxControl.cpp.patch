@@ -1,0 +1,166 @@
+# Patches to the decomp's src/X/Client/UserInterface/Controls/UIConsoleListboxControl.cpp (docs/PATCHES.md).
+
+# The list box sizes its visible rows from the template; use the same 80% height here so the
+# extra rows are reachable. Other console lists are unchanged.
+@@ patch mod
+@@ find
+    m_nMaxVisibleItems = (int32)(vecDim.y / (flItemHeight + tStackPanel.GetSpacing())) * m_nNumItemsPerRow;
+@@ replace
+    static const UIID s_idInventoryList = UIIDCreate("Root.NormalLayer.ConsoleInventoryRing_main.LayoutRoot.InventoryList.ItemList");
+    static const UIID s_idFollowerList = UIIDCreate("Root.NormalLayer.ConsoleFollowerInventoryRing_main.LayoutRoot.InventoryPanel.InventoryList.ItemList");
+    static const UIID s_idStashList = UIIDCreate("Root.NormalLayer.ConsoleInventoryRing_main.LayoutRoot.MerchantList.ItemList");  // stash panel
+    const bool bCompactList = (GetID() == s_idInventoryList || GetID() == s_idFollowerList || GetID() == s_idStashList) && d3_mod_on("compact_inventory");
+    const float flRowHeight = bCompactList ? flItemHeight * 0.8f : flItemHeight;
+    m_nMaxVisibleItems = (int32)(vecDim.y / (flRowHeight + tStackPanel.GetSpacing())) * m_nNumItemsPerRow;
+@@ end
+
+# Recalculate the visible count on refresh and on reopen with the same data source:
+# setup alone only runs once, so toggling Compact Inventory mid-game kept the stale
+# count (four rows after turning on; a fifth overflowing row after turning off).
+@@ patch mod
+@@ find
+    if (m_dwFlags & (1 << UIWINDOW_RESIZE_TO_ENCLOSE_CHILDREN_BIT))
+    {
+        CalculateMaxNumberOfVisibleItems();
+    }
+@@ replace
+    static const UIID s_idInventoryList = UIIDCreate("Root.NormalLayer.ConsoleInventoryRing_main.LayoutRoot.InventoryList.ItemList");
+    static const UIID s_idFollowerList = UIIDCreate("Root.NormalLayer.ConsoleFollowerInventoryRing_main.LayoutRoot.InventoryPanel.InventoryList.ItemList");
+    static const UIID s_idStashList = UIIDCreate("Root.NormalLayer.ConsoleInventoryRing_main.LayoutRoot.MerchantList.ItemList");  // stash panel
+    const bool bCompactList = (GetID() == s_idInventoryList || GetID() == s_idFollowerList || GetID() == s_idStashList);
+    if ((m_dwFlags & (1 << UIWINDOW_RESIZE_TO_ENCLOSE_CHILDREN_BIT)) || bCompactList)
+    {
+        CalculateMaxNumberOfVisibleItems();
+    }
+@@ end
+
+@@ patch mod
+@@ find
+void UIConsoleListBox::SetDataSource(ConsoleListBoxDataSource & tDataSource)
+{
+    if (m_ptDataSource == &tDataSource)
+    {
+        return;
+    }
+@@ replace
+void UIConsoleListBox::SetDataSource(ConsoleListBoxDataSource & tDataSource)
+{
+    if (m_ptDataSource == &tDataSource)
+    {
+        static const UIID s_idInventoryList = UIIDCreate("Root.NormalLayer.ConsoleInventoryRing_main.LayoutRoot.InventoryList.ItemList");
+        static const UIID s_idFollowerList = UIIDCreate("Root.NormalLayer.ConsoleFollowerInventoryRing_main.LayoutRoot.InventoryPanel.InventoryList.ItemList");
+        static const UIID s_idStashList = UIIDCreate("Root.NormalLayer.ConsoleInventoryRing_main.LayoutRoot.MerchantList.ItemList");  // stash panel
+        if (GetID() == s_idInventoryList || GetID() == s_idFollowerList || GetID() == s_idStashList)
+            CalculateMaxNumberOfVisibleItems();  // reopen still recalcs, so a live toggle applies without restart
+        return;
+    }
+@@ end
+
+@@ patch mod
+@@ find
+BOOL UIConsoleListBox::HandleStickInput(const BufferedInput & tInput)
+{
+@@ replace
+// Menu wrap (issue #275): whether the stick has been back in the dead zone since it last moved
+// a list up or down, so only a new push wraps.
+static BOOL s_bMenuWrapStickCentred = TRUE;
+static BOOL sMenuWrapOn() { return d3_mod_on("menu_wrap"); }
+// Selects the first (bBottom FALSE) or last enabled entry of a vertical list.
+#define D3_MENU_WRAP_TO(bBottom) { int32 nWrapTo = (bBottom) ? GetNumItems() - 1 : 0; while (nWrapTo >= 0 && nWrapTo < GetNumItems() && m_ptDataSource != NULL && !m_ptDataSource->IsItemEnabled(*this, nWrapTo)) nWrapTo += (bBottom) ? -1 : 1; if (nWrapTo >= 0 && nWrapTo < GetNumItems() && nWrapTo != GetSelectedIndex()) { m_nDirection = (bBottom) ? 1 : -1; SetSelectedIndex(nWrapTo); PlaySelectionSound(); } }
+BOOL UIConsoleListBox::HandleStickInput(const BufferedInput & tInput)
+{
+@@ end
+
+@@ patch mod
+@@ find
+    if ((!bHasControllerFocus && m_bRequiresControllerFocus) || bInDeadZone)
+    {
+        return FALSE;
+    }
+@@ replace
+    if (bInDeadZone)
+    {
+        s_bMenuWrapStickCentred = TRUE;
+    }
+    if ((!bHasControllerFocus && m_bRequiresControllerFocus) || bInDeadZone)
+    {
+        return FALSE;
+    }
+    const BOOL bMenuWrapFreshPush = s_bMenuWrapStickCentred;
+@@ end
+
+@@ patch mod
+@@ find
+                if (nPrevSelectedIndex == GetSelectedIndex() && m_pfnOnScrolledOffBottom != NULL)
+                {
+                    m_pfnOnScrolledOffBottom(GetID());
+                }
+@@ replace
+                if (nPrevSelectedIndex == GetSelectedIndex() && m_pfnOnScrolledOffBottom != NULL)
+                {
+                    m_pfnOnScrolledOffBottom(GetID());
+                }
+                else if (nPrevSelectedIndex == GetSelectedIndex() && bMenuWrapFreshPush &&
+                         m_eStyle == CONSOLE_LISTBOX_STYLE_LIST_VERTICAL && sMenuWrapOn())
+                {
+                    D3_MENU_WRAP_TO(FALSE);
+                }
+                s_bMenuWrapStickCentred = FALSE;
+@@ end
+
+@@ patch mod
+@@ find
+                if (nPrevSelectedIndex == GetSelectedIndex() && m_pfnOnScrolledOffTop != NULL)
+                {
+                    m_pfnOnScrolledOffTop(GetID());
+                }
+@@ replace
+                if (nPrevSelectedIndex == GetSelectedIndex() && m_pfnOnScrolledOffTop != NULL)
+                {
+                    m_pfnOnScrolledOffTop(GetID());
+                }
+                else if (nPrevSelectedIndex == GetSelectedIndex() && bMenuWrapFreshPush &&
+                         m_eStyle == CONSOLE_LISTBOX_STYLE_LIST_VERTICAL && sMenuWrapOn())
+                {
+                    D3_MENU_WRAP_TO(TRUE);
+                }
+                s_bMenuWrapStickCentred = FALSE;
+@@ end
+
+@@ patch mod
+@@ find
+                        if (nPreviousRow == GetRowForIndex(GetSelectedIndex()) && m_pfnOnScrolledOffTop != NULL)
+                        {
+                            m_pfnOnScrolledOffTop(GetID());
+                        }
+@@ replace
+                        if (nPreviousRow == GetRowForIndex(GetSelectedIndex()) && m_pfnOnScrolledOffTop != NULL)
+                        {
+                            m_pfnOnScrolledOffTop(GetID());
+                        }
+                        else if (nPreviousRow == GetRowForIndex(GetSelectedIndex()) &&
+                                 tInput.eInputMsg == INPUTMSG_CONTROLLERBUTTONDOWN &&
+                                 m_eStyle == CONSOLE_LISTBOX_STYLE_LIST_VERTICAL && sMenuWrapOn())
+                        {
+                            D3_MENU_WRAP_TO(TRUE);
+                        }
+@@ end
+
+@@ patch mod
+@@ find
+                        if (nPreviousRow == GetRowForIndex(GetSelectedIndex()) && m_pfnOnScrolledOffBottom != NULL)
+                        {
+                            m_pfnOnScrolledOffBottom(GetID());
+                        }
+@@ replace
+                        if (nPreviousRow == GetRowForIndex(GetSelectedIndex()) && m_pfnOnScrolledOffBottom != NULL)
+                        {
+                            m_pfnOnScrolledOffBottom(GetID());
+                        }
+                        else if (nPreviousRow == GetRowForIndex(GetSelectedIndex()) &&
+                                 tInput.eInputMsg == INPUTMSG_CONTROLLERBUTTONDOWN &&
+                                 m_eStyle == CONSOLE_LISTBOX_STYLE_LIST_VERTICAL && sMenuWrapOn())
+                        {
+                            D3_MENU_WRAP_TO(FALSE);
+                        }
+@@ end

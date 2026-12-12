@@ -1,0 +1,43 @@
+# Patches to the decomp's src/X/Client/CHero.cpp (docs/PATCHES.md).
+
+@@ patch mod
+@@ when D3_MOD_LOOSE_FILES
+@@ find
+namespace UIWaypointMap { Act GetWaypointActForPlayer(const Player * ptPlayer); }
+@@ replace
+Act D3ModZoneRealAct(SNO, Act);
+SNO PlayerGetLastWaypointLevelArea(const Player *);
+namespace UIWaypointMap { Act GetWaypointActForPlayer(const Player * ptPlayer); }
+@@ end
+
+@@ patch mod
+@@ when D3_MOD_LOOSE_FILES
+@@ find
+        tConsoleData.set_last_played_adventure_mode_act(UIWaypointMap::GetWaypointActForPlayer(ptPlayer));
+@@ replace
+        tConsoleData.set_last_played_adventure_mode_act(D3ModZoneRealAct(PlayerGetLastWaypointLevelArea(ptPlayer), UIWaypointMap::GetWaypointActForPlayer(ptPlayer)));
+@@ end
+
+# The client writes the hero's save, with the skills of the followers that are out.
+@@ patch mod
+@@ find
+    ACDID idACDHireling = PlayerGetHireling(ptPlayer->idPlayerACD);
+    if (idACDHireling != ACDID_INVALID)
+    {
+        ActorCommonData& tACDHireling = ACDGet(idACDHireling);
+        HirelingClass eClass = HirelingGetClass(tACDHireling);
+@@ replace
+    int arnD3Followers[8];
+    const int nD3Followers = D3ModFollowersList((int)(ptPlayer->idPlayerACD), arnD3Followers, 8);
+    for (int iD3Follower = 0; iD3Follower < nD3Followers; iD3Follower++)
+    {
+        ActorCommonData& tACDHireling = ACDGet((ACDID)arnD3Followers[iD3Follower]);
+        HirelingClass eClass = HirelingGetClass(tACDHireling);
+@@ end
+
+@@ patch mod
+@@ find
+if (Console::Online::LobbyIsConnected(nUserIndex) &&
+@@ replace
+if ((Console::Online::LobbyIsConnected(nUserIndex) || d3_mod_on("challenge")) &&
+@@ end

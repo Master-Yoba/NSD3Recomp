@@ -1,0 +1,23 @@
+# Patches to the decomp's src/X/Client/UserInterface/Controls/UIItemTagControl.cpp (docs/PATCHES.md).
+
+# Ground item labels need text mode. SetDrawIcon is declared in UIItemTagControl.h
+# but never defined in the decomp; supply it, declare the text-measure helper in this TU,
+# compute rectUICText at submit time, and switch tags to text with the item name in sUpdateItemTag.
+@@ patch mod
+@@ find
+inline void UIItemTag::sInit()  // line 30
+@@ replace
+void UIItemTag::SetDrawIcon(const BOOL bDrawIcon) { m_fDrawIcon = bDrawIcon; }
+
+inline void UIItemTag::sInit()  // line 30
+@@ end
+
+# Text-mode item tags must not run the per-tag highlight targeting resolve in
+# UIItemTag::Draw: it allocates from a sphere pool per tag per frame, and an
+# exhausted pool crashes.
+@@ patch mod
+@@ find
+            if (CPlayerCanHighlightItem(LocalPlayerGet())) {
+@@ replace
+            if (!d3_mod_on("item_labels") && CPlayerCanHighlightItem(LocalPlayerGet())) {  // Skip while labels are on: the highlighted item uses the prompt name instead
+@@ end

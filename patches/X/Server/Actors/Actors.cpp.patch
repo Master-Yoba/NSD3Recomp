@@ -1,0 +1,13 @@
+# Patches to the decomp's src/X/Server/Actors/Actors.cpp (docs/PATCHES.md).
+
+@@ patch mod
+@@ when D3_MOD_LOOSE_FILES
+@@ find
+    SWorldID idSWorldPrev = tACD.GetSWorldID();
+@@ replace
+    SWorldID idSWorldPrev = tACD.GetSWorldID();
+    bool D3ModHideoutClosedTo(SWorldID, const Player &);
+    const Player * ptPlayerGoing = ACDIsPlayer(ptActor->idACD) ? PlayerGetByACD(ptActor->idACD) : NULL;
+    if (ptPlayerGoing && D3ModHideoutClosedTo(tPlace.idSWorld, *ptPlayerGoing))
+        return;
+@@ end

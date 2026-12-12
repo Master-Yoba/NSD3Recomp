@@ -1,0 +1,12 @@
+# Patches to the decomp's src/X/Client/ImageCollection.cpp (docs/PATCHES.md).
+
+# From the PS4's data, the PS4's own Xbox One sheet: each picture looked up by name. A picture
+# the PS4's list lacks (the left stick's left/right and up/down) is found too, so it reports one.
+# Anchored on the function's only "return bResult;" (after the frame is set), which reads the
+# same whether the decomp writes the frame as a ternary or an if/else.
+@@ patch mod
+@@ find
+    return bResult;
+@@ replace
+    { bool D3ModIconsImage(int, uint32, ImageTextureFrame &); if (D3ModIconsImage(eCollection, hImage, tImageTexFrame)) bResult = TRUE; } return bResult;
+@@ end

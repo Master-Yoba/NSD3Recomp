@@ -1,0 +1,11 @@
+# Patches to the decomp's src/X/Server/System/LevelArea.cpp (docs/PATCHES.md).
+
+# D3_POPULATION (dev.cpp): a level area takes the spawn population of that name, if it has
+# one, before the weighted pick, which skips weight-0 populations such as the rifts'
+# SPECIAL_Team3.
+@@ patch mod
+@@ find
+        if (ptLevelArea->nPopulationIndex == -1)
+@@ replace
+        { bool D3ModPopulationWanted(const char *); for (int32 i = 0; i < ptLevelAreaDef->ptServerData->nSpawnPopulationCount; i++) if (D3ModPopulationWanted(ptLevelAreaDef->ptServerData->arSpawnPopulations[i].szName)) ptLevelArea->nPopulationIndex = i; } if (ptLevelArea->nPopulationIndex == -1)
+@@ end

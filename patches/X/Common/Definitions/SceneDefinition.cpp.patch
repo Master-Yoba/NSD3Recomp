@@ -1,0 +1,9 @@
+# Patches to the decomp's src/X/Common/Definitions/SceneDefinition.cpp (docs/PATCHES.md).
+
+@@ patch mod
+@@ when D3_MOD_LOOSE_FILES
+@@ find
+    return CRefString(gszMinimapTexturePrefix) + SNOToString(SCENE_SNO, snoScene, FALSE);
+@@ replace
+    SNO D3ModHideoutSource(SNO); return CRefString(gszMinimapTexturePrefix) + SNOToString(SCENE_SNO, D3ModHideoutSource(snoScene), FALSE);
+@@ end

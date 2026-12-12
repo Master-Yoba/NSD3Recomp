@@ -1,0 +1,148 @@
+# Patches to the decomp's src/X/Client/Console/Online.cpp (docs/PATCHES.md).
+
+# A server with no hero leaves the party once its game has been made, so its save hero does
+# not take one of the four places. The party and its connections stay with this copy.
+# It leaves only after SGameInitializeGame has read the host's hero (act and quest to resume):
+# leaving at StartGame, before the queued start ran, made that read the party's player -1,
+# whose leftover bytes were taken as an address (issue 42, crash in bdCommonAddr::isLoopback).
+@@ patch mod
+@@ when D3_HEADLESS_HOST
+@@ find
+#include "../Gfx/GfxVB.h"
+@@ replace
+#include "../Gfx/GfxVB.h"
+#include <stdio.h>
+@@ end
+
+# With no local player left, the host lookup ends at -1: say there is no hero instead.
+@@ patch port
+@@ when D3_HEADLESS_HOST
+@@ find
+            if (tPlayer.m_nControllerIndex == sptParty->GetControllerIndex())
+                break;
+        }
+    }
+@@ replace
+            if (tPlayer.m_nControllerIndex == sptParty->GetControllerIndex())
+                break;
+        }
+        if (nPlayerIndex == -1)
+            return FALSE;
+    }
+@@ end
+
+@@ patch port
+@@ when D3_HEADLESS_HOST
+@@ find
+void PartyUpdateCachedRemotePlayerAccountAndHero(
+    int32 nPartyIndex,
+@@ replace
+void D3ServerLeaveParty()
+{
+    ScopedNetworkThreadLock tLock;
+    if (!sptParty)
+        return;
+    for (int32 i = sptParty->GetFirstLocalPlayerIndex(); i != -1; i = sptParty->GetFirstLocalPlayerIndex())
+        sptParty->RemovePlayer(i);
+    fprintf(stderr, "server: the server's own hero left the party (%d players)\n", (int)sptParty->m_uNumPlayers);
+}
+
+void PartyUpdateCachedRemotePlayerAccountAndHero(
+    int32 nPartyIndex,
+@@ end
+
+@@ patch mod
+@@ when D3_MOD_PS4_LAN
+@@ find
+void SwitchToNetworkMode(NetworkMode eMode, BOOL bForce)
+{
+@@ replace
+extern "C" int d3_ps4_lan_active(void);
+void SwitchToNetworkMode(NetworkMode eMode, BOOL bForce)
+{
+    // LAN play with a PS4 never goes online: no lobby, no address or NAT lookup.
+    if (d3_ps4_lan_active() && eMode == NET_ONLINE)
+    {
+        eMode = NET_LAN;
+    }
+@@ end
+
+@@ patch mod
+@@ when D3_MOD_PS4_LAN
+@@ find
+if (nPrimaryUser != -1 && eMode == NET_LAN && !bForce)
+@@ replace
+if (nPrimaryUser != -1 && eMode == NET_LAN && !bForce && !d3_ps4_lan_active())
+@@ end
+
+@@ patch mod
+@@ when D3_MOD_PS4_LAN
+@@ find
+tPartyDiscoveryClient.discover(0x1671, 1.0f, tBroadcastAddress, 50000);
+@@ replace
+tPartyDiscoveryClient.discover(d3_ps4_lan_active() ? 0x1558 : 0x1671, 1.0f, tBroadcastAddress, d3_ps4_lan_active() ? 1200 : 50000);
+@@ end
+
+@@ patch mod
+@@ when D3_MOD_PS4_LAN
+@@ find
+sptLANDiscoveryServer->start(ptGameInfo, bdInetAddr::Any(), 50000);
+@@ replace
+sptLANDiscoveryServer->start(ptGameInfo, bdInetAddr::Any(), d3_ps4_lan_active() ? 1200 : 50000);
+@@ end
+
+@@ patch mod
+@@ when D3_MOD_PS4_LAN
+@@ find
+ptGameInfo->setTitleID(0x1671);
+@@ replace
+ptGameInfo->setTitleID(d3_ps4_lan_active() ? 0x1558 : 0x1671);
+@@ end
+
+@@ patch mod
+@@ when D3_MOD_PS4_LAN
+@@ find
+(!IsPhysicalNetworkConnected() || eState == PARTY_LAN))
+@@ replace
+(!IsPhysicalNetworkConnected() || (eState == PARTY_LAN && !d3_ps4_lan_active())))
+@@ end
+
+@@ patch mod
+@@ when D3_MOD_PS4_LAN
+@@ find
+    if (eState == PARTY_LAN)
+
+@@ replace
+    if (eState == PARTY_LAN && !d3_ps4_lan_active())
+
+@@ end
+
+@@ patch mod
+@@ when D3_MOD_PS4_LAN
+@@ find
+    sptParty->SetOnlineState(eOnlineState);
+@@ replace
+    if (d3_ps4_lan_active() && nControllerIndex != -1 && !bOfflineOnly)
+        eOnlineState = PARTY_LAN;
+    sptParty->SetOnlineState(eOnlineState);
+@@ end
+
+# The PS4 has no Local Communication state, so its LAN and online states are one lower. The
+# number takes three bits in both.
+@@ patch mod
+@@ when D3_MOD_PS4_LAN
+@@ find
+    tBitBuffer.writeRangedInt32(m_eOnlineState, PARTY_OFFLINE, NUM_PARTY_ONLINE_STATES);
+@@ replace
+    tBitBuffer.writeRangedInt32(d3_ps4_lan_active() && m_eOnlineState > PARTY_ADHOC ? m_eOnlineState - 1 : m_eOnlineState, PARTY_OFFLINE, NUM_PARTY_ONLINE_STATES);
+@@ end
+
+@@ patch mod
+@@ when D3_MOD_PS4_LAN
+@@ find
+    m_eOnlineState = eOnlineState;
+    m_bInGame = bInGame;
+@@ replace
+    m_eOnlineState = d3_ps4_lan_active() && eOnlineState > PARTY_OFFLINE ? eOnlineState + 1 : eOnlineState;
+    m_bInGame = bInGame;
+@@ end

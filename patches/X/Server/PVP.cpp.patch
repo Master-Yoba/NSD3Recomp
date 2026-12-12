@@ -1,0 +1,75 @@
+# Patches to the decomp's src/X/Server/PVP.cpp (docs/PATCHES.md).
+
+# D3_PVP_LOG (src/mods/pvp_trace.inc): the match's state while a PvP game type runs.
+@@ patch mod
+@@ find
+    PVPGameState eGameState = GameGetPVPGameState();
+@@ replace
+    { void D3ModPvpTrace(); D3ModPvpTrace(); } PVPGameState eGameState = GameGetPVPGameState();
+@@ end
+
+@@ append mod
+@@ when TRUE
+#include "@PROJECT_SOURCE_DIR@/src/mods/pvp_trace.inc"
+@@ end
+
+@@ patch mod
+@@ find
+    SNO snoBuff = GlobalSNOGet(GLOBALSNO_POWERS_PVP_SKIRMISH_BUFF);
+@@ replace
+    SNO snoBuff = GlobalSNOGet(GLOBALSNO_POWERS_PVP_SKIRMISH_BUFF); if (snoBuff == SNO_NONE) return;
+@@ end
+
+@@ patch mod
+@@ find
+    tBuffStartData.pExpirationEffect = sEnrageBuffApply;
+@@ replace
+    tBuffStartData.pExpirationEffect = sEnrageBuffApply; if (snoBuff == SNO_NONE) return;
+@@ end
+
+@@ patch mod
+@@ find
+    tBuffStartData.bFailsIfImmobilizeImmune = FALSE;
+@@ replace
+    tBuffStartData.bFailsIfImmobilizeImmune = FALSE; if (snoBuff == SNO_NONE) return;
+@@ end
+
+@@ patch mod
+@@ find
+    tBuffStartData.pOnGetHitEffect = sEnrageBuffUpdateDOT;
+@@ replace
+    tBuffStartData.pOnGetHitEffect = sEnrageBuffUpdateDOT; if (snoBuff == SNO_NONE) return;
+@@ end
+
+# A dueling world's entrance is picked at random from those with a portal destination
+# (respawning, those over 30 yards away). With none, the game reads past an empty list;
+# an arena with one start (1.0's PvP_Map2) gets there, so it answers "no entrance"
+# instead, which both callers handle (the hero stays put, or starts on the navmesh).
+@@ patch mod
+@@ when D3_MOD_LOOSE_FILES
+@@ find
+    // the original attributes SGameGlobalsGet to column 36 with RandRange_Internal: probably a macro src lacks
+@@ replace
+    if (nPossibleGUID == 0) return uEntranceGUID;
+@@ end
+
+@@ patch mod
+@@ find
+void PVPUpdate()
+@@ replace
+void D3ModPvpUpdate(); static void sD3PVPUpdateGame(); void PVPUpdate() { sD3PVPUpdateGame(); D3ModPvpUpdate(); } static void sD3PVPUpdateGame()
+@@ end
+
+@@ patch mod
+@@ find
+    sPVPDetermineGameResult();
+@@ replace
+    sPVPDetermineGameResult(); { void D3ModPvpMatchEnd(); D3ModPvpMatchEnd(); }
+@@ end
+
+@@ patch mod
+@@ find
+SMSG_PVP_KILL, &tKillMessage, sizeof(tKillMessage));
+@@ replace
+SMSG_PVP_KILL, &tKillMessage, sizeof(tKillMessage)); { void D3ModPvpOnKill(ACDID, ACDID); D3ModPvpOnKill(ptPlayerKiller->idPlayerACD, idACDVictim); }
+@@ end

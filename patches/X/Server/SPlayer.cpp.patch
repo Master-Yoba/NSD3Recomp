@@ -1,0 +1,48 @@
+# Patches to the decomp's src/X/Server/SPlayer.cpp (docs/PATCHES.md).
+
+@@ patch mod
+@@ find
+    uint32 dwChargeGainTime = PowerActorGetRechargeTime(tACDPlayer, snoPower);
+@@ replace
+    uint32 dwChargeGainTime = PowerActorGetRechargeTime(tACDPlayer, snoPower);
+    {
+        bool D3ModNoCooldown(const ActorCommonData & tACD);
+        if (D3ModNoCooldown(tACDPlayer))
+            return 0;
+    }
+@@ end
+
+# No paragon reset (setting no_paragon_reset, issue 172): applying paragon points no longer
+# empties a category whose points are over a bonus's cap or the category's cap
+# (src/mods/cheats.cpp, D3ModNoParagonReset), as the Switch cheat skips both resets.
+@@ patch mod
+@@ find
+extern "C" BOOL sub_7100527370(const ActorCommonData & tACDPlayer);
+@@ replace
+extern "C" BOOL sub_7100527370(const ActorCommonData & tACDPlayer);
+bool D3ModNoParagonReset();
+@@ end
+
+@@ patch mod
+@@ find
+            if (nPoints > sub_71005272f0(tACDPlayer, hBonus.gbid))
+@@ replace
+            if (nPoints > sub_71005272f0(tACDPlayer, hBonus.gbid) && !D3ModNoParagonReset())
+@@ end
+
+@@ patch mod
+@@ find
+                if (entry.second > nCategoryCap)
+@@ replace
+                if (entry.second > nCategoryCap && !D3ModNoParagonReset())
+@@ end
+
+# Shared hooks: decomp files that more than one mod needs are patched once here, to
+# call src/mods/hooks.cpp, which calls each mod in D3_SHARED_HOOKS.
+@@ patch mod
+@@ when D3_SHARED_HOOKS
+@@ find
+    ServerUpdateWasCalled(ptServerPlayerGlobals->tPlayerUpdateData);
+@@ replace
+    ServerUpdateWasCalled(ptServerPlayerGlobals->tPlayerUpdateData); { void D3ModServerUpdate(); D3ModServerUpdate(); }
+@@ end

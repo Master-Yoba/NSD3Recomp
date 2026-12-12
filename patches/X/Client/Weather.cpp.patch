@@ -1,0 +1,33 @@
+# Patches to the decomp's src/X/Client/Weather.cpp (docs/PATCHES.md).
+
+@@ patch mod
+@@ find
+void Weather::Update(
+@@ replace
+SNO D3ModFiltersWeather(SNO); void Weather::Update(
+@@ end
+
+@@ patch mod
+@@ find
+    SNO snoWeatherToUse = GetWeatherToUse(tRWindow);
+@@ replace
+    SNO snoWeatherToUse = D3ModFiltersWeather(GetWeatherToUse(tRWindow));
+@@ end
+
+# No lightning in the hideout: the sky it borrows flashes red.
+@@ patch mod
+@@ when D3_MOD_LOOSE_FILES
+@@ find
+static void sHandleLightning(
+@@ replace
+bool D3ModHideoutCalm();
+static void sHandleLightning(
+@@ end
+
+@@ patch mod
+@@ when D3_MOD_LOOSE_FILES
+@@ find
+    if (pdefWeather->snoLightning != SNO_NONE) {
+@@ replace
+    if (pdefWeather->snoLightning != SNO_NONE && !D3ModHideoutCalm()) {
+@@ end
