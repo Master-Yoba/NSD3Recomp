@@ -1,0 +1,34 @@
+name: Patch check (no game data)
+
+# Every build-time patch of the decomp (cmake/DecompSources.cmake) must match the decomp's
+# dev branch exactly once, for every build profile and platform. A patch that stops matching
+# would otherwise only fail the next release build. The decomp runs the same check on its PRs.
+on:
+  pull_request:
+    branches: [dev]
+  push:
+    branches: [dev]
+  schedule:
+    # Catches a decomp change that landed without its own check.
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  patches:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: loremipsum1077/NSDiablo3Decomp
+          ref: dev
+          path: decomp
+          persist-credentials: false
+      - name: Apply every patch to decomp dev
+        run: tools/patch_check/check_all.sh "$GITHUB_WORKSPACE/decomp"

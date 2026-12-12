@@ -75,7 +75,12 @@ identical to the original. A mod is a patched copy of one decomp source file com
 place of the original (`cmake/DecompSources.cmake`, `tools/patch_source.py`). Every build
 has every mod's patch; each patched line asks the mod's setting whether to act
 (`src/compat/d3_mod_settings.h`), so mods are switched in the game, not by rebuilding.
-All are off by default.
+All are off by default. Fixes for bugs in the original game (issue #235's follower pane, say)
+are patched the same way, and are always on.
+
+Each patch must match the decomp's text exactly once. `tools/patch_check/check_all.sh <decomp>`
+checks every patch for every build profile and platform in about a minute, with no game data
+or compiler; GitHub runs it on every pull request here and in the decomp.
 
 **The Mods menu.** The **Mods** entry below **Options** on the main menu and the pause menu
 opens the categories: **Gameplay**, **Looks**, **World and Events**, **Classes**, **Controls**,
