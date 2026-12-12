@@ -106,7 +106,7 @@ void sBuild()
     for (std::map<SNO, int>::iterator it = s_tBodies.mapPowerClass.begin(); it != s_tBodies.mapPowerClass.end(); ++it)
         if (it->second >= 0)
             nPerClass[it->second]++;
-    printf("polymorph: class skills DH %d Barb %d Wiz %d WD %d Monk %d Crus %d Necro %d\n", nPerClass[0], nPerClass[1],
+    fprintf(stderr, "polymorph: class skills DH %d Barb %d Wiz %d WD %d Monk %d Crus %d Necro %d\n", nPerClass[0], nPerClass[1],
            nPerClass[2], nPerClass[3], nPerClass[4], nPerClass[5], nPerClass[6]);
 }
 
@@ -183,7 +183,7 @@ std::map<ACDID, unsigned> s_mapSkillsGiven;
 
 void sChange(ActorCommonData & tACD, SNO snoBody, const char * szWhy)
 {
-    printf("polymorph: hero %d body %d -> %d (%s)\n", (int)tACD.id, (int)tACD.GetActorSNO(), (int)snoBody, szWhy);
+    fprintf(stderr, "polymorph: hero %d body %d -> %d (%s)\n", (int)tACD.id, (int)tACD.GetActorSNO(), (int)snoBody, szWhy);
     tACD.ChangeActor(snoBody);
 }
 
@@ -221,10 +221,10 @@ void sGiveTestSkills(Player & tPlayer)
         const SNO snoPower = SNOFileLookupGUID(POWER_SNO, sName.c_str());
         if (snoPower == SNO_NONE || snoPower == INVALID_SNO)
         {
-            printf("polymorph: no power named %s\n", sName.c_str());
+            fprintf(stderr, "polymorph: no power named %s\n", sName.c_str());
             continue;
         }
-        printf("polymorph: slot %d = %s (%d, class %d)\n", nSlot, sName.c_str(), (int)snoPower, sPowerClass(snoPower));
+        fprintf(stderr, "polymorph: slot %d = %s (%d, class %d)\n", nSlot, sName.c_str(), (int)snoPower, sPowerClass(snoPower));
         SPlayerSwitchActiveSkills(tPlayer, snoPower, RUNE_TYPE_INVALID, nSlot, FALSE);
         nSlot--;
     }
