@@ -1,0 +1,9 @@
+# Patches to the decomp's src/X/Client/UserInterface/Console/UIConsoleFirstTimeFlow.cpp (docs/PATCHES.md).
+
+@@ patch mod
+@@ when D3_MOD_NO_SAFE_ZONE
+@@ find
+    UISafeZoneSettings::Open(sgptConsoleFirstTimeFlowData->nControllerIndex);
+@@ replace
+    sShowGammaAdjust();
+@@ end

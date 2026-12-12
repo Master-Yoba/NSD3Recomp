@@ -1,0 +1,24 @@
+# Patches to the decomp's src/X/Common/Networking/GameMessage.cpp (docs/PATCHES.md).
+
+# An object's flags take nine bits on the PS4, seven here.
+@@ patch mod
+@@ when D3_MOD_PS4_LAN
+@@ find
+static const TypeDescriptorField EnterKnownLookOverrides_Fields[2] = {
+@@ replace
+// LAN play with a PS4: the same with nine bits of flags (D3_MOD_PS4_LAN).
+static const struct ACDEnterKnownMessagePs4Fields
+{
+    TypeDescriptorField m_tFields[18];
+    ACDEnterKnownMessagePs4Fields()
+    {
+        for (int32 i = 0; i < 18; ++i)
+            m_tFields[i] = ACDEnterKnownMessage_Fields[i];
+        m_tFields[3] = BoundedTypeDescriptorField("", DT_INT, offsetof(ACDEnterKnownMessage, dwFlags), NULL, NULL, (const void *)0x1ff);
+    }
+} s_tACDEnterKnownMessagePs4Fields;
+ComplexTypeDescriptor TypeDescriptor_ACDEnterKnownMessagePs4("ACDEnterKnownMessagePs4", 0, s_tACDEnterKnownMessagePs4Fields.m_tFields, 18, NULL, 0x80, NULL, NULL, NULL, NULL);
+const XTypeDescriptor * DT_ACD_ENTER_KNOWN_MESSAGE_PS4 = &TypeDescriptor_ACDEnterKnownMessagePs4;
+
+static const TypeDescriptorField EnterKnownLookOverrides_Fields[2] = {
+@@ end

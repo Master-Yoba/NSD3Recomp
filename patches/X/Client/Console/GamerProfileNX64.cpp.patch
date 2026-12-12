@@ -1,0 +1,11 @@
+# Patches to the decomp's src/X/Client/Console/GamerProfileNX64.cpp (docs/PATCHES.md).
+
+# Local co-op saves (always built; setting coop_saves): SignIn names the player before it asks
+# the user picker for an account, so src/nn/account/account.cpp can answer with the profile
+# bound to that player's controller, each with a save folder of its own, rather than player 1's.
+@@ patch mod
+@@ find
+        const nn::Result selectResult = nn::account::ShowUserSelector(&idUser, tSettings);
+@@ replace
+        void D3AccountSigningIn(int32); D3AccountSigningIn(nUserIdx); const nn::Result selectResult = nn::account::ShowUserSelector(&idUser, tSettings);
+@@ end

@@ -1,0 +1,27 @@
+# Patches to the decomp's src/X/Client/Console/ConsolePartyMessages.cpp (docs/PATCHES.md).
+
+@@ patch mod
+@@ when D3_MOD_PS4_LAN
+@@ find
+#include "ConsoleParty.h"
+@@ replace
+#include "ConsoleParty.h"
+extern "C" int d3_ps4_lan_active(void);
+@@ end
+
+@@ patch mod
+@@ when D3_MOD_PS4_LAN
+@@ find
+    ptBitBuffer->writeFull(m_tAdditionalPlatformInfo);
+@@ replace
+    if (!d3_ps4_lan_active())
+        ptBitBuffer->writeFull(m_tAdditionalPlatformInfo);
+@@ end
+
+@@ patch mod
+@@ when D3_MOD_PS4_LAN
+@@ find
+ptBitBuffer->readFull(m_tAdditionalPlatformInfo) &&
+@@ replace
+(d3_ps4_lan_active() || ptBitBuffer->readFull(m_tAdditionalPlatformInfo)) &&
+@@ end

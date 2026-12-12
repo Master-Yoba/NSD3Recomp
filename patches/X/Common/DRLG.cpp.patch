@@ -1,0 +1,8 @@
+# Patches to the decomp's src/X/Common/DRLG.cpp (docs/PATCHES.md).
+
+@@ patch port
+@@ find
+        if (tAppGlobals.nSubSceneOverride >= 0)
+@@ replace
+        if (tAppGlobals.nSubSceneOverride >= 0 && [&] { int32 n = tCluster.tDefaultSubSceneGroup.nNumSubScenes; for (int32 g = 0; g < tCluster.nNumSubSceneGroups; g++) n += tCluster.arSubSceneGroups[g].nNumSubScenes; return tAppGlobals.nSubSceneOverride < n; }())
+@@ end

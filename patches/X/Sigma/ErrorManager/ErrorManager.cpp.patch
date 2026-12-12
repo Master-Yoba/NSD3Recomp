@@ -1,0 +1,13 @@
+# Patches to the decomp's src/X/Sigma/ErrorManager/ErrorManager.cpp (docs/PATCHES.md).
+
+# The game's fatal checks (DisplayInternalError, then ExitProgram's trap) carry no message:
+# the log names the check's line and its caller first (d3_report_fatal, src/host/crash.c), so
+# a crash report like issue 46's can be traced to the check that failed.
+@@ patch port
+@@ find
+void DisplayInternalError(LPCSTR pszMessage, LPCSTR szFile, int32 nLine, ErrorCode eErrorCode)
+{
+@@ replace
+extern "C" void d3_report_fatal(const char *, int, int, void *); void DisplayInternalError(LPCSTR pszMessage, LPCSTR szFile, int32 nLine, ErrorCode eErrorCode)
+{ d3_report_fatal(pszMessage, nLine, (int)eErrorCode, __builtin_return_address(0));
+@@ end

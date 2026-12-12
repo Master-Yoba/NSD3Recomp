@@ -1,0 +1,15 @@
+# Patches to the decomp's src/X/Common/GameCommonData.cpp (docs/PATCHES.md).
+
+@@ patch port
+@@ when D3_MOD_LOOSE_FILES
+@@ find
+int32 ActIndexFromActEnum( const Act eAct )
+{
+@@ replace
+int32 ActIndexFromActEnum( const Act eAct )
+{
+    if ( (int32)eAct == 500 )
+    {
+        return 5;
+    }
+@@ end

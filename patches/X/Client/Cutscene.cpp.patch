@@ -1,0 +1,19 @@
+# Patches to the decomp's src/X/Client/Cutscene.cpp (docs/PATCHES.md).
+
+# Cutscenes are opened by path, not by SNO; a copy in the folder (the PS4 pack's 1080p
+# films, tools/ps4) is opened instead of the archives'.
+@@ patch mod
+@@ when D3_MOD_LOOSE_FILES
+@@ find
+BOOL AsyncReader::Initialize(LPCSTR szFilePath)
+@@ replace
+extern "C" LPCSTR D3ModLooseFile(LPCSTR); BOOL AsyncReader::Initialize(LPCSTR szFilePath)
+@@ end
+
+@@ patch mod
+@@ when D3_MOD_LOOSE_FILES
+@@ find
+    if (FileIO::FileExists(szFilePath, 1))
+@@ replace
+    if (LPCSTR szLoose = D3ModLooseFile(szFilePath)) szFilePath = szLoose; if (FileIO::FileExists(szFilePath, 1))
+@@ end

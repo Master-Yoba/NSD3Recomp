@@ -1,0 +1,41 @@
+# Patches to the decomp's src/X/Server/Experience.cpp (docs/PATCHES.md).
+
+# Experience (setting xp_multiplier) multiplies every grant of experience, and One-hit kills
+# (setting one_hit_kill) takes all of a monster's life when a hero hits it
+# (src/mods/cheats.cpp, D3ModExperience and D3ModOneHitKill).
+@@ patch mod
+@@ find
+BOOL fAwardedToPlayer = sExperienceGrantToACD(tACDPlayer, nExpGranted, bNotifyClient, TRUE);
+@@ replace
+uint64 D3ModExperience(uint64); BOOL fAwardedToPlayer = sExperienceGrantToACD(tACDPlayer, D3ModExperience(nExpGranted), bNotifyClient, TRUE);
+@@ end
+
+@@ patch mod
+@@ find
+            ACDID idACDHireling = PlayerGetHireling(tACD.id);
+            ActorCommonData * ptACDHireling = ACDTryToGet(idACDHireling);
+            if (ptACDHireling)
+            {
+                SHirelingLevelUp(*ptACDHireling, nLevel);
+                if (fUpdateClient)
+                {
+                    sPlayerLevelUpPower(ptACDHireling->id, GlobalSNOGet(GLOBALSNO_POWERS_LEVELUP));
+                }
+            }
+@@ replace
+            int arnD3Followers[8];
+            const int nD3Followers = D3ModFollowersList((int)(tACD.id), arnD3Followers, 8);
+            for (int iD3Follower = 0; iD3Follower < nD3Followers; iD3Follower++)
+            {
+            ACDID idACDHireling = (ACDID)arnD3Followers[iD3Follower];
+            ActorCommonData * ptACDHireling = ACDTryToGet(idACDHireling);
+            if (ptACDHireling)
+            {
+                SHirelingLevelUp(*ptACDHireling, nLevel);
+                if (fUpdateClient)
+                {
+                    sPlayerLevelUpPower(ptACDHireling->id, GlobalSNOGet(GLOBALSNO_POWERS_LEVELUP));
+                }
+            }
+            }
+@@ end

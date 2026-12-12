@@ -1,0 +1,15 @@
+# Patches to the decomp's src/X/Client/Input/InputNX64.cpp (docs/PATCHES.md).
+
+@@ patch mod
+@@ find
+    if ( sgtNX64Globals.bWasControllerAppShown )
+@@ replace
+    { void D3ModDevToolsUpdate(); D3ModDevToolsUpdate(); } if ( sgtNX64Globals.bWasControllerAppShown )
+@@ end
+
+@@ patch mod
+@@ find
+    if ( sCSAIsActive() )
+@@ replace
+    { void D3ModMouseUpdate(); void D3ModOptionsKeysPoll(); bool D3ModExiting(); if (!D3ModExiting()) { D3ModOptionsKeysPoll(); D3ModMouseUpdate(); } } if ( sCSAIsActive() )
+@@ end

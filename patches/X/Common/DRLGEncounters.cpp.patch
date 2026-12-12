@@ -1,0 +1,12 @@
+# Patches to the decomp's src/X/Common/DRLGEncounters.cpp (docs/PATCHES.md).
+
+@@ patch mod
+@@ when D3_MOD_LOOSE_FILES
+@@ find
+                tGizmoPlace.snoLevelArea = snoLevelArea;
+@@ replace
+                tGizmoPlace.snoLevelArea = snoLevelArea;
+                bool D3ModZoneKeepsClear(SNO, SSceneID, float, float);
+                if (D3ModZoneKeepsClear(snoLevelArea, tGizmoPlace.idSScene, tGizmoPlace.transform.wp.x, tGizmoPlace.transform.wp.y))
+                    continue;
+@@ end

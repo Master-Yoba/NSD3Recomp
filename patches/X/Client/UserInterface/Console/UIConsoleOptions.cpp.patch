@@ -1,0 +1,52 @@
+# Patches to the decomp's src/X/Client/UserInterface/Console/UIConsoleOptions.cpp (docs/PATCHES.md).
+
+@@ patch mod
+@@ find
+void SetToSubmenuSelector(); void SaveData();
+@@ replace
+void SetToSubmenuSelector(); void SaveData(); bool D3ModOptionsBack(); extern "C" void D3ModOptionsOpenPending(ConsoleOptionsListDataSource &); extern "C" bool D3ModOptionsIsModsRoot(); extern "C" void D3ModOptionsCancelPending();  // src/mods/options_page.inc
+@@ end
+
+# An Options window that is already open never reaches the hook: drop the Mods request.
+@@ patch mod
+@@ find
+    if (tWnd.IsActive())
+    {
+        return;
+    }
+@@ replace
+    if (tWnd.IsActive())
+    {
+        D3ModOptionsCancelPending();
+        return;
+    }
+@@ end
+
+# Back from the Mods list closes Options (to the pause/main menu), as it does from its first list.
+@@ patch mod
+@@ find
+    if (GetListDataSource().m_eCurrentMenu == SUB_MENU_SELECTOR)
+@@ replace
+    if (GetListDataSource().m_eCurrentMenu == SUB_MENU_SELECTOR || D3ModOptionsIsModsRoot())
+@@ end
+
+# The main/pause menu's Mods entry opens Options with its list already on the Mods categories.
+@@ patch mod
+@@ find
+    SetToSubmenuSelector();
+    tList.SetOnSelChangeFunction(OnListSelectionChanged);
+@@ replace
+    SetToSubmenuSelector(); D3ModOptionsOpenPending(tListData);
+    tList.SetOnSelChangeFunction(OnListSelectionChanged);
+@@ end
+
+@@ patch mod
+@@ find
+    else {
+        SetToSubmenuSelector();
+    }
+@@ replace
+    else if (!D3ModOptionsBack()) {
+        SetToSubmenuSelector();
+    }
+@@ end

@@ -72,10 +72,12 @@ All of Act 1 in one top-down map (the free camera's map, `D3_MAP_SIZE=world`).
 
 A deliberate change to the game is made here, never in the decomp, which has to stay
 identical to the original. A mod is a patched copy of one decomp source file compiled in
-place of the original (`cmake/DecompSources.cmake`, `tools/patch_source.py`). Every build
+place of the original (`patches/`, `cmake/DecompSources.cmake`, `tools/patch_source.py`). Every build
 has every mod's patch; each patched line asks the mod's setting whether to act
 (`src/compat/d3_mod_settings.h`), so mods are switched in the game, not by rebuilding.
-All are off by default.
+All are off by default. Fixes for bugs in the original game (issue #235's follower pane, say)
+are patched the same way, and are always on. How patches are written, tagged and checked:
+docs/PATCHES.md.
 
 **The Mods menu.** The **Mods** entry below **Options** on the main menu and the pause menu
 opens the categories: **Gameplay**, **Looks**, **World and Events**, **Classes**, **Controls**,
@@ -151,15 +153,24 @@ The pages:
   their stock four full-height rows, and the rift entry lists are unaffected. **Menu Wrap**
   (issue #275) makes the Options, Mods and other menu lists wrap: up on the first entry goes to
   the last, down on the last goes to the first. Only a new press wraps, so holding the D-pad or
-  stick still stops at the end. Menu Wrap is on by default (setting `menu_wrap`, build option
+  stick still stops at the end. **Map Overlay** (issue #293) shows a see-through map centred on
+  your hero that stays up while you play, like the PC game's Tab map: turn on **Enable**, then
+  press **M** on the keyboard, or click the stick chosen as **Controller Button** (None, L3 or
+  R3), to show or hide it. The click only toggles the map while you play: in menus it does what
+  it always did (L3 Unequip and R3 Junk in the inventory), and clicking both sticks together
+  still opens Mods. **Transparency**, **Size** (an oval with soft edges; Whole Screen fades only
+  at the corners) and **Zoom** (Matches the World lines the map's walls up with the game's; the others show more of the area) apply at once.
+  The hero keeps moving and fighting while it is up. It is drawn from the HUD's corner minimap,
+  so it hides with the HUD in menus, and doesn't show with the Hide HUD mod. Menu Wrap is on by default (setting `menu_wrap`, build option
   `D3_MOD_MENU_WRAP`); the others are off by default;
   settings `buff_countdown`, `buff_countdown_color`, `buff_countdown_inside`, `xbox_art`, `pc_fonts`,
   `pcf_corner_info`, `pcf_corner_show_time`, `pcf_corner_time_format`, `anointed_item_level`,
   `compact_inventory`, `menu_wrap`, `item_labels`, `item_filter_gold`, `item_filter_crafting`,
   `item_filter_gems`, `item_filter_special`, `item_filter_inferior`, `item_filter_normal`,
-  `item_filter_magic`, `item_filter_rare`, `item_filter_legendary`, `item_filter_set`.
+  `item_filter_magic`, `item_filter_rare`, `item_filter_legendary`, `item_filter_set`,
+  `map_overlay`, `map_overlay_button`, `map_overlay_alpha`, `map_overlay_size`, `map_overlay_zoom`.
 
-**Removed option, kept for reference:** Buff Countdown previously had a **Font** row (Sans-serif / Serif). To restore it, add `{"Font", "set buff_countdown_font sans=Sans-serif|serif=Serif", "Font for the countdown text."}` to `kD3ModBuffRows` in `src/mods/mod_rows.h`, and change the two countdown font assignments in `cmake/DecompSources.cmake` (`tCountdownParams.snoFont` and `tNewParams.snoFont`) from `GlobalSNOGet(GLOBALSNO_FONT_SANS_SERIF)` to `GlobalSNOGet(d3_mod_str("buff_countdown_font")[1] == 'e' ? GLOBALSNO_FONT_SERIF : GLOBALSNO_FONT_SANS_SERIF)`.
+**Removed option, kept for reference:** Buff Countdown previously had a **Font** row (Sans-serif / Serif). To restore it, add `{"Font", "set buff_countdown_font sans=Sans-serif|serif=Serif", "Font for the countdown text."}` to `kD3ModBuffRows` in `src/mods/mod_rows.h`, and change the two countdown font assignments in `patches/X/Client/UserInterface/Console/UIConsoleHUD.cpp.patch` (`tCountdownParams.snoFont` and `tNewParams.snoFont`) from `GlobalSNOGet(GLOBALSNO_FONT_SANS_SERIF)` to `GlobalSNOGet(d3_mod_str("buff_countdown_font")[1] == 'e' ? GLOBALSNO_FONT_SERIF : GLOBALSNO_FONT_SANS_SERIF)`.
 
 A setting the game only reads as it starts (render size, the season, LAN play, the sharper
 textures and shadows, among others) says so in its description, and its name has a ` *`
@@ -710,7 +721,7 @@ the stash. Choose mods in the game.
     Mode can be picked for every hero, as on a seasonal hero, without finishing the story
     once first. The account isn't changed: after turning it off, a hero already in
     Adventure Mode can continue there until you pick Campaign, and then it is locked again
-    until the story is finished. `IsAdventureModeLocked` in `cmake/DecompSources.cmake`.
+    until the story is finished. `IsAdventureModeLocked` in `patches/X/Client/UserInterface/Console/OnlineActions.cpp.patch`.
   - **Any class equips any item** (setting `any_class_gear`; issue #274): heroes can
     equip weapons, off-hands and armour made for other classes (a Necromancer with a flail,
     a Wizard with a mojo), and followers can use any weapon or special item in their slots.
@@ -723,7 +734,7 @@ the stash. Choose mods in the game.
     Turned off, worn off-class items stay in their slots but go inactive (red X, no stats,
     not drawn) as with any unmet requirement; turned back on, their stats return after
     leaving and rejoining the game.
-    The equip checks in `cmake/DecompSources.cmake`.
+    The equip checks in `patches/` (docs/PATCHES.md).
   - **Nephalem Glory always on** (setting `glory`): the console's Nephalem Glory bonus (the
     globes elites drop) is started on every hero in the host's game that lacks it, and
     refreshed before it runs out.

@@ -1,0 +1,15 @@
+# Patches to the decomp's src/X/Client/Gfx/NX64/NX64NVNEngine.cpp (docs/PATCHES.md).
+
+@@ patch mod
+@@ when APPLE AND NOT D3_MAC_VULKAN AND NOT D3_DEDICATED_PROBE AND NOT D3_HEADLESS_HOST
+@@ find
+static nvn::ChannelMaskState ChannelMaskStates[2][2];
+@@ replace
+static nvn::ChannelMaskState ChannelMaskStates[2][2];
+void D3ModPassStates(const RenderParams & tParams, const void ** ppBlend, const void ** ppColor, const void ** ppMask)
+{
+    *ppBlend = &BlendStates[tParams.eSrcBlendFactor][tParams.eDestBlendFactor][tParams.eBlendOp];
+    *ppColor = &ColorStates[tParams.fAlphaBlendEnable ? 1 : 0];
+    *ppMask = &ChannelMaskStates[tParams.fColorWriteEnable ? 1 : 0][tParams.fAlphaWriteEnable ? 1 : 0];
+}
+@@ end

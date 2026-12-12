@@ -1,0 +1,8 @@
+# Patches to the decomp's src/X/Server/LuaScript/ScriptEvent.cpp (docs/PATCHES.md).
+
+@@ patch mod
+@@ find
+    ScriptEventDispatchEvent(EVENT_ACTOR_KILLED, &tEventDefParams, NULL, NULL, 0.0f, ACDID_INVALID);
+@@ replace
+    { void D3ModVendorOnKill(ACDID, ACDID); D3ModVendorOnKill(idACDActor, ACDGetControllingActor(idACDKiller)); } ScriptEventDispatchEvent(EVENT_ACTOR_KILLED, &tEventDefParams, NULL, NULL, 0.0f, ACDID_INVALID);
+@@ end

@@ -1,0 +1,18 @@
+# Patches to the decomp's src/X/Client/Gfx/Gfx.cpp (docs/PATCHES.md).
+
+# Other shapes than 16:9 (ultrawide 21:9 and 32:9, 16:10): the game's screen shape above
+# follows the render size, so the camera sees more to the sides on a wider screen (the
+# game's own handling, as on PC; its UI keeps its 4:3 middle and anchors to the edges). On a
+# taller screen such as 16:10 the camera would see less to the sides: it sees more above
+# and below instead, the same width as at 16:9 (src/mods/settings_game.cpp). The servers'
+# area around each player, which loads the scenes it may see, takes the wider shape too.
+# Frame rate: the renderer paces presenting (d3_present_pace in src/gfx/null/nvn_null.cpp,
+# the Frame cap row) to the microsecond. The game's own limiter after each present counts
+# whole milliseconds and sleeps one at a time, which held the 150 limit at about 133 frames a
+# second on Windows and capped every higher setting there; it is not run.
+@@ patch mod
+@@ find
+        GfxIdleLoop( nLastTime, Prefs::GetVideoPrefs().GetForegroundFPSLimit() );
+@@ replace
+        (void)nLastTime;  // paced by the renderer instead (d3_present_pace)
+@@ end

@@ -1,0 +1,17 @@
+# Patches to the decomp's src/X/Server/Powers/PowersSwig.cpp (docs/PATCHES.md).
+
+@@ patch mod
+@@ find
+    if (flDuration > 1e-06f && !ActorFlagIsSet((ActorID)ACDGetOwner(ptACDOwner->id), ACTOR_GOD_MODE_BIT)) {
+@@ replace
+    bool D3ModNoCooldown(const ActorCommonData & tACD);
+    if (flDuration > 1e-06f && !ActorFlagIsSet((ActorID)ACDGetOwner(ptACDOwner->id), ACTOR_GOD_MODE_BIT) && !D3ModNoCooldown(*ptACDOwner)) {
+@@ end
+
+@@ patch mod
+@@ find
+    if (bExists && flDuration > 1e-06f && !ActorFlagIsSet((ActorID)ACDGetOwner(ptACDActor->id), ACTOR_GOD_MODE_BIT)) {
+@@ replace
+    bool D3ModNoCooldown(const ActorCommonData & tACD);
+    if (bExists && flDuration > 1e-06f && !ActorFlagIsSet((ActorID)ACDGetOwner(ptACDActor->id), ACTOR_GOD_MODE_BIT) && !D3ModNoCooldown(*ptACDActor)) {
+@@ end

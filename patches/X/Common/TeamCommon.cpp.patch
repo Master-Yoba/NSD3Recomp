@@ -1,0 +1,23 @@
+# Patches to the decomp's src/X/Common/TeamCommon.cpp (docs/PATCHES.md).
+
+# A PvP game type's pregame and round-end buffs use powers 2.7.7's global list no longer
+# names (GLOBALSNO_POWERS_PVP_SKIRMISH_BUFF, _ROUNDEND_BUFF), and a buff with no power
+# crashes the passive checks when a duel starts; they are skipped. The pregame countdown
+# then leaves heroes able to fight, and the round's end does not freeze them.
+# A new hero joins the team the server was told to put it in (team 0 for a local hero),
+# or the team with fewest players when the game's PvP flag is set, which nothing in 2.7.7
+# sets any more; a PvP game type's heroes all joined team 0, leaving the other empty, and
+# the match ended as soon as its round started. In a PvP game type they are balanced.
+@@ patch mod
+@@ find
+    if (tPlayer.eJoinTeam != TEAM_INVALID)
+@@ replace
+    if (tPlayer.eJoinTeam != TEAM_INVALID && !GameTypeIsPvP())
+@@ end
+
+@@ patch mod
+@@ find
+    if (SGameIsPvPFlagSet())
+@@ replace
+    if (SGameIsPvPFlagSet() || GameTypeIsPvP())
+@@ end

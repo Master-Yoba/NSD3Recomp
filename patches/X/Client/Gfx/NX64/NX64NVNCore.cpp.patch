@@ -1,0 +1,63 @@
+# Patches to the decomp's src/X/Client/Gfx/NX64/NX64NVNCore.cpp (docs/PATCHES.md).
+
+# Desktop preflight can exit before NVN initializes global render targets.
+@@ patch port
+@@ when D3_NO_SWITCH
+@@ find
+NVNTexInfo::~NVNTexInfo()
+{
+@@ replace
+NVNTexInfo::~NVNTexInfo()
+{
+    if (!ptTexture)
+        return;
+@@ end
+
+# Issue 304: the textures' cache (the GPU heap, the definitions' secondary heap) has the
+# Switch's size, 1.18 GB; the PS4's larger textures filled it on a change of act, and each texture
+# that did not fit then purged the cache one texture at a time, each purge a scan of the cache
+# (GlobalCacheManagerPurge): 100 to 170 ms of the frames after arriving. With the PS4's textures
+# the cap is raised (src/mods/settings_game.cpp, D3ModTextureCacheBudget); the Switch's amount
+# is still set aside at start, and the rest is taken only as textures are cached.
+@@ patch mod
+@@ find
+static const size_t GPU_HEAP_SIZE = 0x49c00000;
+@@ replace
+size_t D3ModTextureCacheBudget();
+#define GPU_HEAP_SIZE D3ModTextureCacheBudget()
+@@ end
+
+@@ patch mod
+@@ find
+    gptGPUHeap->Preallocate(GPU_HEAP_SIZE);
+@@ replace
+    gptGPUHeap->Preallocate(0x49c00000);
+@@ end
+
+@@ patch mod
+@@ find
+globals.dwDeviceWidth = 1600
+@@ replace
+globals.dwDeviceWidth = d3_mod_start_dim("render_size", 0, 1600)
+@@ end
+
+@@ patch mod
+@@ find
+globals.dwDeviceHeight = 900
+@@ replace
+globals.dwDeviceHeight = d3_mod_start_dim("render_size", 1, 900)
+@@ end
+
+@@ patch mod
+@@ find
+globals.flDeviceAspectRatio = 16.0f / 9.0f
+@@ replace
+globals.flDeviceAspectRatio = (float)d3_mod_start_dim("render_size", 0, 1600) / (float)d3_mod_start_dim("render_size", 1, 900)
+@@ end
+
+@@ patch mod
+@@ find
+            SigmaMemoryCopy(pInfo->tMemory.ptMemory, pBufferWalker, ptTexHeader->dataSize);
+@@ replace
+            SigmaMemoryCopy(pInfo->tMemory.ptMemory, pBufferWalker, ptTexHeader->dataSize); { void D3ModIconsData(void *, uint32); D3ModIconsData(pInfo->tMemory.ptMemory, ptTexHeader->dataSize); }
+@@ end

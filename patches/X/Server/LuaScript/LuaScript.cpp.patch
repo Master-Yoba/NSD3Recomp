@@ -1,0 +1,17 @@
+# Patches to the decomp's src/X/Server/LuaScript/LuaScript.cpp (docs/PATCHES.md).
+
+# SecretAreas: Development Hell and the Quality Well's entrance scripts' 0.0 chance becomes
+# 2.0 as the script loads (src/mods/events.cpp, D3ModEventsScript).
+@@ patch mod
+@@ find
+    int32 nError = lua_load(ptLuaState, sLuaReader, &tLuaReader, sFileName.str());
+@@ replace
+    { void D3ModEventsScript(const ScriptDefinition *); D3ModEventsScript(ptScriptDef); } int32 nError = lua_load(ptLuaState, sLuaReader, &tLuaReader, sFileName.str());
+@@ end
+
+@@ patch mod
+@@ find
+int32 nError = lua_load(ptLuaState, sLuaReader, &tLuaReader, sFileName.str());
+@@ replace
+{ void D3ModRiftCloseScript(const ScriptDefinition *); D3ModRiftCloseScript(ptScriptDef); } int32 nError = lua_load(ptLuaState, sLuaReader, &tLuaReader, sFileName.str());
+@@ end

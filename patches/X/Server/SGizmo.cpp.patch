@@ -1,0 +1,34 @@
+# Patches to the decomp's src/X/Server/SGizmo.cpp (docs/PATCHES.md).
+
+# Don't spawn a visual proxy when the attractor effect is absent. The
+# caller's pickup loop is separate and still collects the same items.
+@@ patch port
+@@ when D3_NO_SWITCH
+@@ find
+    if (ACDGetDistanceSquared(tACDItem, tACDOwner, TRUE) <= 64.0f)
+@@ replace
+    if (snoAttractorEffectGroup == SNO_NONE || ACDGetDistanceSquared(tACDItem, tACDOwner, TRUE) <= 64.0f)
+@@ end
+
+@@ patch mod
+@@ when D3_MOD_LOOSE_FILES
+@@ find
+    return nWaypointNumber != -1;
+@@ replace
+    bool D3ModHideoutIsWaypoint(int32);
+    return nWaypointNumber != -1 && !D3ModHideoutIsWaypoint(nWaypointNumber);
+@@ end
+
+# The machine in the middle of the hideout opens the builder.
+@@ patch mod
+@@ when D3_MOD_LOOSE_FILES
+@@ find
+    ACDID idACDOperator = ptACDOperator ? ptACDOperator->id : ACDID_INVALID;
+@@ replace
+    ACDID idACDOperator = ptACDOperator ? ptACDOperator->id : ACDID_INVALID;
+    bool D3ModHideoutOperate(ActorCommonData &, ActorCommonData *);
+    if (D3ModHideoutOperate(tACDGizmo, ptACDOperator))
+    {
+        return;
+    }
+@@ end
