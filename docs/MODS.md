@@ -151,13 +151,22 @@ The pages:
   their stock four full-height rows, and the rift entry lists are unaffected. **Menu Wrap**
   (issue #275) makes the Options, Mods and other menu lists wrap: up on the first entry goes to
   the last, down on the last goes to the first. Only a new press wraps, so holding the D-pad or
-  stick still stops at the end. Menu Wrap is on by default (setting `menu_wrap`, build option
+  stick still stops at the end. **Map Overlay** (issue #293) shows a see-through map centred on
+  your hero that stays up while you play, like the PC game's Tab map: turn on **Enable**, then
+  press **M** on the keyboard, or click the stick chosen as **Controller Button** (None, L3 or
+  R3), to show or hide it. The click only toggles the map while you play: in menus it does what
+  it always did (L3 Unequip and R3 Junk in the inventory), and clicking both sticks together
+  still opens Mods. **Transparency**, **Size** (an oval with soft edges; Whole Screen fades only
+  at the corners) and **Zoom** (Matches the World lines the map's walls up with the game's; the others show more of the area) apply at once.
+  The hero keeps moving and fighting while it is up. It is drawn from the HUD's corner minimap,
+  so it hides with the HUD in menus, and doesn't show with the Hide HUD mod. Menu Wrap is on by default (setting `menu_wrap`, build option
   `D3_MOD_MENU_WRAP`); the others are off by default;
   settings `buff_countdown`, `buff_countdown_color`, `buff_countdown_inside`, `xbox_art`, `pc_fonts`,
   `pcf_corner_info`, `pcf_corner_show_time`, `pcf_corner_time_format`, `anointed_item_level`,
   `compact_inventory`, `menu_wrap`, `item_labels`, `item_filter_gold`, `item_filter_crafting`,
   `item_filter_gems`, `item_filter_special`, `item_filter_inferior`, `item_filter_normal`,
-  `item_filter_magic`, `item_filter_rare`, `item_filter_legendary`, `item_filter_set`.
+  `item_filter_magic`, `item_filter_rare`, `item_filter_legendary`, `item_filter_set`,
+  `map_overlay`, `map_overlay_button`, `map_overlay_alpha`, `map_overlay_size`, `map_overlay_zoom`.
 
 **Removed option, kept for reference:** Buff Countdown previously had a **Font** row (Sans-serif / Serif). To restore it, add `{"Font", "set buff_countdown_font sans=Sans-serif|serif=Serif", "Font for the countdown text."}` to `kD3ModBuffRows` in `src/mods/mod_rows.h`, and change the two countdown font assignments in `cmake/DecompSources.cmake` (`tCountdownParams.snoFont` and `tNewParams.snoFont`) from `GlobalSNOGet(GLOBALSNO_FONT_SANS_SERIF)` to `GlobalSNOGet(d3_mod_str("buff_countdown_font")[1] == 'e' ? GLOBALSNO_FONT_SERIF : GLOBALSNO_FONT_SANS_SERIF)`.
 
