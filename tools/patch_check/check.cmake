@@ -139,9 +139,9 @@ function(set_property)
     cmake_language(EVAL CODE "_set_property(${_call})")
 endfunction()
 
-include(cmake/Glob.cmake)
+include("${PROJECT_SOURCE_DIR}/cmake/Glob.cmake")
 
-include(cmake/DecompSources.cmake)
+include("${PROJECT_SOURCE_DIR}/cmake/DecompSources.cmake")
 
 # Apply each patched file's replacements now, as the build would.
 get_property(_files GLOBAL PROPERTY D3_PATCH_FILES)
