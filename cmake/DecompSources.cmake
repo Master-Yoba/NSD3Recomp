@@ -3187,12 +3187,10 @@ d3_patch_source_lines("X/Client/UserInterface/Console/UIConsoleFollower.cpp"
 # the SelectItem line alone, so this also builds against a decomp that still carries the old fix.
 d3_patch_source_lines("X/Client/UserInterface/Console/UIConsoleFollower.cpp"
     [=[        m_tEquippedView.SelectItem(idEquippedItem);]=]
-    [=[        m_tEquippedView.SelectItem(idEquippedItem);
-        m_tEquippedView.ForceUpdate(UIInventory::Console::KEEP_ITEM_SELECTED);]=])
+    [=[        m_tEquippedView.SelectItem(idEquippedItem); m_tEquippedView.ForceUpdate(UIInventory::Console::KEEP_ITEM_SELECTED);]=])
 d3_patch_source_lines("X/Client/UserInterface/Console/UIConsoleFollower.cpp"
     [=[    m_tEquippedView.SelectItem(UIInventory::Console::GetEquippedItem(GetPlayer(), GetFilter(), FALSE));]=]
-    [=[    m_tEquippedView.SelectItem(UIInventory::Console::GetEquippedItem(GetPlayer(), GetFilter(), FALSE));
-    m_tEquippedView.ForceUpdate(UIInventory::Console::KEEP_ITEM_SELECTED);]=])
+    [=[    m_tEquippedView.SelectItem(UIInventory::Console::GetEquippedItem(GetPlayer(), GetFilter(), FALSE)); m_tEquippedView.ForceUpdate(UIInventory::Console::KEEP_ITEM_SELECTED);]=])
 d3_patch_source("X/Server/SHireling.cpp" --append "#include \"${PROJECT_SOURCE_DIR}/src/mods/followers_spawn.inc\"")
 # HUD: alone, the game draws its one follower's portrait, name, level and health in party slot 2.
 # Every follower out gets one, in the game's order (Templar, Scoundrel, Enchantress), so they keep
