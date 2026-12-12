@@ -279,7 +279,7 @@ static const char * const kD3ModStatusRows[][3] = {
 // Mods: Experimental. Mods that work but aren't finished: expect rough edges.
 static const char * const kD3ModExperimentalRows[][3] = {
     {"Classless hero", "on classless",
-     "Experimental. Heroes can use every class's active skills: in Skills, page left or right past the last category for the other classes. Skills play on your own hero's body (some look stiff) and cost your own resource. Passives stay your class's."},
+     "Experimental. Use every class's skills: in Skills, page past the last category. They cost your own resource."},
 };
 
 static const char * const kD3ModMapOverlayRows[][3] = {
