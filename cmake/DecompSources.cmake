@@ -587,6 +587,24 @@ d3_patch_source("X/Common/ActorCommonData.cpp"
               "    bool D3ModUnlimitedResource(void)$<SEMICOLON> const bool bD3Free = bIsPlayer && D3ModUnlimitedResource()$<SEMICOLON>@D3_PATCH_NEWLINE@    if (!bD3Free && flAmountToSpend > flOldValue)"
     --replace "    ResourceAttributeSetFloat(ATTRIBUTE_RESOURCE_CUR, flOldValue - flAmountToSpend, eType)$<SEMICOLON>"
               "    if (!bD3Free) ResourceAttributeSetFloat(ATTRIBUTE_RESOURCE_CUR, flOldValue - flAmountToSpend, eType)$<SEMICOLON>")
+# The checks before a skill starts ("Not enough Fury") let a hero cast with an empty pool too,
+# or a skill whose cost is over the pool's size (another class's skill, issue 299).
+d3_patch_source_lines("X/Common/Powers/PowersCommon.cpp"
+    [=[BOOL PowerActorCanPayResourceCost(const ActorCommonData & tACD, AutoPowerDefinitionR pdefPower) {]=]
+    [=[bool D3ModUnlimitedResourceFor(const ActorCommonData & tACD);
+BOOL PowerActorCanPayResourceCost(const ActorCommonData & tACD, AutoPowerDefinitionR pdefPower) {
+    if (D3ModUnlimitedResourceFor(tACD))
+        return TRUE;]=])
+d3_patch_source_lines("X/Common/Powers/PowersCommon.cpp"
+    [=[BOOL PowerActorHasResourceMinCostToStart(const ActorCommonData & tACD, AutoPowerDefinitionR pdefPower) {]=]
+    [=[BOOL PowerActorHasResourceMinCostToStart(const ActorCommonData & tACD, AutoPowerDefinitionR pdefPower) {
+    if (D3ModUnlimitedResourceFor(tACD))
+        return TRUE;]=])
+d3_patch_source_lines("X/Common/Powers/PowersCommon.cpp"
+    [=[    float flCurrentValue = tACD.ResourceAttributeGetFloat(ATTRIBUTE_RESOURCE_CUR, eCostType);]=]
+    [=[    if (D3ModUnlimitedResourceFor(tACD))
+        return 0;
+    float flCurrentValue = tACD.ResourceAttributeGetFloat(ATTRIBUTE_RESOURCE_CUR, eCostType);]=])
 
 # No cooldown (setting no_cooldown, issue 171): heroes' skills never go on cooldown and
 # charges come back at once (src/mods/cheats.cpp, D3ModNoCooldown). The four places the

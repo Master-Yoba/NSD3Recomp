@@ -545,8 +545,11 @@ the stash. Choose mods in the game.
   work on resource spent (healing from it, items and passives that count it) still see the
   cost. In a game with others it applies to every hero in the host's game. Like the Switch
   cheat it replaces, it only skips the cost; life costs (the Necromancer's blood skills) are
-  the game's, and cooldowns are **No cooldown**'s. `src/mods/cheats.cpp` (`D3ModUnlimitedResource`), through
-  `X/Common/ActorCommonData.cpp`.
+  the game's, and cooldowns are **No cooldown**'s. The checks before a skill starts let it
+  through too, so a skill that costs more than the pool holds (another class's skill, from
+  the polymorph test skills) is not refused. `src/mods/cheats.cpp` (`D3ModUnlimitedResource`,
+  `D3ModUnlimitedResourceFor`), through `X/Common/ActorCommonData.cpp` and
+  `X/Common/Powers/PowersCommon.cpp`.
 - **Hero takes no damage** (setting `no_damage`, on the Gameplay page): god mode.
   Monsters still attack, but heroes absorb all of the damage, so their life never drops and
   the screen never flashes red; life lost any other way (falls, scripted hits) is filled

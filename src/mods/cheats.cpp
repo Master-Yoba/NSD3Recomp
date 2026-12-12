@@ -1215,6 +1215,14 @@ bool D3ModUnlimitedResource()
     return d3_mod_on("unlimited_resource") != 0 || D3ModCheatCodeOn("unlimited_resource");
 }
 
+// The same for the checks before a skill starts (PowerActorCanPayResourceCost and
+// PowerActorHasResourceMinCostToStart in X/Common/Powers/PowersCommon.cpp, patched), on the
+// client and the server: a hero's empty pool, or a cost over its size, no longer refuses.
+bool D3ModUnlimitedResourceFor(const ActorCommonData & tACD)
+{
+    return ACDIsPlayer(tACD.id) && D3ModUnlimitedResource();
+}
+
 // Three Switch cheats from Jester God's list, done in the game's own code (issues 171-173).
 // Each asks through one of these. The cooldown one runs every time a skill is used, so the
 // settings are read again only when they change.
