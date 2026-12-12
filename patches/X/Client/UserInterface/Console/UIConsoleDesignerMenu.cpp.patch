@@ -18,5 +18,6 @@ DesignerMenuGlobals * sgptDesignerMenuGlobals; static void D3ModDesignerCommand(
 @@ end
 
 @@ append mod
+@@ when TRUE
 #include "@PROJECT_SOURCE_DIR@/src/mods/designer_menu.inc"
 @@ end

@@ -9,6 +9,7 @@
 @@ end
 
 @@ append mod
+@@ when TRUE
 #include "@PROJECT_SOURCE_DIR@/src/mods/pvp_trace.inc"
 @@ end
 

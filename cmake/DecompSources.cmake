@@ -1149,6 +1149,18 @@ d3_patch_source_lines("X/Client/UserInterface/Console/UIConsoleFollower.cpp"
             tActionManager.SetAction(::Console::CONTROLLER_INPUT_RIGHT_TRIGGER, ACTION_SCROLL_LIST, sD3Next);
         }
         return;]=])
+# Follower screen, issue #235 (a bug in the original game): the first equip lands on row 0 of the
+# Equipped list, where the empty placeholder row already sat, so the list sees no selection change
+# and the pane keeps showing "No Items". Redraw the pane after both SelectItem calls. Each anchor is
+# the SelectItem line alone, so this also builds against a decomp that still carries the old fix.
+# Kind: fix.
+d3_patch_source_lines("X/Client/UserInterface/Console/UIConsoleFollower.cpp"
+    [=[        m_tEquippedView.SelectItem(idEquippedItem);]=]
+    [=[        m_tEquippedView.SelectItem(idEquippedItem); m_tEquippedView.ForceUpdate(UIInventory::Console::KEEP_ITEM_SELECTED);]=])
+# Kind: fix.
+d3_patch_source_lines("X/Client/UserInterface/Console/UIConsoleFollower.cpp"
+    [=[    m_tEquippedView.SelectItem(UIInventory::Console::GetEquippedItem(GetPlayer(), GetFilter(), FALSE));]=]
+    [=[    m_tEquippedView.SelectItem(UIInventory::Console::GetEquippedItem(GetPlayer(), GetFilter(), FALSE)); m_tEquippedView.ForceUpdate(UIInventory::Console::KEEP_ITEM_SELECTED);]=])
 list(APPEND D3_DECOMP_SOURCES "${PROJECT_SOURCE_DIR}/src/mods/followers.cpp")
 
 # Any class equips any item (setting any_class_gear; issue #274): every item type carries a
@@ -1654,6 +1666,8 @@ d3_patch_source_lines("X/Client/UserInterface/Interface/UIGame.cpp"
     [=[    tTag.SetFont(GlobalSNOGet(CWorldIsRetro() ? cgeDefaultFontForRetroText : (d3_mod_on("pc_fonts") ? GLOBALSNO_FONT_SERIF : cgeDefaultFontForInGameText)));]=]
     [=[    tTag.SetFont(GlobalSNOGet(CWorldIsRetro() ? cgeDefaultFontForRetroText : (d3_mod_on("pc_fonts") ? GLOBALSNO_FONT_SERIF : cgeDefaultFontForInGameText)));
     if (d3_mod_on("pc_fonts") && !CWorldIsRetro()) tTag.SetFontSize(12);]=])
+
+list(APPEND D3_DECOMP_SOURCES "${PROJECT_SOURCE_DIR}/src/mods/map_overlay.cpp")
 
 # D3_MOD_MENU_WRAP (setting menu_wrap, issue #275; on unless set empty or 0): in a vertical
 # console list (Options, the Mods pages, the main menu, inventory and stash lists), pressing
