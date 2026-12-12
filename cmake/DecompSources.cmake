@@ -688,15 +688,16 @@ d3_patch_source("X/Client/Gfx/Gfx.cpp"
 # way to pick that item. Its Use only acts on items that need no target, and only the PC
 # inventory (a click on the item) sends one. So they go through the console's own Ramaladni's
 # Gift flow: Use lists the items they can go on (legendaries of level 70 that are not equipped,
-# crafted or already sanctified; jewels in the bags), and choosing one uses them on it, with no
+# crafted or already sanctified; jewels in the bags below their top rank (issue 347)), and
+# choosing one uses them on it, with no
 # sockets confirmation and no sockets animation. The server's checks are the game's own.
 # Each patch stays on its line, so the files' line numbers (in "Game check failed") hold.
 d3_patch_source_lines("X/Client/UserInterface/Console/UIConsoleInventoryFilters.cpp"
     [=[BOOL ShouldIncludeCanHaveSocketsAddedItem(]=]
-    [=[extern "C" int gnD3TargetedUseType; extern "C" BOOL sub_71004f7280(const ActorCommonData &); extern "C" BOOL sub_7100505c90(const ActorCommonData &); BOOL ShouldIncludeCanHaveSocketsAddedItem(]=])
+    [=[extern "C" int gnD3TargetedUseType; extern "C" BOOL sub_71004f7280(const ActorCommonData &); extern "C" BOOL sub_7100505c90(const ActorCommonData &); namespace UIJewelUpgrade { BOOL IsJewelMaxRank(const ActorCommonData & tACDJewel); } BOOL ShouldIncludeCanHaveSocketsAddedItem(]=])
 d3_patch_source_lines("X/Client/UserInterface/Console/UIConsoleInventoryFilters.cpp"
     [=[    return IsSocketAddable(*ptACDItem, ATTRIBUTE_ADD_SOCKETS_TYPE_WEAPON) == -1;]=]
-    [=[    if (gnD3TargetedUseType == 71) return ItemIsUpgradeableJewel(*ptACDItem) && !ItemIsUnidentified(*ptACDItem) && !ItemIsEquipped(*ptACDItem); if (gnD3TargetedUseType == 72) return sub_71004f7280(*ptACDItem) && !sub_7100505c90(*ptACDItem) && !ItemIsUnidentified(*ptACDItem) && !ItemIsEquipped(*ptACDItem); return IsSocketAddable(*ptACDItem, ATTRIBUTE_ADD_SOCKETS_TYPE_WEAPON) == -1;]=])
+    [=[    if (gnD3TargetedUseType == 71) return ItemIsUpgradeableJewel(*ptACDItem) && !ItemIsUnidentified(*ptACDItem) && !ItemIsEquipped(*ptACDItem) && !UIJewelUpgrade::IsJewelMaxRank(*ptACDItem); if (gnD3TargetedUseType == 72) return sub_71004f7280(*ptACDItem) && !sub_7100505c90(*ptACDItem) && !ItemIsUnidentified(*ptACDItem) && !ItemIsEquipped(*ptACDItem); return IsSocketAddable(*ptACDItem, ATTRIBUTE_ADD_SOCKETS_TYPE_WEAPON) == -1;]=])
 d3_patch_source_lines("X/Client/UserInterface/Console/UIInventoryConsole.cpp"
     [=[BOOL ItemIsAddSocketsItem(const ActorCommonData & tACDItem);]=]
     [=[BOOL ItemIsAddSocketsItem(const ActorCommonData & tACDItem); extern "C" { int gnD3TargetedUseType = 0; } static BOOL sD3IsTargetedUseItem(const ActorCommonData & tACDItem) { if (!tACDItem.IsItem()) return FALSE; const int32 eType = (int32)ItemGetUseType(tACDItem); return eType == ITEM_USE_ADD_SOCKETS || eType == 71 || eType == 72; } static const char * sD3TargetedUseLabel(const ACDID idItem) { ActorCommonData * ptACDItem = ACDTryToGet(idItem); return ptACDItem && ItemGetUseType(*ptACDItem) != ITEM_USE_ADD_SOCKETS ? "ConsoleInventory:Use" : "ConsoleInventory:AddSocketsButton"; }]=])
