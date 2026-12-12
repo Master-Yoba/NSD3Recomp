@@ -130,8 +130,18 @@ extern "C" unsigned long long d3_game_clock(unsigned long long now, unsigned lon
     return out;
 }
 
+namespace {
+float g_gap = 0;    // the last error d3_game_clock_check saw (main thread)
+}
+
+extern "C" float d3_game_clock_gap(void)
+{
+    return g_gap;
+}
+
 extern "C" void d3_game_clock_check(float error, unsigned ticks)
 {
+    g_gap = error;
     if (ticks == 0)
     {
         return;
