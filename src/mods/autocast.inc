@@ -6,7 +6,10 @@
 //   autocast_1 .. autocast_6  "ready": whenever its cooldown is done and the hero can cast it
 //                             "buff":  when the skill's buff (the timer the game shows on its
 //                                      skill button) is gone or about to end
+//                             "every": every autocast_every seconds, for gear that wants a skill
+//                                      used regularly (the Elusive Ring, set bonuses)
 //                             anything else: off
+//   autocast_every            seconds between casts in "every" mode (unset or -1: 7)
 //   autocast_lead             seconds before the buff ends to cast again (unset or -1: 1)
 //   autocast_town             also cast in town (default off)
 // Skill N is numbered as the game's controller screen (and Mods: Controls) numbers it.
@@ -15,7 +18,11 @@
 // The cast goes through the same calls as holding the skill's button (CPlayerConsoleUseSkill
 // on the held-button target), so the game's own rules apply: resource, range, animation
 // locks. A cast the game turns down (an animation that can't be interrupted, say) is simply
-// tried again a few frames later. Nothing is tried while the game is paused, in cutscenes,
+// tried again a few frames later. A channel (Whirlwind, Strafe) is treated as holding the
+// skill's button would: the cast is asked for and the game decides whether it cuts in.
+// After each auto-cast's animation ends the hero is left free for a moment (kD3AutoGap), so a
+// skill with no cooldown can't keep the hero busy and the player's own presses (the Town
+// Portal's) still go off. Nothing is tried while the game is paused, in cutscenes,
 // with a menu or dialog open, while the hero is dead or can't start powers.
 
 #include <stdio.h>
@@ -33,7 +40,8 @@ namespace {
 enum { kD3AutoSlots = 6, kD3AutoPlayers = 4 };
 // Skill N (1-6) -> the skill bar's slot (HotbarButtonData index), as src/mods/controls.cpp.
 const int32 kD3AutoSlot[kD3AutoSlots] = {0, 4, 3, 2, 5, 1};
-enum { AUTO_OFF, AUTO_READY, AUTO_BUFF };
+enum { AUTO_OFF, AUTO_READY, AUTO_BUFF, AUTO_EVERY };
+enum { kD3AutoGap = 40 };  // ticks left free after an auto-cast's animation ends
 
 struct D3AutoState
 {
@@ -44,6 +52,7 @@ struct D3AutoState
     SNO snoLast;            // the power the slot had last time
     BOOL bBuffSeen;         // a buff has shown for this power since it was put on the slot
     BOOL bNoBuff;           // buff mode found no buff after casting: stop and say so
+    BOOL bWaitAnim;         // just cast: wait for its animation to end, then leave a gap
 };
 D3AutoState sgtD3Auto[kD3AutoPlayers][kD3AutoSlots];
 // The Town Portal's cast (the Stone of Recall power) isn't a channel the client tracks, and
@@ -56,13 +65,14 @@ struct D3AutoSettings
     unsigned nGeneration;
     int32 arMode[kD3AutoSlots];
     uint32 dwLeadTicks;
+    uint32 dwEveryTicks;
     BOOL bTown;
     BOOL bAny;
 };
 
 const D3AutoSettings & sD3AutoSettings()
 {
-    static D3AutoSettings tSettings = {~0u, {0}, 60, FALSE, FALSE};
+    static D3AutoSettings tSettings = {~0u, {0}, 60, 420, FALSE, FALSE};
     const unsigned nGeneration = d3_mod_generation();
     if (tSettings.nGeneration != nGeneration)
     {
@@ -75,6 +85,7 @@ const D3AutoSettings & sD3AutoSettings()
             const char * szValue = d3_mod_str(szName);
             tSettings.arMode[i] = strcasecmp(szValue, "ready") == 0 ? AUTO_READY
                                 : strcasecmp(szValue, "buff") == 0  ? AUTO_BUFF
+                                : strcasecmp(szValue, "every") == 0 ? AUTO_EVERY
                                                                     : AUTO_OFF;
             tSettings.bAny = tSettings.bAny || tSettings.arMode[i] != AUTO_OFF;
         }
@@ -82,6 +93,11 @@ const D3AutoSettings & sD3AutoSettings()
         if (flLead < 0.0f) flLead = 1.0f;  // unset, or the row's "-1": the default
         if (flLead > 30.0f) flLead = 30.0f;
         tSettings.dwLeadTicks = (uint32)(flLead * 60.0f + 0.5f);
+        float flEvery = d3_mod_float("autocast_every", -1.0f);
+        if (flEvery < 0.0f) flEvery = 7.0f;  // unset, or the row's "-1": the default
+        if (flEvery < 0.5f) flEvery = 0.5f;
+        if (flEvery > 120.0f) flEvery = 120.0f;
+        tSettings.dwEveryTicks = (uint32)(flEvery * 60.0f + 0.5f);
         tSettings.bTown = d3_mod_on("autocast_town");
         // A changed setting gives every slot a fresh start (and a buff-less skill another go).
         memset(sgtD3Auto, 0, sizeof sgtD3Auto);
@@ -141,10 +157,8 @@ void sD3ModAutoCast(Player * ptPlayer)
         return;
     if (!tSettings.bTown && ACDIsInTown(*ptACD))
         return;
-    // A channelled power (Whirlwind, Strafe, the Town Portal's cast) is running: the game turns
-    // other casts down until it ends, and must not have it cut short.
-    if (ptPlayer->tClientInfo.snoCurrentChannelledPower != SNO_NONE)
-        return;
+    // Channelling (Whirlwind, Strafe): asked for as a held button asks, and the game decides.
+    const BOOL bChannelling = ptPlayer->tClientInfo.snoCurrentChannelledPower != SNO_NONE;
 
     const uint32 dwNow = CGameGetClientTicks();
     const SNO snoRecall = GlobalSNOGet(GLOBALSNO_POWERS_USE_STONE_OF_RECALL);
@@ -170,6 +184,19 @@ void sD3ModAutoCast(Player * ptPlayer)
             tState.snoLast = snoPower;
         }
         if (snoPower == SNO_NONE || tState.bNoBuff || (int32)(dwNow - tState.dwNextTry) < 0)
+            continue;
+        if (tState.bWaitAnim)
+        {
+            if (ptPlayer->tClientInfo.snoCurrentAnimPower == snoPower && dwNow - tState.dwCastAt < 300)
+            {
+                tState.dwNextTry = dwNow + 2;  // still playing
+                continue;
+            }
+            tState.bWaitAnim = FALSE;
+            tState.dwNextTry = dwNow + kD3AutoGap;
+            continue;
+        }
+        if (eMode == AUTO_EVERY && tState.dwCastAt != 0 && dwNow - tState.dwCastAt < tSettings.dwEveryTicks)
             continue;
 
         if (eMode == AUTO_BUFF)
@@ -214,19 +241,20 @@ void sD3ModAutoCast(Player * ptPlayer)
             tState.dwNextTry = dwNow + 6;
             continue;
         }
-        if (CPlayerConsoleUseSkill(ptPlayer, tResolvedClick, FALSE, FALSE))
+        if (CPlayerConsoleUseSkill(ptPlayer, tResolvedClick, FALSE, bChannelling))
         {
             tState.dwCastAt = dwNow ? dwNow : 1;
             if (eMode == AUTO_BUFF && !tState.bBuffSeen && tState.dwFirstCast == 0)
                 tState.dwFirstCast = tState.dwCastAt;
-            tState.dwNextTry = dwNow + 30;  // half a second for the cooldown or buff to show
+            tState.dwNextTry = dwNow + 6;  // then wait for its animation (bWaitAnim)
+            tState.bWaitAnim = TRUE;
             // At most one line every 5 seconds a slot, so a skill cast non-stop doesn't flood
             // the log.
             if (tState.dwLogAt == 0 || dwNow - tState.dwLogAt >= 300)
             {
                 tState.dwLogAt = dwNow ? dwNow : 1;
                 fprintf(stderr, "auto-cast: player %d skill %d cast power %d (%s)\n", (int)(nPlayer + 1), (int)(i + 1),
-                        (int)snoPower, eMode == AUTO_BUFF ? "buff" : "ready");
+                        (int)snoPower, eMode == AUTO_BUFF ? "buff" : eMode == AUTO_EVERY ? "every" : "ready");
             }
             break;  // one cast a frame; the others get their turn next frame
         }
