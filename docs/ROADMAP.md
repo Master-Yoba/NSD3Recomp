@@ -52,8 +52,8 @@ Released on 2026-12-12. New since v0.4.53:
     ([#344](https://github.com/loremipsum1077/NSD3Recomp/pull/344)).
   - Replay checks for catch-up treasure drops
     ([#337](https://github.com/loremipsum1077/NSD3Recomp/pull/337)).
-- The decomp's dev is now b55d984 (was 512e74d): the fixes above plus Astra's matching work
-  (decomp PRs 51 to 99, besides the three above).
+- The decomp's dev is now b4b8ed2 (was 512e74d): the fixes above plus Astra's matching work
+  (decomp PRs 51 to 104, besides the three above).
 
 ## v0.4.53
 
