@@ -19,6 +19,12 @@
 // setting, src/host/keys.cpp). A left click on a menu still clicks it, whatever it does in a
 // game.
 //
+// With PC-style controls (setting pc_controls, src/mods/pc_controls.cpp) the mouse is on and
+// its defaults are the PC game's: the left button is "attack" (walk to the pointer; an enemy
+// under the pointer gets the primary skill; a person, object or item there is walked to and
+// used) and the right button "skill6" (the skill on the game's Skill 6 button, wherever
+// Mods: Controls put it).
+//
 // The decomp's InputPlatformUpdate is patched to call D3ModMouseUpdate() once per input
 // update, on the thread that runs the UI. D3_MOUSE_TRACE=1 prints what each click hit.
 #include "X/Client/CGame.h"
@@ -36,6 +42,9 @@
 #include "X/Client/Definitions/ControllerSchemeDefinition.h"
 #include "X/Common/ActorCommonData.h"
 #include "X/Common/Player.h"
+#include "X/Common/SNO/SNOFiles.h"
+#include "X/Common/SNO/SNOGroups.h"
+#include "X/Common/WorldPlace.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -68,6 +77,8 @@ void d3_mouse_stick(int x, int y);
 __attribute__((weak)) void d3_present_size(int * width, int * height);
 }
 
+int D3ModPcMousePad(bool bSkill6);  // src/mods/pc_controls.cpp
+bool D3ModPcControlsOn();            // src/mods/pc_controls.cpp
 bool D3ModHideoutBuilderMouse(int nType, int nButton, int nWheel, int nX, int nY) __attribute__((weak));  // src/mods/hideout_builder.cpp
 
 namespace {
@@ -78,7 +89,7 @@ const float kWalkDeadZonePixels = 24;  // closer to the hero than this, stand st
 IVector2D gPoint(0, 0);
 
 // What each mouse button does in a game (by D3_MOUSE_*): walk, nothing, or hold a pad button.
-enum { kMouseButtons = 5, BIND_WALK = -2, BIND_NONE = -1 };
+enum { kMouseButtons = 5, BIND_SKILL6 = -4, BIND_ATTACK = -3, BIND_WALK = -2, BIND_NONE = -1 };
 const char * const kMouseWords[kMouseButtons] = {"left", "middle", "right", "back", "forward"};
 struct Bind
 {
@@ -86,7 +97,7 @@ struct Bind
     int nPad;             // D3_PAD_*, or BIND_*
 };
 const Bind kBinds[] = {
-    {"walk", BIND_WALK}, {"none", BIND_NONE},
+    {"walk", BIND_WALK}, {"none", BIND_NONE}, {"attack", BIND_ATTACK}, {"skill6", BIND_SKILL6},
     {"a", D3_PAD_A}, {"b", D3_PAD_B}, {"x", D3_PAD_X}, {"y", D3_PAD_Y},
     {"l", D3_PAD_L}, {"r", D3_PAD_R}, {"zl", D3_PAD_ZL}, {"zr", D3_PAD_ZR},
     {"plus", D3_PAD_PLUS}, {"minus", D3_PAD_MINUS},
@@ -94,7 +105,13 @@ const Bind kBinds[] = {
     {"l3", D3_PAD_STICK_L}, {"r3", D3_PAD_STICK_R},
 };
 const int kBindCount = sizeof kBinds / sizeof kBinds[0];
-const int kDefaultBinds[kMouseButtons] = {0 /* left: walk */, 1, 2 /* right: A */, 1, 1};
+const int kDefaultBinds[kMouseButtons] = {0 /* left: walk */, 1, 4 /* right: A */, 1, 1};
+const int kPcBinds[kMouseButtons] = {2 /* left: attack */, 1, 3 /* right: skill6 */, 1, 1};
+
+const int * DefaultBinds()
+{
+    return D3ModPcControlsOn() ? kPcBinds : kDefaultBinds;
+}
 
 unsigned gnBindGeneration;  // of the settings gnarBind was read at, plus one
 int gnarBind[kMouseButtons];  // index in kBinds
@@ -106,7 +123,7 @@ const int * Binds()
     {
         return gnarBind;
     }
-    memcpy(gnarBind, kDefaultBinds, sizeof gnarBind);
+    memcpy(gnarBind, DefaultBinds(), sizeof gnarBind);
     const char * sz = d3_mod_str("mouse_buttons");
     while (*sz)
     {
@@ -135,6 +152,11 @@ const int * Binds()
 int BindOf(int nButton)
 {
     return nButton >= 0 && nButton < kMouseButtons ? kBinds[Binds()[nButton]].nPad : BIND_NONE;
+}
+
+bool MouseOn()
+{
+    return d3_mod_on("mouse") || D3ModPcControlsOn();
 }
 
 bool gHeld[kMouseButtons];  // pressed on the world, and doing something there
@@ -371,11 +393,177 @@ void Walk()
     d3_mouse_stick((int)(flX / flLength * 32767), (int)(flY / flLength * 32767));
 }
 
+// The "attack" bind (PC-style controls): what the left button was pressed on.
+ACDID gidTarget = ACDID_INVALID;
+int gnScreenHeight = 900;
+
+// How far the pointer is from an actor on the screen, in pixels: from the segment between its
+// feet and about its top, so a click on a tall monster's body counts. Negative when it isn't
+// on the screen.
+float PointerDistance(const ActorCommonData & tACD)
+{
+    const WorldPlace tPlace = tACD.GetPlace();
+    const float flHeight = tACD.GetRadius() * 2.0f + 1.0f;
+    Vector3D wpTop = tPlace.wp;
+    wpTop.z += flHeight;
+    Vector2D vecFeet, vecTop;
+    if (!WorldPointToScreenPoint(tPlace.wp, vecFeet, -1) || !WorldPointToScreenPoint(wpTop, vecTop, -1))
+    {
+        return -1.0f;
+    }
+    const float dx = vecTop.x - vecFeet.x, dy = vecTop.y - vecFeet.y;
+    const float flLen = dx * dx + dy * dy;
+    float t = flLen > 0 ? ((gPoint.x - vecFeet.x) * dx + (gPoint.y - vecFeet.y) * dy) / flLen : 0.0f;
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    const float ex = gPoint.x - (vecFeet.x + t * dx), ey = gPoint.y - (vecFeet.y + t * dy);
+    return sqrtf(ex * ex + ey * ey);
+}
+
+bool IsEnemy(const ActorCommonData & tHero, const ActorCommonData & tACD)
+{
+    return tACD.IsMonster() && tACD.IsAlive() && tACD.IsTargetable() && !tACD.IsHidden() && ACDIsHostile(tHero, tACD, FALSE);
+}
+
+bool IsUsable(const ActorCommonData & tHero, const ActorCommonData & tACD)
+{
+    if (tACD.IsHidden() || !tACD.IsInWorld())
+    {
+        return false;
+    }
+    return tACD.IsNPC() || tACD.IsItem() || (tACD.IsGizmo() && tACD.IsOperatableGizmo(tHero.id, FALSE));
+}
+
+// The enemy, or else the person, object or item, nearest the pointer on the screen.
+ACDID ActorAtPointer(const ActorCommonData & tHero)
+{
+    const float flReach = 40.0f * gnScreenHeight / 1080.0f;
+    const WorldPlace tHerePlace = tHero.GetPlace();
+    ACDID idBest = ACDID_INVALID;
+    bool bBestEnemy = false;
+    float flBest = flReach;
+    ACDIterator tIt;
+    while (ActorCommonDataIterate(tIt))
+    {
+        const ActorCommonData * pt = tIt.ptElement;
+        if (!pt || pt->id == tHero.id || pt->GetPlace().idSWorld != tHerePlace.idSWorld ||
+            WorldPlaceDistanceSquared(pt->GetPlace(), tHerePlace) > 90.0f * 90.0f)
+        {
+            continue;
+        }
+        const bool bEnemy = IsEnemy(tHero, *pt);
+        if (!bEnemy && !IsUsable(tHero, *pt))
+        {
+            continue;
+        }
+        const float fl = PointerDistance(*pt);
+        if (fl < 0 || fl > flReach || (bBestEnemy && !bEnemy))
+        {
+            continue;
+        }
+        if (fl < flBest || (bEnemy && !bBestEnemy))
+        {
+            idBest = pt->id;
+            flBest = fl;
+            bBestEnemy = bEnemy;
+        }
+    }
+    return idBest;
+}
+
+// Tilts the stick from the hero toward a point on the screen.
+void TiltToward(const ActorCommonData & tHero, const Vector2D & vecTo)
+{
+    Vector2D vecHero;
+    if (!WorldPointToScreenPoint(tHero.GetPlace().wp, vecHero, -1))
+    {
+        return;
+    }
+    const float flX = vecTo.x - vecHero.x, flY = vecHero.y - vecTo.y;
+    const float flLength = sqrtf(flX * flX + flY * flY);
+    if (flLength > 1.0f)
+    {
+        d3_mouse_stick((int)(flX / flLength * 32767), (int)(flY / flLength * 32767));
+    }
+}
+
+// One update of a held "attack" button. Returns true when it walks (the stick is tilted).
+bool Attack(bool bPressed)
+{
+    Player * ptPlayer = PlayerGetFirstInGame();
+    ActorCommonData * ptHero = ptPlayer ? ACDTryToGet(ptPlayer->idPlayerACD) : NULL;
+    if (!ptHero)
+    {
+        return false;
+    }
+    ActorCommonData * ptTarget = gidTarget != ACDID_INVALID ? ACDTryToGet(gidTarget) : NULL;
+    if (bPressed || !ptTarget || !(IsEnemy(*ptHero, *ptTarget) || IsUsable(*ptHero, *ptTarget)))
+    {
+        // On the press, or once the target is gone: what is under the pointer now. While held
+        // after the press, only an enemy is taken (as the PC game keeps attacking).
+        gidTarget = ActorAtPointer(*ptHero);
+        ptTarget = gidTarget != ACDID_INVALID ? ACDTryToGet(gidTarget) : NULL;
+        if (ptTarget && !bPressed && !IsEnemy(*ptHero, *ptTarget))
+        {
+            ptTarget = NULL;
+            gidTarget = ACDID_INVALID;
+        }
+        if (Trace() && ptTarget)
+        {
+            fprintf(stderr, "mouse: attack target %s %s\n", IsEnemy(*ptHero, *ptTarget) ? "enemy" : "usable",
+                    SNOToString(ACTOR_SNO, ptTarget->GetActorSNO()).str());
+        }
+    }
+    if (!ptTarget)
+    {
+        Walk();
+        return true;
+    }
+    Vector2D vecTarget;
+    if (!WorldPointToScreenPoint(ptTarget->GetPlace().wp, vecTarget, -1))
+    {
+        Walk();
+        return true;
+    }
+    const int nPrimary = D3ModPcMousePad(false);
+    if (IsEnemy(*ptHero, *ptTarget))
+    {
+        // Face it and use the primary skill; the game's targeting takes the enemy that way.
+        TiltToward(*ptHero, vecTarget);
+        d3_pad_tap(nPrimary >= 0 ? nPrimary : D3_PAD_A, kTapMilliseconds);
+        return true;
+    }
+    // A person, object or item: walk there, then use it with A (talk, open, pick up).
+    const float flNear = ptTarget->GetRadius() + ptHero->GetRadius() + 6.0f;
+    if (WorldPlaceDistanceSquared(ptTarget->GetPlace(), ptHero->GetPlace()) > flNear * flNear)
+    {
+        TiltToward(*ptHero, vecTarget);
+        return true;
+    }
+    d3_mouse_stick(0, 0);
+    d3_pad_tap(D3_PAD_A, kTapMilliseconds);
+    gidTarget = ACDID_INVALID;
+    for (bool & b : gHeld)  // used once, as a click on the PC
+    {
+        b = false;
+    }
+    return false;
+}
+
 }  // namespace
+
+// For src/mods/pc_controls.cpp: the word of what a mouse button does in a game (D3_MOUSE_*).
+const char * D3ModMouseBindWord(int nButton)
+{
+    if (!MouseOn() || nButton < 0 || nButton >= kMouseButtons)
+    {
+        return "none";
+    }
+    return kBinds[Binds()[nButton]].szWord;
+}
 
 void D3ModMouseUpdate()
 {
-    if (!d3_mod_on("mouse"))
+    if (!MouseOn())
     {
         return;
     }
@@ -389,6 +577,8 @@ void D3ModMouseUpdate()
         width = 1600;
         height = 900;
     }
+    gnScreenHeight = height;
+    bool arPressed[kMouseButtons] = {};
 
     d3_mouse_event events[64];
     int count;
@@ -429,6 +619,7 @@ void D3ModMouseUpdate()
                 if (e.button == D3_MOUSE_LEFT ? !ClickUI() && InWorld() : InWorld() && ButtonAt(gPoint) == NULL)
                 {
                     gHeld[e.button] = BindOf(e.button) != BIND_NONE;
+                    arPressed[e.button] = gHeld[e.button];
                 }
                 if (Trace())
                 {
@@ -446,7 +637,7 @@ void D3ModMouseUpdate()
     {
         memset(gHeld, 0, sizeof gHeld);
     }
-    bool bWalk = false;
+    bool bWalk = false, bSteered = false;
     for (int m = 0; m < kMouseButtons; m++)
     {
         if (!gHeld[m])
@@ -458,6 +649,18 @@ void D3ModMouseUpdate()
         {
             bWalk = true;
         }
+        else if (nPad == BIND_ATTACK)
+        {
+            bSteered = Attack(arPressed[m]) || bSteered;
+        }
+        else if (nPad == BIND_SKILL6)
+        {
+            const int nSkill6 = D3ModPcMousePad(true);
+            if (nSkill6 >= 0)
+            {
+                d3_pad_tap(nSkill6, kTapMilliseconds);
+            }
+        }
         else if (nPad >= 0)
         {
             d3_pad_tap(nPad, kTapMilliseconds);  // renewed every update while held
@@ -467,11 +670,11 @@ void D3ModMouseUpdate()
     {
         Walk();
     }
-    else if (gWalking)
+    else if (gWalking && !bSteered)
     {
         d3_mouse_stick(0, 0);
     }
-    gWalking = bWalk;
+    gWalking = bWalk || bSteered;
 }
 
 // For the Options page's mouse rows (src/mods/options_page.inc): what button nButton
@@ -504,7 +707,7 @@ void D3ModMouseChoose(int nButton, int nChoice)
     int n = 0;
     for (int m = 0; m < kMouseButtons; m++)
     {
-        if (arBind[m] != kDefaultBinds[m])
+        if (arBind[m] != DefaultBinds()[m])
         {
             n += snprintf(szValue + n, sizeof szValue - n, "%s%s=%s", n ? "," : "", kMouseWords[m], kBinds[arBind[m]].szWord);
         }
