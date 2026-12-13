@@ -25,7 +25,7 @@ can ignore the build options: the in-game pages set the same things.
 | Every transmog appearance | Unlock all transmog | Gameplay |
 | The Switch's and PS3's own wings, Cucco pet, Triforce frame, Ganondorf transmog | Other editions' cosmetics | Gameplay |
 | Pre-order, promo and collector's edition rewards, and 17 hero slots | Console bonus items | Gameplay |
-| amiibo rewards with Switch data (Legendary Portal Device) | amiibo | Gameplay |
+| amiibo rewards (Legendary Portal Device; with PS4 data, set up with your Switch copy too) | amiibo | Gameplay |
 | Nephalem Glory without picking up its globes | Nephalem Glory always on | Gameplay |
 | The Templar, Scoundrel and Enchantress out together | All followers at once | Gameplay |
 | God mode, one-hit kills, no resource cost, faster levels | Hero takes no damage / One-hit kills / Unlimited resource / Experience | Gameplay |
@@ -805,15 +805,23 @@ the stash. Choose mods in the game.
   - **Nephalem Glory always on** (setting `glory`): the console's Nephalem Glory bonus (the
     globes elites drop) is started on every hero in the host's game that lacks it, and
     refreshed before it runs out.
-- **amiibo** (setting `amiibo`, Mods > Gameplay, off by default; issue #168; Switch data
-  only): a pretend amiibo reader. The Switch edition's Legendary Portal Device opens a portal
+- **amiibo** (setting `amiibo`, Mods > Gameplay, off by default; issue #168): a pretend
+  amiibo reader. The Switch edition's Legendary Portal Device opens a portal
   that asks for an amiibo. With this on, a hero without the device (in the backpack or the
   stash) is given one, which must be in the backpack to scan; every controller has a reader, and about a second
   after the portal asks, the figure the row names is placed on it. **Loot Goblin** opens a
   portal to the treasure realm; **any figure** summons a champion or rare pack (not in town).
   The game's own rules still apply, its cooldown of about a day between scans included. Only
-  the figure's character is pretended: no amiibo file is read or needed. PS4 data has no
-  Legendary Portal Device, so the row does nothing there. `src/nn/nfp/nfp.cpp`.
+  the figure's character is pretended: no amiibo file is read or needed. `src/nn/nfp/nfp.cpp`.
+  PS4 data has the device's item but not the 12 files behind it (its actor, the portal, its
+  powers and the demons it summons). Setting the PS4 game up with your Switch copy too (both
+  copies in RecompLauncher, or `--switch-extras` with the setup, issue #345) copies just those
+  files from the Switch copy into the PS4 game's converted files; none of the PS4's are
+  replaced, and your PS4 saves stay as they are. By hand:
+  `python3 tools/switch/switchextras.py --switch <Switch copy> --ps4 <PS4 copy> --out <pack>`
+  (`--remove` takes them out again; a hero then loses only the Portal Device, which the row
+  gives back once the files return). The Switch's wings, Cucco and Triforce frame need no
+  files: PS4 data already has them (Other editions' cosmetics).
 - **All followers at once** (setting `all_followers`, Mods > Gameplay, off by
   default; issue #107): once your own follower is out, the other followers you have met
   (Templar, Scoundrel, Enchantress) come out beside it, each with its own gear, skills and
