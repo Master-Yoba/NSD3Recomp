@@ -26,6 +26,7 @@ void SItemCrafting_SendPlayerTransmogInfo(const Player & tPlayer, const BOOL bIn
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 // Cosmetics, by their item table name, that this copy's rewards may not give. Both data sets hold
 // all of them; the Switch's bonus treasure class (Console_SwitchBonusItems) gives the first three,
@@ -104,11 +105,85 @@ static void sDumpCosmetics()
     }
 }
 
+// D3_DUMP_ITEMS=1 logs every item in the item table (for finding event items such as gifts),
+// and every treasure class entry that names an item whose name holds "gift", "holiday" or "coal".
+static bool sNameMatches(const char * sz)
+{
+    static const char * const kWords[] = {"gift", "holiday", "coal", "mediocr", "present", "xmas", nullptr};
+    char szLower[256];
+    int32 i = 0;
+    for (; sz[i] && i < 255; ++i)
+    {
+        szLower[i] = (char)((sz[i] >= 'A' && sz[i] <= 'Z') ? sz[i] + 32 : sz[i]);
+    }
+    szLower[i] = 0;
+    for (const char * const * p = kWords; *p; ++p)
+    {
+        if (strstr(szLower, *p))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+static void sDumpItems()
+{
+    static bool s_bDumped = false;
+    const char * szDump = getenv("D3_DUMP_ITEMS");
+    if (s_bDumped || !szDump || !*szDump || *szDump == '0')
+    {
+        return;
+    }
+    s_bDumped = true;
+    GBHandleList listItems(GBGetHandlePool());
+    GBEnumerate(GB_ITEMS, listItems);
+    int32 nCount = 0;
+    for (POS pos = listItems.GetHeadPosition(); pos;)
+    {
+        const GBID gbid = listItems.GetNext(pos).gbid;
+        ScopedItemDefinitionLockR pdef(gbid);
+        const CRefString str = GBIDToString(gbid, GB_ITEMS, FALSE);
+        fprintf(stderr, "items: %d %s actor=%d%s\n", gbid, str.str(), pdef ? (int)pdef->snoActor : -1,
+                sNameMatches(str.str()) ? " MATCH" : "");
+        ++nCount;
+    }
+    fprintf(stderr, "items: %d items\n", nCount);
+    PooledSNONameList listTCs(GetSnoNameListPool());
+    SNOFileEnumerateSNOsForGroup(52, &listTCs);
+    for (POS pos = listTCs.GetHeadPosition(); pos;)
+    {
+        const SNOName snoName = listTCs.GetNext(pos);
+        ScopedTreasureClassDefinitionLockR pdefTC(snoName.snoHandle);
+        if (!pdefTC)
+        {
+            continue;
+        }
+        bool bMatch = false;
+        for (int32 n = 0; n < pdefTC->nModifierCount && !bMatch; ++n)
+        {
+            const GBID gbid = pdefTC->ptModifierList[n].tSpecificItem.gbidItem;
+            bMatch = gbid != GBID_NONE && gbid != INVALID_GBID && sNameMatches(GBIDToString(gbid, GB_ITEMS, FALSE).str());
+        }
+        if (!bMatch)
+        {
+            continue;
+        }
+        fprintf(stderr, "items: tc %d %s (%d entries)\n", (int)snoName.snoHandle, SNOToString(snoName, FALSE).str(), pdefTC->nModifierCount);
+        for (int32 n = 0; n < pdefTC->nModifierCount; ++n)
+        {
+            const GBID gbid = pdefTC->ptModifierList[n].tSpecificItem.gbidItem;
+            fprintf(stderr, "items:   %s\n", gbid != GBID_NONE && gbid != INVALID_GBID ? GBIDToString(gbid, GB_ITEMS, FALSE).str() : "(other)");
+        }
+    }
+}
+
 // Called by SHero.cpp once a hero's console bonus items are checked (patched in by
 // DecompSources.cmake).
 void D3ModEditionCosmeticsOnJoin(Player & tPlayer)
 {
     sDumpCosmetics();
+    sDumpItems();
     if (!d3_mod_on("edition_cosmetics"))
     {
         return;
