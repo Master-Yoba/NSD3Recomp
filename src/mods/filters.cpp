@@ -257,20 +257,45 @@ void sUpdate()
 // grade, its lights and its retro switch (ColorCorrectionParams fRetro).
 const SNO kRetroWeather = 453221;
 
+// The Cathedral's own weather (a1trDun_Level01's): dark, a dim purple fog, the normal
+// dungeon's player light. The data has no names for weathers (SNOToString gives a hash), so
+// it goes by number like kRetroWeather; both are the same in the PS4 and Switch data.
+const SNO kCathedralWeather = 50535;
+
 }  // namespace
 
 // Called by Weather::Update (X/Client/Weather.cpp, patched by DecompSources.cmake) with the
 // weather the hero's spot would have: with retro on, every world gets the anniversary
-// dungeon's instead.
+// dungeon's instead. With darkening_off on (and retro off), a weather with the retro switch
+// (the anniversary dungeon's) gives way to the Cathedral's: its colour grade, fog and lights
+// were made for the Diablo 1 filter, which darkens and greys the picture, so without the
+// filter the dungeon came out far too bright (issue 379).
 SNO D3ModFiltersWeather(SNO snoWeather)
 {
-    return sgbRetro && snoWeather != SNO_NONE ? kRetroWeather : snoWeather;
+    if (snoWeather == SNO_NONE)
+    {
+        return snoWeather;
+    }
+    if (sgbRetro)
+    {
+        return kRetroWeather;
+    }
+    if (d3_mod_on("darkening_off"))
+    {
+        ScopedWeatherDefinitionLockR pdefWeather(snoWeather);
+        if (pdefWeather->tColorCorrection.fRetro)
+        {
+            return kCathedralWeather;
+        }
+    }
+    return snoWeather;
 }
 
 // Darkening of Tristram look off (setting darkening_off, "Darkening of Tristram look off" on the
 // Looks page; issue 379): the anniversary dungeon itself, and New Tristram's music while the
 // event runs, without the Diablo 1 look. CWorldIsRetro (X/Client/CWorld.cpp, patched) asks with
-// the retro switch the weather has; every part of the look goes through it. With the retro
+// the retro switch the weather has; every part of the look goes through it. The dungeon's own
+// weather is swapped for the Cathedral's as well (D3ModFiltersWeather above). With the retro
 // filter (filter_retro) on as well, the filter wins, so every area keeps the look it asks for.
 BOOL D3ModRetroSwitch(BOOL fRetro)
 {
