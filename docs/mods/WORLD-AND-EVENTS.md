@@ -1,0 +1,104 @@
+# World and Events
+
+[Mods](../MODS.md) > World and Events
+
+These rows are on **Mods > World and Events** in the game. Every mod is off until you switch it on there.
+How settings are saved, restarts and `mods.txt`: [How mods work](SETTINGS.md).
+
+**World and Events**: the season, the events and the world boss.
+
+- `-DD3_MOD_SEASON=1`: make that season number active without the online service,
+  so the Season Journey and seasonal heroes are available. The game's data holds 12 sets
+  of seasonal content that repeat, so 1 to 12 already cover every Season Journey; 14 to 40
+  also give that season's theme with `-DD3_MOD_THEME=Season`. The Mods menu offers 1 to 40,
+  and `season = <n>` in `mods.txt` (or `--set season=<n>`) takes any number. Any change of
+  number, up or down, rolls the save over as a new season did online (the game alone only
+  does that for a higher number); going back to a number played before makes that season's
+  old heroes seasonal again. Seasonal heroes belong to the season they were made in, so changing the number
+  turns them into normal heroes, as when a season ended online. Leaderboards open (pause
+  menu, or More on the main menu) for the season's Conquests and their details; the score
+  lists stay empty, as they come from Blizzard's servers. Turn it off with `-DD3_MOD_SEASON=`.
+- `-DD3_MOD_SEASON_ROTATE=30` (Mods > World and Events > New season every): a
+  new season starts by itself every 15, 30, 60 or 90 days, at the first start of the game on
+  or after its day. The game then rolls the ended season's heroes, stash and Paragon levels
+  into the normal ones, as at the end of a season online, and the next theme comes on with
+  `-DD3_MOD_THEME=Season`. The game only moves a save into a season with a higher number, so
+  after 37 the numbers go on (38, 39 and so on) and an ended season never comes back; 38 to
+  40 have their own themes, past 40 the themes go round again (41 has 14's, 42 has 15's), and the Season Journey follows
+  the game's own 12-season cycle. Everyone on the same length is on the same season on the
+  same day: the calendar started on 1 December 2026 at 00:00 UTC with season 38, so friends
+  playing seasonal heroes together online stay in step (seasonal heroes can only join a
+  game of their own season). A save already past the calendar, after a switch to a longer
+  length for example, keeps counting from its own season until the calendar catches up.
+  The Season row shows the season the rotation is on, and the rows' descriptions say how
+  many days are left in it. Turning the rotation off keeps that season. `mods.txt` keeps
+  the season's start as `season_started = <season>:<day>`.
+- `-DD3_MOD_EVENTS=Anniversary`: events Blizzard's servers ran, comma-separated.
+  `Anniversary` opens the Darkening of Tristram (its portal is in New Tristram) and gives
+  the anniversary buff; without it the dungeon still opens every January, from the game's
+  own dates. `CowLevel` is the game's not-a-cow-level easter egg. `SecretAreas` opens
+  Development Hell (a crypt under the Act 1 graveyard whose Unburied are named after the
+  developers, Jay Wilson among them) and the Quality Well (an Act 1 cave): the game ships
+  both, but their entrance scripts keep the entrance at a chance of 0.0. The mod makes the
+  chance certain as each script loads; the entrances still appear in adventure mode only.
+  `DoubleBloodShards` and
+  `DoubleRiftKeystones` double those rewards. The first two change the defaults of the
+  settings the servers would have sent; the doubles are community buffs, given as the
+  theme mod gives its own. `src/mods/events.cpp`; turn it off with `-DD3_MOD_EVENTS=`.
+  `HolidayGifts` brings back Blizzard's 2022 holiday event (Season 27 on PC): treasure goblins
+  drop a Holiday Gift about one time in 15 and Greater Rift Guardians about one time in 2, for
+  each hero who loots them. Use the gift from the inventory: it gives crafting and bounty
+  materials and one prize from the game's own table (a transmog, one of 20 pets, wings, blood
+  shards, a novelty orb or the Sword of Mediocrity; pets and wings you already have are
+  skipped). The gift and its table are still in the PS4 and Switch data; only the drop, which
+  the servers switched on, is added (`src/mods/holiday_gifts.inc`).
+  `WorldBoss` is our own event (`src/mods/worldboss.cpp`): every
+  `D3_MOD_WORLD_BOSS_MINUTES` minutes (10 by default), while a hero is out of town and not
+  in a rift, the game announces on screen and in chat that a world boss, one of the rift
+  guardians, waits in an area it names, and marks a random walkable spot elsewhere in the
+  hero's area on the minimap. Nothing is loaded or spawned then: the boss appears when the
+  hero gets near the spot, once the game has loaded that part of the map. It then shows on
+  the minimap as a quest monster, and its death is announced. The timer starts again once
+  it dies or the hero leaves its area. For testing, when starting the game:
+  `D3_WORLD_BOSS_SECONDS` overrides the time, `D3_WORLD_BOSS_TEST=1` lets a boss come in
+  town, `D3_WORLD_BOSS_NEAR=1` puts the spot close by, `D3_WORLD_BOSS_SPOT=x,y` picks it,
+  and `D3_WORLD_BOSS_TRACE=1` logs more.
+- `-DD3_MOD_THEME=Season`: turn on a season theme. In 2.7.7 the themes are
+  "community buffs" that Blizzard's servers switched on for a season, so offline none
+  start. `Season` takes the theme of the season `D3_MOD_SEASON` makes active, from a table
+  of seasons 14 to 40 in `src/mods/theme.cpp` (following
+  [d3hack](https://github.com/god-jester/d3hack)'s season map to 37 and Blizzard's announcements for 38 to 40; season 23's theme is built
+  into 2.7.7). Otherwise the value is the buff names, comma-separated: `DoubleGoblins` (season 14),
+  `DoubleBountyBags` (15), `RoyalGrandeur` (16), `LegacyOfNightmares` (17),
+  `TriunesWill` (18), `Pandemonium` (19), `KanaiPowers` (20, 31, 37), `TrialsOfTempests`
+  (21), `ShadowClones,FourthKanaisCubeSlot` (22, 33, 39), `EtherealItems` (24, 32, 38), `SoulShards`
+  (25, 30, 36), `SwarmRifts` (26), `SanctifiedItems` (27, 34, 40), `DarkAlchemy` (28) and
+  `NestingPortals` (29); the game also reads `DoubleBloodShards`, `DoubleRiftKeystones` and
+  `ParagonCap`.
+  The theme applies to every hero. With any theme on, the Altar of Rites and Visions of
+  Enmity are on too, as in 2.7.7. Turn it off with `-DD3_MOD_THEME=`.
+
+  **Stacking themes** (issue 99). The value may hold several themes at once: buff names,
+  season numbers and `Season` mix in one list, e.g. `22,SoulShards,DoubleGoblins` or
+  `Season,EtherealItems`, and each buff is given once. Every buff has its own switch in
+  2.7.7's code (its own cvar, and its own attribute or power on the hero), so any set works
+  together: the item themes (ethereal, soul shards, sanctified) each unlock their own items,
+  Kanai's powers (any power in any cube slot) and the fourth cube slot add up, and swarm
+  rifts (a Cube recipe) and nesting portals (a power) don't touch each other.
+
+  **Switching themes while you play.** With the mod on (`Pick` builds it with no theme at
+  the start), any season's theme can be turned on or off at any time, on every hero in the
+  game: from the Mods menu's Season themes page (one row per theme, plus "all off", "the
+  build's" and "only the season's") or the theme rows at the end of Mods > World and Events.
+  Choosing one there adds it to the themes already on. The game takes
+  the old theme's powers off and puts the new ones on within a second, through the
+  server's own perk code. The choice is kept as the `theme` setting in `<save>/mods.txt`;
+  "The build's theme" goes back to the `D3_MOD_THEME` value. Buffs from `D3_MOD_EVENTS` stay on whatever the theme.
+
+Items of the quality-of-life setting `qol` (build option `D3_MOD_QOL`, described on
+[Gameplay](GAMEPLAY.md#quality-of-life)) that sit on this page:
+
+- `MysticStoryOrder`: in the story (not adventure mode) the Mystic stays out of the
+  towns of Acts I to IV, and in Act V she joins once her marker's quest is reached,
+  after you rescue her. Without it she stands in every town from Act I, as she has
+  since 2.x made her account-wide. On the World and Events page.
