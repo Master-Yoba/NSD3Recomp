@@ -404,7 +404,9 @@ def build_switch(values):
     configure = ["cmake", "-B", d] if mp.cache_text(d) else (
         ["cmake", "--preset", d.name] if d.name in ("macos", "windows", "linux") else
         ["cmake", "-B", d, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=RelWithDebInfo"])
-    configure += [f"-DD3_DECOMP_DIR={decomp()}", f"-DD3_GAME_DIR={values['switch_dir']}"]
+    # Release builds turn Loose Files on (tools/release.py), and the hideout and zone builder are
+    # built only with it; without it the Mac linker stops on their missing pieces.
+    configure += [f"-DD3_DECOMP_DIR={decomp()}", f"-DD3_GAME_DIR={values['switch_dir']}", "-DD3_MOD_LOOSE_FILES=1"]
     # The 2.6.2 cartridge's debug file only gives data sizes; without one the build works them out.
     hints = mp.cache_value(d, "D3_SIZE_HINTS") or str(ROOT / "game" / "romfs" / "DiabloIIINX64r.nss")
     if not pathlib.Path(hints).exists():

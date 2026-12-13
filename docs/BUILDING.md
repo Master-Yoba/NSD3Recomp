@@ -125,6 +125,10 @@ cmake --build build/macos
 ./build/macos/d3
 ```
 
+The `macos`, `linux` and `windows` presets turn on Loose Files (`D3_MOD_LOOSE_FILES=1`), as
+release builds do. The hideout and zone builder are only built with it, and without it a Mac
+build stops at the link step.
+
 Requires CMake 3.24+, Ninja, the Xcode command line tools, SDL2 and LLVM
 (`brew install sdl2 llvm`; LLVM supplies the static C++ library the program links).
 

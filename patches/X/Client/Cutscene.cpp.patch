@@ -17,3 +17,27 @@ extern "C" LPCSTR D3ModLooseFile(LPCSTR); BOOL AsyncReader::Initialize(LPCSTR sz
 @@ replace
     if (LPCSTR szLoose = D3ModLooseFile(szFilePath)) szFilePath = szLoose; if (FileIO::FileExists(szFilePath, 1))
 @@ end
+
+# With no sound device (D3_NO_SOUND=1, or none found) the sound system never starts, so
+# GetGlobalMute() says "not muted" and nothing ever plays a film's audio. Its ring buffer then
+# fills and the decode thread spins forever waiting for room, which hangs any film with sound
+# (the class previews at hero creation, the warm-up run setup does). Treat a sound system that
+# never started like a muted one: the read position follows the clock, as the game already does
+# when muted.
+@@ patch port
+@@ find
+float CutsceneAudioBuffered(Cutscene * ptCutscene)
+@@ replace
+namespace SoundManager { BOOL IsInitialized(); } float CutsceneAudioBuffered(Cutscene * ptCutscene)
+@@ end
+
+@@ patch port
+@@ find
+    if (SoundManager::GetGlobalMute())
+    {
+        uint32 dwFakeAudioHead
+@@ replace
+    if (SoundManager::GetGlobalMute() || !SoundManager::IsInitialized())
+    {
+        uint32 dwFakeAudioHead
+@@ end
