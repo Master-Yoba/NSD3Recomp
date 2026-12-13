@@ -5295,7 +5295,8 @@ void OverlayDraw(VkCommandBuffer cb, VkImage target)
     {
         d3_overlay_toggle();  // it cannot be drawn, so it must not hold the input either
     }
-    if (!d3_overlay_is_open())
+    // Closed, it still draws mod scripts' messages (d3_overlay_toast) while there are any.
+    if (!d3_overlay_is_open() && (!d3_overlay_has_toasts() || !OverlayStart()))
     {
         d3_overlay_frame(0, 0);  // lets go of held keys while closed
         return;

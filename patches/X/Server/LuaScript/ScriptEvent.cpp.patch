@@ -1,8 +1,10 @@
 # Patches to the decomp's src/X/Server/LuaScript/ScriptEvent.cpp (docs/PATCHES.md).
 
+# As a monster dies: Deckard Cain's gems count the kill (src/mods/vendor.cpp), and mod
+# scripts' OnKill hears of it at the next server update (src/mods/scripts.cpp).
 @@ patch mod
 @@ find
     ScriptEventDispatchEvent(EVENT_ACTOR_KILLED, &tEventDefParams, NULL, NULL, 0.0f, ACDID_INVALID);
 @@ replace
-    { void D3ModVendorOnKill(ACDID, ACDID); D3ModVendorOnKill(idACDActor, ACDGetControllingActor(idACDKiller)); } ScriptEventDispatchEvent(EVENT_ACTOR_KILLED, &tEventDefParams, NULL, NULL, 0.0f, ACDID_INVALID);
+    { void D3ModVendorOnKill(ACDID, ACDID); D3ModVendorOnKill(idACDActor, ACDGetControllingActor(idACDKiller)); } { void D3ModScriptsOnKill(ACDID, ACDID); D3ModScriptsOnKill(idACDActor, ACDGetControllingActor(idACDKiller)); } ScriptEventDispatchEvent(EVENT_ACTOR_KILLED, &tEventDefParams, NULL, NULL, 0.0f, ACDID_INVALID);
 @@ end

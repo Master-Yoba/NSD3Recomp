@@ -133,6 +133,90 @@ extern "C" int d3_overlay_is_open(void)
     return g_open.load(std::memory_order_relaxed);
 }
 
+// Messages shown over the game for a few seconds, with the menu closed too (mod scripts'
+// d3.message and errors, src/mods/scripts.cpp). Newest at the bottom, at most kToastMax.
+namespace {
+struct Toast
+{
+    std::string text;
+    std::chrono::steady_clock::time_point until;
+};
+std::mutex g_toastMutex;
+std::vector<Toast> g_toasts;
+const size_t kToastMax = 5;
+
+bool ToastsLeft()
+{
+    std::lock_guard<std::mutex> lock(g_toastMutex);
+    const auto now = std::chrono::steady_clock::now();
+    for (size_t i = 0; i < g_toasts.size();)
+    {
+        if (g_toasts[i].until <= now)
+        {
+            g_toasts.erase(g_toasts.begin() + i);
+        }
+        else
+        {
+            i++;
+        }
+    }
+    return !g_toasts.empty();
+}
+
+// Render thread, in an ImGui frame.
+void DrawToasts(float width, float height)
+{
+    std::vector<std::string> lines;
+    {
+        std::lock_guard<std::mutex> lock(g_toastMutex);
+        for (const Toast & t : g_toasts)
+        {
+            lines.push_back(t.text);
+        }
+    }
+    if (lines.empty())
+    {
+        return;
+    }
+    ImGui::SetNextWindowPos(ImVec2(width * 0.5f, height * 0.12f), ImGuiCond_Always, ImVec2(0.5f, 0.0f));
+    ImGui::SetNextWindowBgAlpha(0.6f);
+    ImGui::SetNextWindowSizeConstraints(ImVec2(0, 0), ImVec2(width * 0.6f, height * 0.5f));
+    const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoNav |
+                                   ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_AlwaysAutoResize |
+                                   ImGuiWindowFlags_NoSavedSettings;
+    if (ImGui::Begin("##toasts", nullptr, flags))
+    {
+        ImGui::PushTextWrapPos(width * 0.58f);
+        for (const std::string & line : lines)
+        {
+            ImGui::TextUnformatted(line.c_str());
+        }
+        ImGui::PopTextWrapPos();
+    }
+    ImGui::End();
+}
+}  // namespace
+
+extern "C" void d3_overlay_toast(const char * text, float seconds)
+{
+    if (!text || !*text)
+    {
+        return;
+    }
+    std::lock_guard<std::mutex> lock(g_toastMutex);
+    const auto ms = std::chrono::milliseconds(static_cast<long long>((seconds > 0 ? seconds : 4.0f) * 1000.0f));
+    g_toasts.push_back({std::string(text).substr(0, 400), std::chrono::steady_clock::now() + ms});
+    if (g_toasts.size() > kToastMax)
+    {
+        g_toasts.erase(g_toasts.begin());
+    }
+}
+
+extern "C" int d3_overlay_has_toasts(void)
+{
+    return ToastsLeft() ? 1 : 0;
+}
+
 extern "C" void d3_overlay_toggle(void)
 {
     const bool open = !g_open.load();
@@ -282,7 +366,8 @@ extern "C" void d3_overlay_context(void)
 
 extern "C" int d3_overlay_frame(int width, int height)
 {
-    if (!d3_overlay_is_open() || width <= 0 || height <= 0)
+    const bool menuOpen = d3_overlay_is_open() && width > 0 && height > 0;
+    if (!menuOpen)
     {
         // Closed: forget what was queued, and let go of held keys so none stick on reopening.
         std::lock_guard<std::mutex> lock(g_mutex);
@@ -292,6 +377,10 @@ extern "C" int d3_overlay_frame(int width, int height)
             ImGui::GetIO().ClearInputKeys();
             ImGui::GetIO().ClearInputMouse();
         }
+    }
+    // With the menu closed, a frame is built only for messages (d3_overlay_toast).
+    if (!menuOpen && (width <= 0 || height <= 0 || d3_overlay_is_open() || !ToastsLeft()))
+    {
         return 0;
     }
     d3_overlay_context();
@@ -315,6 +404,7 @@ extern "C" int d3_overlay_frame(int width, int height)
         s_scale = scale;
     }
 
+    if (menuOpen)
     {
         std::lock_guard<std::mutex> lock(g_mutex);
         for (const Event & e : g_events)
@@ -353,13 +443,18 @@ extern "C" int d3_overlay_frame(int width, int height)
     const bool canClose = !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup) && !ImGui::IsAnyItemActive();
     ImGui::NewFrame();
     bool open = true;
-    D3OverlayMenu(open);
-    if (canClose && (ImGui::IsKeyPressed(ImGuiKey_Escape, false) || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false)))
+    if (menuOpen)
     {
-        open = false;
+        D3OverlayMenu(open);
+        if (canClose && (ImGui::IsKeyPressed(ImGuiKey_Escape, false) || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false)))
+        {
+            open = false;
+        }
     }
+    ToastsLeft();
+    DrawToasts(static_cast<float>(width), static_cast<float>(height));
     ImGui::Render();
-    if (!open && d3_overlay_is_open())
+    if (menuOpen && !open && d3_overlay_is_open())
     {
         d3_overlay_toggle();
     }

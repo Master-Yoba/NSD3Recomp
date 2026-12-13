@@ -286,6 +286,15 @@ static const char * const kD3ModExperimentalRows[][3] = {
      "Experimental. Use every class's skills: in Skills, page past the last category. They cost your own resource."},
 };
 
+// Mods: Scripts (issue 73, src/mods/scripts.cpp): players' own Lua scripts in <save>/scripts.
+// Each script is turned on or off in the F10 overlay's Scripts page (setting scripts_off).
+static const char * const kD3ModScriptsRows[][3] = {
+    {"Lua scripts", "set scripts -1=on|0=off",
+     "Runs the .lua files in the scripts folder beside your saves. A changed file loads again by itself. Guide: docs/mods/SCRIPTS.md."},
+    {"Script messages on screen", "set scripts_messages -1=on|0=off",
+     "Shows scripts' messages and errors over the game. They always go to d3.log."},
+};
+
 static const char * const kD3ModMapOverlayRows[][3] = {
     {"Enable", "on map_overlay",
      "M on the keyboard, or the controller button below, shows a see-through map over the screen while you play."},
