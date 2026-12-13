@@ -1,5 +1,6 @@
 // What the game does while it starts, and keeping the window alive meanwhile (startup.h).
 #include "host/startup.h"
+#include "compat/d3_why.h"
 #include "host/window.h"
 #include "compat/d3_mod_settings.h"
 
@@ -178,6 +179,16 @@ extern "C" void d3_startup_add(int counter, double seconds, long long bytes)
     g_counters[counter].count++;
     g_counters[counter].micros += static_cast<long long>(seconds * 1e6);
     g_counters[counter].bytes += bytes;
+    // The same work, for the frame-pacing log's "why" sums (src/compat/d3_why.h), when it is on.
+    if (d3_why_on())
+    {
+        d3_why_add(counter == D3_STARTUP_SHADERS || counter == D3_STARTUP_PIPELINES ? D3_WHY_SHADER : D3_WHY_FILE, seconds);
+    }
+}
+
+extern "C" int d3_startup_main_thread(void)
+{
+    return MainThread();
 }
 
 extern "C" void d3_startup_totals(long long count[D3_STARTUP_COUNTERS], long long micros[D3_STARTUP_COUNTERS],

@@ -3,9 +3,11 @@
 // 10-second lines, the cap of 10 stutter lines in 10 seconds, the summary when it is turned
 // off and at exit, that it turns on again cleanly, and that it stays off once the game closes. No game files are needed:
 //
-//   c++ -std=c++17 -g -fsanitize=address,undefined -I src tools/test_frame_log.cpp src/host/frame_log.cpp src/host/game_clock.cpp
+//   c++ -std=c++17 -g -fsanitize=address,undefined -I src tools/test_frame_log.cpp src/host/frame_log.cpp src/host/hitch.cpp
+//       src/host/game_clock.cpp src/host/game_pause.cpp
 //       -pthread -o build/test_frame_log && build/test_frame_log
 #include "host/frame_log.h"
+#include "host/hitch.h"
 #include "host/startup.h"
 
 #include <stdio.h>
@@ -33,6 +35,8 @@ extern "C" int d3_vsync(void) { return 1; }
 extern "C" int d3_present_cap(void) { return 0; }
 extern "C" int d3_window_refresh(void) { return 144; }
 extern "C" int d3_mod_on(const char * name) { return strcmp(name, "frame_log") == 0 && g_on; }
+extern "C" int d3_mod_int(const char * name, int fallback) { return d3_mod_on(name) ? 1 : fallback; }
+extern "C" int d3_startup_main_thread(void) { return 1; }   // everything here runs on one thread
 
 static int g_failed;
 static void Check(bool ok, const char * what)
@@ -106,11 +110,14 @@ int main()
     g_count[D3_STARTUP_PIPELINES] += 2;
     g_micros[D3_STARTUP_PIPELINES] += 31000;
     g_bytes[D3_STARTUP_READS] += 1200000;
+    Check(d3_why_on() != 0, "the why timers run while the log is on");
+    d3_why_add(D3_WHY_LOCK, 0.020);
     Frames(1, 48.0);
     text = Logged();
     Check(Count(text, "frames: stutter at") == 1, "one stutter");
     Check(text.find("48.0 ms (typical 16.7 ms") != std::string::npos, "its length and the typical one");
     Check(text.find("during it 2 pipelines made in 31 ms, 1.2 MB read") != std::string::npos, "what was made during it");
+    Check(text.find("; why: main thread 20 ms waiting on locks") != std::string::npos, "why it was slow");
 
     Frames(1, 25.0);    // slower, but not twice the typical frame
     Check(Logged().find("stutter") == std::string::npos, "a slower frame is not a stutter");
@@ -149,6 +156,7 @@ int main()
           "turned off: the summary, then off");
     Frames(100, 16.7);
     Check(Logged().empty(), "nothing while off again");
+    Check(d3_why_on() == 0, "the why timers stop with the log");
 
     g_on = true;
     Frames(50, 8.0);

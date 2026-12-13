@@ -5,6 +5,9 @@
 
 // The mods' settings (d3_mod_*), so a mod's patched line can ask for one without declaring it.
 #include "d3_mod_settings.h"
+// The frame-pacing log's "why" timers (D3WhyScope, d3_why_push/pop), so a patched line can time
+// the work that stalls frames.
+#include "d3_why.h"
 
 #ifdef __cplusplus
 // All followers at once (src/mods/followers.cpp, setting all_followers; issue #107), for the

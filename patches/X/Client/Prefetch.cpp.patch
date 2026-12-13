@@ -47,3 +47,24 @@ mapSNOToDynRunInfo.SetHashTableSize_Tracked(0x10000)
 @@ replace
     SNO D3ModHideoutSource(SNO); uint32 dwIndex = D3ModHideoutSource(sno);
 @@ end
+
+# The frame-pacing log's "why" (src/compat/d3_why.h): the main thread's active waits for files
+# (an area's, an actor's) are counted as "waiting for an area to load", less the file reads and
+# other timed work inside them. Off unless the log is on. On the original's lines.
+@@ patch port
+@@ find
+void Prefetch::BeginActiveWait()
+{
+@@ replace
+void Prefetch::BeginActiveWait()
+{ d3_why_push();
+@@ end
+
+@@ patch port
+@@ find
+void Prefetch::EndActiveWait()
+{
+@@ replace
+void Prefetch::EndActiveWait()
+{ d3_why_pop(D3_WHY_AREA);
+@@ end

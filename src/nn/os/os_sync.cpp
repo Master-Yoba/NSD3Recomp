@@ -16,6 +16,7 @@
 // over and over cannot keep a waiting one out (issue 291's loader, behind a loop asking
 // under the prefetcher's mutex).
 #include "os_types.h"
+#include "compat/d3_why.h"
 
 #include <errno.h>
 #include <time.h>
@@ -89,10 +90,13 @@ template <class Event> bool TryWait(Event * e)
 template <class Event> void Wait(Event * e)
 {
     Guard g(e);
+    // Timed only when it has to wait, for the frame-pacing log's "why" (src/compat/d3_why.h).
+    const double began = e->signaled ? 0 : d3_why_begin();
     while (!e->signaled)
     {
         g.Wait();
     }
+    d3_why_end(D3_WHY_WAIT, began);
     if (e->autoClear)
     {
         e->signaled = false;
@@ -178,14 +182,26 @@ void LockMutex(MutexType * m)
     }
     // Locks are held briefly (an allocation): spin a little before parking, unless a parked
     // thread has waited too long.
+    // The frame-pacing log's "why" (src/compat/d3_why.h) times the wait from the first try that
+    // fails: a lock taken at once costs nothing more.
+    double began = 0;
     for (int i = 0; i < 200 && !Starving(m); i++)
     {
         if (__atomic_load_n(&m->owner, __ATOMIC_RELAXED) == nullptr && TakeMutex(m, self))
         {
             m->nestCount = 1;
+            d3_why_end(D3_WHY_LOCK, began);
             return;
         }
+        if (i == 0)
+        {
+            began = d3_why_begin();
+        }
         SpinPause();
+    }
+    if (began == 0)
+    {
+        began = d3_why_begin();     // (a starving waiter kept it from spinning)
     }
     // Park. The waiter count goes up before the next try, and UnlockMutex frees the owner
     // before it reads the count (both sequentially consistent), so either the try sees the
@@ -215,6 +231,7 @@ void LockMutex(MutexType * m)
     }
     __atomic_sub_fetch(&m->waiters, 1, __ATOMIC_SEQ_CST);
     m->nestCount = 1;
+    d3_why_end(D3_WHY_LOCK, began);
 }
 
 bool TryLockMutex(MutexType * m)
@@ -282,10 +299,12 @@ void FinalizeSemaphore(SemaphoreType *)
 void AcquireSemaphore(SemaphoreType * s)
 {
     Guard g(s);
+    const double began = s->count == 0 ? d3_why_begin() : 0;
     while (s->count == 0)
     {
         g.Wait();
     }
+    d3_why_end(D3_WHY_WAIT, began);
     s->count--;
 }
 
@@ -329,10 +348,12 @@ void AcquireReadLock(ReaderWriterLockType * l)
 {
     ThreadType * self = GetCurrentThread();
     Guard g(l);
+    const double began = l->writer && l->writer != self ? d3_why_begin() : 0;
     while (l->writer && l->writer != self)
     {
         g.Wait();
     }
+    d3_why_end(D3_WHY_LOCK, began);
     l->readers++;
 }
 
@@ -352,10 +373,12 @@ void AcquireWriteLock(ReaderWriterLockType * l)
         l->writeNest++;
         return;
     }
+    const double began = l->writer || l->readers ? d3_why_begin() : 0;
     while (l->writer || l->readers)
     {
         g.Wait();
     }
+    d3_why_end(D3_WHY_LOCK, began);
     l->writer = self;
     l->writeNest = 1;
 }

@@ -10,9 +10,14 @@
 //     the stutters, how a frame's time splits between the game's work, the GPU and waiting,
 //     and the shaders and pipelines made and files read meanwhile;
 //   - one for each stutter (a frame over twice the recent median and 8 ms over it), with what
-//     was made or read during that frame; at most 10 every 10 seconds;
+//     was made or read during that frame and why it was slow (time the main thread and the
+//     drawing thread spent waiting on locks, reading files, preparing textures and so on:
+//     src/compat/d3_why.h); at most 10 every 10 seconds;
 //   - a summary since it was turned on every minute, when it is turned off and when the game
 //     closes: percentiles, the slowest frames and a count of frames by length.
+// With the setting at 2 ("On, with hitch snapshots", D3_FRAME_LOG=2) a main-thread frame of
+// 250 ms or more also gets "hitch:" lines with the functions it spent its time in
+// (src/host/hitch.cpp).
 // Times are seconds since the game started, as in the log's "startup:" lines. Nothing in it
 // names the player, the computer or a folder.
 #pragma once

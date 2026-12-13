@@ -105,10 +105,11 @@
       "defaults": { "fps": "0" }
     },
     {
-      "id": "frame_log", "label": "Frame pacing log", "group": "Display", "help": "Writes frame times and stutters to the game's log (logs/d3.log), to attach to a bug report about stutter.",
+      "id": "frame_log", "label": "Frame pacing log", "group": "Display", "help": "Writes frame times, stutters and why they happened to the game's log (logs/d3.log), to attach to a bug report about stutter. With hitch snapshots it also logs what the game was doing during long hitches.",
       "choices": [
         { "label": "Off", "set": { "frame_log": "0" } },
-        { "label": "On", "set": { "frame_log": "1" } }
+        { "label": "On", "set": { "frame_log": "1" } },
+        { "label": "On, with hitch snapshots", "set": { "frame_log": "2" } }
       ],
       "defaults": { "frame_log": "0" }
     },

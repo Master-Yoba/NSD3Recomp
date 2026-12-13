@@ -83,3 +83,13 @@ void CGameInitializeGame(const GameParams & tParams) {
 @@ replace
     Console::UpdateTargetDebugging(); { void D3ModHideoutBuilderDraw(); D3ModHideoutBuilderDraw(); }
 @@ end
+
+# The frame-pacing log's "why" (src/compat/d3_why.h): a frame that runs more than one game tick
+# (after a stall, to catch the clock up) counts the extra ticks' share of the simulation as
+# "running extra game ticks". Off unless the log is on.
+@@ patch port
+@@ find
+        sUpdateSimulation(dwClientUpdateCount, dwClientClockUpdateCount, flClientDeltaTime);
+@@ replace
+        { double fD3Why = dwClientUpdateCount > 1 ? d3_why_begin() : 0; sUpdateSimulation(dwClientUpdateCount, dwClientClockUpdateCount, flClientDeltaTime); d3_why_end_part(D3_WHY_CATCHUP, fD3Why, dwClientUpdateCount - 1, dwClientUpdateCount); }
+@@ end
