@@ -8,10 +8,10 @@
 // A mutex is taken and given back with atomic operations on its owner, and only a thread
 // that has to wait goes to the shared table (issue 304). Going through the table on every
 // lock and unlock, as at first, made the game's heap (one mutex, taken on every allocation
-// by the main thread, the job workers, the server and the renderer) the biggest cost of
-// the hitches entering a game and arriving in an area: about 60% of their time on the test
-// PC, mostly threads put to sleep and woken on the table's host mutexes, and unrelated
-// locks sharing an entry of the table waited on each other. A thread that has waited over a
+// by the main thread, the job workers, the server and the renderer) cost the main thread
+// about 5-15% of the hitches entering a game and arriving in an area on the test PC, more
+// on a busy one: threads were put to sleep and woken on the table's host mutexes, and
+// unrelated locks sharing an entry of the table waited on each other. A thread that has waited over a
 // millisecond is let go first (the others park behind it), so a thread taking the mutex
 // over and over cannot keep a waiting one out (issue 291's loader, behind a loop asking
 // under the prefetcher's mutex).
