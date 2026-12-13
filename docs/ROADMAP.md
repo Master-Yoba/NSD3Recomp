@@ -7,7 +7,62 @@ own computer from their Switch copy; iOS is sideload only and will never be on t
 as it is.
 
 
-## Latest release: v0.4.54
+## Latest release: v0.4.55
+
+Released on 2026-12-13. New since v0.4.54:
+
+- **Smoother play after hitches and on slow drives** (for
+  [#304](https://github.com/loremipsum1077/NSD3Recomp/issues/304)). Three changes aimed at the
+  short speed-ups and freezes after loads:
+  - The world now holds after a few frames' time instead of 250 ms, and a leftover gap in a local
+    game is closed at once instead of fast-forwarded, so the game no longer runs fast for a few
+    seconds after a short hitch
+    ([#358](https://github.com/loremipsum1077/NSD3Recomp/pull/358)).
+  - The game's locks are cheaper when free and fair when busy, which cut the main thread's lock
+    waits in long frames by about half, more on a busy PC
+    ([#364](https://github.com/loremipsum1077/NSD3Recomp/pull/364)).
+  - Small game files (up to 8 MB) are read whole when opened, and the last 64 MB of them stay in
+    memory. On a slow drive the worst loading frame dropped from about 850 ms to 500 ms, and the
+    freezes on the start screen and just before a loading screen are gone
+    ([#367](https://github.com/loremipsum1077/NSD3Recomp/pull/367)). Saves and the hideout are
+    still read from the drive as before.
+
+  Thanks to RondoBlaz for the report and the logs.
+- **Auto-cast skills mod**
+  ([#365](https://github.com/loremipsum1077/NSD3Recomp/pull/365), for
+  [#313](https://github.com/loremipsum1077/NSD3Recomp/issues/313)). Mods > Auto-cast Skills (on the Mods menu) lets
+  each skill slot cast by itself: When ready (off cooldown), Before buff ends, or Every few
+  seconds (for gear like the Elusive Ring). It casts the same way as pressing the button, and
+  holds off in town (unless allowed), in menus, while paused and while a Town Portal is cast. Off
+  by default; also on the F10 overlay. Thanks to RondoBlaz for the request.
+- **Classless hero (experimental)**
+  ([#361](https://github.com/loremipsum1077/NSD3Recomp/pull/361), for
+  [#299](https://github.com/loremipsum1077/NSD3Recomp/issues/299)). On the new Mods >
+  Experimental page. A hero keeps its class, gear and paragon but can put any class's active
+  skills on its bar; the Skills menu pages round all seven classes. Other classes' skills use the
+  hero's own resource at a scaled cost and play with the nearest animation the hero has, so some
+  look stiff. Off by default. Thanks to gpdxd7302-sudo for the request.
+- **Angelic Crucible re-rolls sanctified items**
+  ([#359](https://github.com/loremipsum1077/NSD3Recomp/pull/359), for
+  [#353](https://github.com/loremipsum1077/NSD3Recomp/issues/353)). The crucible's list now
+  includes items already sanctified, as on PC. Using it again re-rolls the item and its one
+  sanctified power. Thanks to WeaponsLeft for the request.
+- **Lower seasons work after higher ones**
+  ([#363](https://github.com/loremipsum1077/NSD3Recomp/pull/363), for
+  [#339](https://github.com/loremipsum1077/NSD3Recomp/issues/339)). After playing a higher season,
+  picking a lower one (for example 1 after 37) showed heroes as Non-Seasonal and Start refused.
+  With the season mod on, any change of season, up or down, now rolls the save over as a new
+  season did online. Thanks to Davb37 for the report.
+- **Stutter diagnostics** ([#362](https://github.com/loremipsum1077/NSD3Recomp/pull/362)). The
+  frame pacing log (Options > Video) now has Off, On, and On + snapshots. Stutter lines say why
+  the frame was slow (locks, files, area loads, textures, shaders, GPU, catch-up ticks), and
+  snapshots name the functions behind main-thread hitches of 250 ms or more. Off by default; it
+  helps when we ask for a log. Details in [docs/DIAGNOSTICS.md](DIAGNOSTICS.md).
+- **Developers:** `tools/smoothness` (a fixed route plus a compare script) for measuring
+  stutter between builds ([#362](https://github.com/loremipsum1077/NSD3Recomp/pull/362)).
+- The decomp's dev is now bf5f0a6 (was b4b8ed2): Astra's matching work (decomp PRs 105 to 118).
+
+## v0.4.54
 
 Released on 2026-12-12. New since v0.4.53:
 
