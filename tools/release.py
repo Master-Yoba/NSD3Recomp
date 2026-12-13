@@ -905,6 +905,31 @@ def check(args):
           flush=True)
 
 
+def switch_extras(args, data, pack):
+    """The Switch edition's own content (the amiibo row's Legendary Portal Device) for this PS4
+    game, from the player's Switch copy (--switch-extras, or the Switch game set up beside it):
+    tools/switch/switchextras.py writes only the files the PS4 copy lacks into the pack, listed
+    in its own manifest (issue 345). It takes seconds, so it runs at each setup; a failure is
+    reported and the setup goes on without them."""
+    copy = getattr(args, "switch_extras", None)
+    if not copy:
+        return
+    if is_nup(copy):
+        # The Switch game set up beside this one unpacked it (unpack_nup); use that.
+        unpacked = sorted((data.parent / "switch" / NUP_FOLDER).glob("*/romfs"))
+        if not unpacked:
+            say("The Switch-only content needs your Switch copy unpacked: set up the Switch game first, "
+                "or give its extracted folder. Going on without it.")
+            return
+        copy = str(unpacked[-1].parent)
+    command = [sys.executable, ROOT / "tools" / "switch" / "switchextras.py", "--switch", copy, "--out", pack]
+    for folder in copy_folders(args.game, args.update):
+        command += ["--ps4", folder]
+    say(f"Adding the Switch edition's own content from {copy}.")
+    if not mp.run(command):
+        say("Could not add the Switch-only content (the lines above say why); the game is set up without it.")
+
+
 def prepare(args):
     data = pathlib.Path(args.data).resolve()
     data.mkdir(parents=True, exist_ok=True)
@@ -937,6 +962,7 @@ def prepare(args):
         mp.compact_pack(data / "pack")
         # Listed again all the same: a game an older release linked drops its links (#132).
         link_archives(folders)
+        switch_extras(args, data, data / "pack")
         progress.stage(1.0, 1.0, "Already built")
         return
 
@@ -989,6 +1015,7 @@ def prepare(args):
         mp.run = original_run
     if not ok or not exe.exists():
         raise Stop("The setup stopped: the lines above say why.")
+    switch_extras(args, data, pack)
     built.write_text(stamp(folders))
     progress.stage(1.0, 1.0, "Ready to play")
 
@@ -1142,6 +1169,11 @@ def prepare_games(args):
                    f"--expect={kind}", f"--input={kind}"]
         if kind == "ps4" and args.update:
             command.append(f"--update={args.update}")
+        # The PS4 game takes the Switch edition's own content from the Switch copy set up with
+        # it, or the one given for that (issue 345).
+        extras = args.switch_extras or args.switch
+        if kind == "ps4" and extras:
+            command.append(f"--switch-extras={extras}")
         if args.server:
             command.append("--server")
         say(f"Setting up the {GAMES[kind]} game from {copy}.")
@@ -1180,6 +1212,9 @@ def main():
                                      "(RecompLauncher's Switch game)")
     ap.add_argument("--ps4", help="with --prepare, in place of --game: your PS4 copy, built into <data>/ps4 "
                                   "(RecompLauncher's PS4 game)")
+    ap.add_argument("--switch-extras", help="with a PS4 copy: your Switch copy (exefs/ and romfs/, 2.7.7), from which "
+                                            "the Switch edition's own content (the amiibo Portal Device) is added "
+                                            "to the PS4 game (tools/switch/switchextras.py); optional")
     ap.add_argument("--input", default="game", help=argparse.SUPPRESS)   # the copy's input id in wrong-input lines
     ap.add_argument("--server", action="store_true",
                     help="with --prepare: also build the copy that hosts an online server (docs/HOSTING.md); "

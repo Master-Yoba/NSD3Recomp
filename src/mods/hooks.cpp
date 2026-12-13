@@ -22,6 +22,7 @@ void D3ModEventsUpdate();  // src/mods/events.cpp
 #endif
 #if D3_HOOK_LOOSE
 const char * D3ModLooseString(SNO snoStringList, const char * szLabel);  // src/mods/loose_files.cpp
+const char * D3ModLooseStringHash(SNO snoStringList, uint32 uHash);     // src/mods/loose_files.cpp
 #endif
 #if D3_HOOK_HIDEOUT
 const char * D3ModHideoutString(SNO snoStringList, const char * szLabel);  // src/mods/hideout.cpp
@@ -86,6 +87,19 @@ const char * D3ModString(SNO snoStringList, const char * szLabel)
         szText = D3ModHideoutString(snoStringList, szLabel);
     }
 #endif
+    return szText;
+}
+
+// A string-list lookup by label hash that the list itself could not answer: a mod's own text,
+// or NULL for the game's "missing string" text.
+const char * D3ModStringHash(SNO snoStringList, uint32 uHash)
+{
+    const char * szText = NULL;
+#if D3_HOOK_LOOSE
+    szText = D3ModLooseStringHash(snoStringList, uHash);
+#endif
+    (void)snoStringList;
+    (void)uHash;
     return szText;
 }
 

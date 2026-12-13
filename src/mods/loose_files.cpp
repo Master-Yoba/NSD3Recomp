@@ -46,6 +46,15 @@
 // index into the texture's frames (TextureDefinition.ptFrame). They are found before the
 // game's own (src/mods/controller_icons.cpp, D3ModIconsImage, asks D3ModLooseImage).
 //
+// A label in strings.txt written as # and eight hex digits (#1a2b3c4d) is the hash the game
+// makes of a label (XHashKey): the console's string lists keep only that, so text taken from
+// them has no label to write. It answers both the game's look-ups by label and by hash.
+//
+// Add-ons: switchextras-index.txt, switchextras-icons.txt and switchextras-strings[.<locale>].txt
+// are read after the folder's own, in the same formats. tools/switch/switchextras.py writes
+// them (the Switch edition's own content for a PS4-data build, issue 345), so the PS4 pack, which
+// writes index.txt, and that tool each keep their own.
+//
 // The brawler in New Tristram (PVP_Dueling_NPC) sends heroes to the dueling world,
 // PVP_Duel_Small. When the folder has ported 1.0 arenas, he sends them to those instead,
 // taking each in turn from a random one: the arenas arenas.txt marks with 1 (tools/port10
@@ -755,11 +764,50 @@ struct LooseArena
 static std::vector<LooseArena> sArenaList;
 static std::vector<std::string> sArenas;  // Nek's rotation
 
-// strings.txt and the game's language's strings.<locale>.txt: "<sno>\t<label>" -> text.
+// strings.txt and the game's language's strings.<locale>.txt: "<sno>\t<label>" -> text. A label
+// written as # and eight hex digits is the hash the game makes of a label (XHashKey, the key the
+// console's string lists keep instead of the label): (sno << 32 | hash) -> text.
 static std::unordered_map<std::string, std::string> sStrings;
 static std::unordered_map<std::string, std::string> sLocaleStrings;
+static std::unordered_map<uint64_t, std::string> sHashStrings;
+static std::unordered_map<uint64_t, std::string> sLocaleHashStrings;
 
-static void sReadStrings(const std::string & sPath, std::unordered_map<std::string, std::string> & map)
+// The add-ons whose text files sit beside the folder's own: index.txt, icons.txt and strings.txt
+// are read, then switchextras-index.txt and the rest (tools/switch/switchextras.py, the Switch
+// edition's own content for a PS4-data build, issue 345), so a tool that rewrites one set leaves
+// the other alone.
+static const char * const kLooseAddOns[] = {"", "switchextras-"};
+
+// XHashKey<LPCSTR> (X/Sigma/RefString.cpp), the hash a string list keeps for each label.
+static uint32_t sLabelHash(const char * sz)
+{
+    uint32_t h = 0;
+    while (*sz)
+    {
+        h = h * 33 + (uint32_t)(int32_t)(signed char)*sz++;
+    }
+    return h;
+}
+
+// A string strings.txt gives by label hash, or NULL.
+const char * D3ModLooseStringHash(SNO snoStringList, uint32 uHash)
+{
+    if (sHashStrings.empty() && sLocaleHashStrings.empty())
+    {
+        return NULL;
+    }
+    const uint64_t uKey = (uint64_t)(uint32_t)snoStringList << 32 | uHash;
+    auto it = sLocaleHashStrings.find(uKey);
+    if (it != sLocaleHashStrings.end())
+    {
+        return it->second.c_str();
+    }
+    it = sHashStrings.find(uKey);
+    return it != sHashStrings.end() ? it->second.c_str() : NULL;
+}
+
+static void sReadStrings(const std::string & sPath, std::unordered_map<std::string, std::string> & map,
+                         std::unordered_map<uint64_t, std::string> & mapHashed)
 {
     FILE * f = fopen(sPath.c_str(), "r");
     if (!f)
@@ -792,7 +840,17 @@ static void sReadStrings(const std::string & sPath, std::unordered_map<std::stri
                 sText += c;
             }
             unsigned long uSno = strtoul(sLine.c_str(), NULL, 10);
-            map[std::to_string(uSno) + "\t" + sLine.substr(uTab + 1, uText - uTab - 1)] = sText;
+            std::string sLabel = sLine.substr(uTab + 1, uText - uTab - 1);
+            if (sLabel.size() == 9 && sLabel[0] == '#')
+            {
+                // A label known only by its hash (the console's lists keep no label text).
+                uint32_t uHash = (uint32_t)strtoul(sLabel.c_str() + 1, NULL, 16);
+                mapHashed[(uint64_t)(uint32_t)uSno << 32 | uHash] = sText;
+            }
+            else
+            {
+                map[std::to_string(uSno) + "\t" + sLabel] = sText;
+            }
         }
         sLine.clear();
     }
@@ -843,6 +901,13 @@ bool D3ModLooseImage(int eCollection, uint32 hImage, SNO & snoTexture, int32 & n
 // a ported arena (the arena's own), or NULL for the game's.
 const char * D3ModLooseString(SNO snoStringList, const char * szLabel)
 {
+    if (szLabel)
+    {
+        if (const char * szHashed = D3ModLooseStringHash(snoStringList, sLabelHash(szLabel)))
+        {
+            return szHashed;
+        }
+    }
     if (szLabel && (!sStrings.empty() || !sLocaleStrings.empty()))
     {
         std::string sKey = std::to_string((uint32)snoStringList) + "\t" + szLabel;
@@ -906,6 +971,38 @@ LPCSTR D3ModDuelWorld(LPCSTR szWorldName)
 // buttons (src/host/window.cpp), as the PS4's help text and button pictures name them.
 extern "C" void d3_set_ps4_data(void) __attribute__((weak));  // src/host/window.h
 
+// Adds the files an index (index.txt, switchextras-index.txt) names to the game's list.
+// Returns how many.
+static int sReadIndex(const std::string & sPath)
+{
+    FILE * f = fopen(sPath.c_str(), "r");
+    if (!f)
+    {
+        return 0;
+    }
+    int nAdded = 0;
+    char szLine[512];
+    while (fgets(szLine, sizeof szLine, f))
+    {
+        szLine[strcspn(szLine, "\r\n")] = 0;
+        int nGroup = 0;
+        unsigned int uGuid = 0;
+        int nNameAt = 0;
+        if (szLine[0] == '#' || sscanf(szLine, "%d %u %n", &nGroup, &uGuid, &nNameAt) < 2 || !szLine[nNameAt])
+        {
+            continue;
+        }
+        SNOFileAddEntry(SNOTOC::TT_CORE, (SNOGroup)nGroup, uGuid, szLine + nNameAt);
+        nAdded++;
+        if (nGroup == WORLD_SNO && strncasecmp(szLine + nNameAt, "PvP_", 4) == 0)
+        {
+            sArenaList.push_back({szLine + nNameAt, uGuid, true, ""});
+        }
+    }
+    fclose(f);
+    return nAdded;
+}
+
 // Once the game's file list is read: add the files index.txt names. Returns bRead unchanged.
 BOOL D3ModLooseRegister(BOOL bRead)
 {
@@ -928,32 +1025,13 @@ BOOL D3ModLooseRegister(BOOL bRead)
     {
         return bRead;
     }
-    FILE * f = fopen((sFolder + "/index.txt").c_str(), "r");
     int nAdded = 0;
-    if (f)
+    for (const char * szPrefix : kLooseAddOns)
     {
-        char szLine[512];
-        while (fgets(szLine, sizeof szLine, f))
-        {
-            szLine[strcspn(szLine, "\r\n")] = 0;
-            int nGroup = 0;
-            unsigned int uGuid = 0;
-            int nNameAt = 0;
-            if (szLine[0] == '#' || sscanf(szLine, "%d %u %n", &nGroup, &uGuid, &nNameAt) < 2 || !szLine[nNameAt])
-            {
-                continue;
-            }
-            SNOFileAddEntry(SNOTOC::TT_CORE, (SNOGroup)nGroup, uGuid, szLine + nNameAt);
-            nAdded++;
-            if (nGroup == WORLD_SNO && strncasecmp(szLine + nNameAt, "PvP_", 4) == 0)
-            {
-                sArenaList.push_back({szLine + nNameAt, uGuid, true, ""});
-            }
-        }
-        fclose(f);
+        nAdded += sReadIndex(sFolder + "/" + szPrefix + "index.txt");
     }
     // arenas.txt: <world>\t<1 if Nek sends heroes there>\t<name>, one arena per line.
-    f = fopen((sFolder + "/arenas.txt").c_str(), "r");
+    FILE * f = fopen((sFolder + "/arenas.txt").c_str(), "r");
     if (f)
     {
         for (LooseArena & a : sArenaList)
@@ -993,17 +1071,22 @@ BOOL D3ModLooseRegister(BOOL bRead)
     {
         fprintf(stderr, "loose: %zu arenas, %zu in Nek's rotation\n", sArenaList.size(), sArenas.size());
     }
-    sReadImages(sFolder + "/icons.txt");
+    const std::string sLocale = XLocaleToString(UnicodeText::GetCurrentLocale());
+    for (const char * szPrefix : kLooseAddOns)
+    {
+        const std::string sBase = sFolder + "/" + szPrefix;
+        sReadImages(sBase + "icons.txt");
+        sReadStrings(sBase + "strings.txt", sStrings, sHashStrings);
+        sReadStrings(sBase + "strings." + sLocale + ".txt", sLocaleStrings, sLocaleHashStrings);
+    }
     if (!sImages.empty())
     {
         fprintf(stderr, "loose: %zu pictures from icons.txt\n", sImages.size());
     }
-    sReadStrings(sFolder + "/strings.txt", sStrings);
-    sReadStrings(sFolder + "/strings." + XLocaleToString(UnicodeText::GetCurrentLocale()) + ".txt", sLocaleStrings);
-    if (!sStrings.empty() || !sLocaleStrings.empty())
+    if (!sStrings.empty() || !sLocaleStrings.empty() || !sHashStrings.empty() || !sLocaleHashStrings.empty())
     {
-        fprintf(stderr, "loose: %zu strings (%zu for %s)\n", sStrings.size(), sLocaleStrings.size(),
-                XLocaleToString(UnicodeText::GetCurrentLocale()));
+        fprintf(stderr, "loose: %zu strings (%zu for %s)\n", sStrings.size() + sHashStrings.size(),
+                sLocaleStrings.size() + sLocaleHashStrings.size(), sLocale.c_str());
     }
     fprintf(stderr, "loose: files from %s (%d added by index.txt)\n", sFolder.c_str(), nAdded);
     return bRead;
