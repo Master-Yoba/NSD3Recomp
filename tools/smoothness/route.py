@@ -49,6 +49,16 @@ def wait_for_room():
         time.sleep(30)
 
 
+def copy_save(source, target):
+    """A fresh copy of the test save. A copy from a network share keeps the share's Hidden mark
+    on the save's marker file, which the game then cannot rewrite as it upgrades the save (it
+    refuses the folder and quits), so the marks are cleared."""
+    shutil.rmtree(target, ignore_errors=True)
+    shutil.copytree(source, target)
+    if os.name == "nt":
+        subprocess.run(["attrib", "-h", "-r", "-s", str(target / "*"), "/s", "/d"], capture_output=True, check=False)
+
+
 def burn(stop):
     while not stop.is_set():
         sum(i * i for i in range(10000))
@@ -104,12 +114,16 @@ def main():
     for n in range(1, args.runs + 1):
         for variant in ("quiet", "busy") if args.busy else ("quiet",):
             save = folder / f"save-run{n}-{variant}"
-            shutil.rmtree(save, ignore_errors=True)
-            shutil.copytree(args.save, save)
+            copy_save(args.save, save)
             log = folder / f"run{n}-{variant}.log"
             print(f"{args.label}: run {n} ({variant}), {route.get('seconds', 360)} s", flush=True)
             play(args.exe.resolve(), save.resolve(), route, log, variant, args.snapshots)
             shutil.rmtree(save, ignore_errors=True)
+            if "frames: pacing log on" not in log.read_text(errors="replace"):
+                tail = log.read_text(errors="replace").strip().splitlines()[-5:]
+                print(f"run {n} ({variant}) wrote no frame log: the game did not get going. The end of its log:")
+                print("\n".join(f"    {line}" for line in tail))
+                return 1
             logs.append(log)
     return subprocess.call([sys.executable, str(HERE / "compare.py"), *map(str, logs), "--json", str(folder / "summary.json")])
 

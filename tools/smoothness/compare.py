@@ -20,14 +20,16 @@ import pathlib
 import re
 import sys
 
-STUTTER = re.compile(r"^frames: stutter at [\d.]+ s: ([\d.]+) ms")
+STUTTER = re.compile(r"^frames: stutter at ([\d.]+) s: ([\d.]+) ms")
+TEST_STALL = re.compile(r"^hitch: test stall of \d+ ms at ([\d.]+) s")
 UNLISTED = re.compile(r"^frames: (\d+) more stutters? in those")
 WINDOW = re.compile(r"^frames: ([\d.]+) s: (\d+) frames, .*?; (\d+) stutters?;")
 SUMMARY = re.compile(r"^frames: (?:at exit|since turned on): ([\d.]+) s, (\d+) frames, [\d.]+ a second; median ([\d.]+) ms, "
                      r"99% under ([\d.]+) ms, 99\.9% under ([\d.]+) ms")
 BUCKETS = re.compile(r"^frames: frames by length: (.*)")
 WHY_PART = re.compile(r"([\d.]+) ms ([a-z ]+?)(?:,|$)")
-HITCH = re.compile(r"^hitch: main thread frame of (\d+) ms")
+HITCH = re.compile(r"^hitch: main thread frame of (\d+) ms at ([\d.]+) s")
+FORCED_WITHIN = 1.5     # seconds after a forced stall (D3_TEST_STALL) its frame is shown
 CLOCK_CATCHUP = re.compile(r"predicted server time catching up on (\d+)")
 CLOCK_WAITED = re.compile(r"the world waited for (\d+) stalled frames? \((\d+) ms")
 CLOCK_JUMPED = re.compile(r"the client's clock jumped to the server's (\d+) times?")
@@ -51,7 +53,7 @@ MEASURES = {
 def summarize(paths):
     s = {"runs": 0, "seconds": 0.0, "frames": 0, "stutters": 0, "stutter_ms": 0.0, "frames_50ms": 0, "frames_100ms": 0,
          "frames_250ms": 0, "hitches_250ms": 0, "why_ms": {}, "catchup_frames": 0, "world_waited": 0,
-         "world_waited_ms": 0, "clock_jumps": 0, "median_ms": 0.0, "p99_ms": 0.0, "p999_ms": 0.0}
+         "world_waited_ms": 0, "clock_jumps": 0, "test_stalls": 0, "forced_stutters": 0, "median_ms": 0.0, "p99_ms": 0.0, "p999_ms": 0.0}
     weighted = 0.0
     for path in paths:
         s["runs"] += 1
@@ -69,13 +71,28 @@ def summarize(paths):
                 weighted += seconds
             last_summary = None
 
+        stalls = []
+
+        def forced(at):
+            return any(0 <= at - t <= FORCED_WITHIN for t in stalls)
+
         for line in pathlib.Path(path).read_text(errors="replace").splitlines():
+            m = TEST_STALL.match(line)
+            if m:
+                # The route's own stalls are counted apart, so that a build is compared with
+                # one whose log has none (any build before them) on the same footing.
+                stalls.append(float(m.group(1)))
+                s["test_stalls"] += 1
+                continue
             if line.startswith("frames: pacing log on at") or line.startswith("frames: pacing log off at"):
                 end_session()
                 continue
             m = STUTTER.match(line)
+            if m and forced(float(m.group(1))):
+                s["forced_stutters"] += 1
+                continue
             if m:
-                ms = float(m.group(1))
+                ms = float(m.group(2))
                 s["stutter_ms"] += ms
                 s["frames_50ms"] += ms >= 50
                 s["frames_100ms"] += ms >= 100
@@ -101,7 +118,7 @@ def summarize(paths):
                 continue
             m = HITCH.match(line)
             if m:
-                s["hitches_250ms"] += 1
+                s["hitches_250ms"] += not forced(float(m.group(2)))
                 continue
             if line.startswith("clock: "):
                 for rx, key in ((CLOCK_CATCHUP, "catchup_frames"), (CLOCK_JUMPED, "clock_jumps")):
@@ -113,6 +130,7 @@ def summarize(paths):
                     s["world_waited"] += int(cm.group(1))
                     s["world_waited_ms"] += int(cm.group(2))
         end_session()
+    s["stutters"] = max(0, s["stutters"] - s["forced_stutters"])
     for key in ("median_ms", "p99_ms", "p999_ms"):
         s[key] = round(s[key] / weighted, 2) if weighted else 0.0
     minutes = s["seconds"] / 60 or 1
@@ -124,6 +142,9 @@ def summarize(paths):
 
 def compare(base, cand):
     worse = []
+    if bool(base.get("test_stalls")) != bool(cand.get("test_stalls")):
+        print("note: only one of the two has forced stalls (D3_TEST_STALL); their stutters are left out, but the "
+              "percentiles still include them\n")
     print(f"{'measure':24} {'baseline':>10} {'candidate':>10}")
     for key, (higher_worse, frac, amount) in MEASURES.items():
         b, c = base.get(key, 0), cand.get(key, 0)

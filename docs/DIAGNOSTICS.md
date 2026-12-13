@@ -25,8 +25,10 @@ frames: stutter at 312.40 s: 394.0 ms (typical 16.7 ms; ...); why: main thread 2
 The kinds (src/compat/d3_why.h) are: waiting on locks, waiting on other threads, reading files,
 waiting for an area to load, preparing textures, making shaders and pipelines, waiting for the
 GPU, and running extra game ticks (catching the clock up after a stall). Timers nest, and an outer
-one counts only what its inner ones did not, so the kinds add up to no more than the frame. What
-is left over is the game's own work.
+one counts only what its inner ones did not. Time is booked when a timer ends, against the frame
+shown then: a long wait that began frames earlier (behind a loading screen, say) can make one
+line's "why" longer than its frame. Otherwise what is left over is the game's own work. When the
+main thread stalls, the drawing thread shows the same time as "waiting on other threads".
 
 To time something new, wrap it: `{ D3WhyScope why(D3_WHY_FILE); ... }` (host code includes
 `compat/d3_why.h`; patched game lines have it already).
@@ -44,7 +46,7 @@ hitch:    71% in,  64% itself  d3.exe+0x4c0d10
 ```
 
 The offsets belong to the build that wrote the log. `tools/hitch_symbols.py <d3.log> <that d3.exe>`
-names them. Windows suspends the main thread just long enough to copy its stack; Linux and macOS
+names them (file names only, no folders). Windows suspends the main thread just long enough to copy its stack; Linux and macOS
 interrupt it with SIGPROF. Not on Android or iOS. At most 20 hitches a minute are logged.
 
 ## Smoothness route

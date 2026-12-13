@@ -39,3 +39,19 @@ void Impl::InitializeForApp()
 @@ replace
     D3WhyScope tD3Why(D3_WHY_AREA); s_tPreloadImpl.WaitForClientScene(snoScene);
 @@ end
+
+# The same for a preload task's wait (sWaitOnEvent: a scene's files as it is revealed, 99% of a
+# 582 ms hitch entering a rift on the test PC); its event waits are the game's own timed ones,
+# which the nn::os timers don't see. Counted as "waiting for an area to load".
+@@ patch port
+@@ find
+    SNOName * ptSNONameWaitReason)
+{
+
+    Blizzard::Time::Microsecond dwStartedUS = Blizzard::Time::Microseconds();
+@@ replace
+    SNOName * ptSNONameWaitReason)
+{
+
+    D3WhyScope tD3Why(D3_WHY_AREA); Blizzard::Time::Microsecond dwStartedUS = Blizzard::Time::Microseconds();
+@@ end

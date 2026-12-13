@@ -38,7 +38,7 @@ def image_base(exe: pathlib.Path) -> int:
 def symbolize(exe: pathlib.Path, offsets, tool: str):
     base = image_base(exe)
     addresses = [hex(base + o) for o in offsets]
-    out = subprocess.run([tool, "--obj", str(exe), "--functions=linkage", "--demangle", "--relativenames"],
+    out = subprocess.run([tool, "--obj", str(exe), "--functions=linkage", "--demangle", "--basenames"],
                          input="\n".join(addresses) + "\n", capture_output=True, text=True, check=False).stdout
     blocks = [b.strip().splitlines() for b in out.strip().split("\n\n")]
     names = {}
