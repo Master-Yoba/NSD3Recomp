@@ -630,38 +630,48 @@ the stash. Choose mods in the game.
 - **Auto salvage** (settings `auto_salvage` and `salvage_filters`, on the Gameplay page; issue
   378): items a hero picks up, by walking over them or by pressing to pick up, are salvaged at once,
   as at the blacksmith. The materials, any gems in its sockets and Forgotten Souls come back as
-  usual. Pairs well with **Pick up everything**. Two ways to choose what goes, which add up:
+  usual. Pairs well with **Pick up everything**. Two ways to choose what goes:
   - **Auto salvage** salvages grey and white items, up to blue, or up to yellow. It never
-    salvages legendary or set items.
-  - **Salvage filters** also salvages what any turned-on filter in `salvage.txt`, in the save
-    folder, matches. The file is read again when it changes, so filters can be edited and
-    switched on or off while the game runs. Each filter has a name in brackets, then rules, all of
-    which an item must meet:
+    salvages legendary, set, ancient or primal items.
+  - **Salvage filters** reads `salvage.txt`, in the save folder, which works like a Path of Exile
+    loot filter: blocks of rules, read from the top, where the first turned-on block an item meets
+    decides. A **Keep** block keeps what it matches, so a Keep above a broad Salvage block (or above
+    the Auto salvage row, which is asked only when no block matched) protects those items. The file
+    is read again when it changes, so blocks can be edited and switched on or off while the game
+    runs. A block starts with `Salvage` or `Keep` and an optional name; the lines under it are its
+    rules, all of which an item must meet:
 
     ```
     # Comments start with #.
-    [Low blues and yellows]
-    on                              # or off
-    quality = magic, rare           # inferior, normal, magic, rare, legendary, set
-    level below = 70                # the item's required level is under 70
+    Keep Anything with crit damage
+    affix = Crit_Damage_Percent         # has any of these affixes (the game's affix names)
 
-    [Spare jewellery for other classes]
-    on
-    quality = legendary
-    type = Ring, Amulet             # the game's item type names (Weapon, Armor, Jewelry, Sword,
-                                    # Helm, Boots...); a type's children count
-    not type = Belt
-    class = other                   # only items this hero's class can't use (mine: only ones it can)
-    sockets below = 1               # fewer than 1 socket
-    affix = Crit_Damage_Percent     # has any of these affixes (the game's affix names)
-    not affix = Attacks_Per_Second_Percent
-    ancient = yes                   # also ancient items (primal = yes: primal ones too)
+    Keep Good rings
+    type = Ring
+    ancient = only                      # only ancient or primal items
+
+    Salvage Low blues and yellows
+    quality = magic, rare               # inferior, normal, magic, rare, legendary, set
+    level < 70                          # required level: <, <=, >, >=, = or !=
+
+    Salvage Legendaries for other classes
+    quality = legendary, set
+    class = other                       # items this hero's class can't use (mine: ones it can)
+    type != Ring, Amulet                # the game's item type names (Weapon, Armor, Jewelry,
+                                        # Sword, Helm, Boots...); a type's children count
+    sockets = 0                         # sockets, compared like level
+
+    Salvage Switched off for now
+    off                                 # a block that is off is skipped
+    quality = rare
     ```
 
-    Other rules: `level at least = N`. A filter with no `quality` line skips legendary and set
-    items. Ancient and primal items are kept unless the filter that matches says `ancient = yes`
-    or `primal = yes`. Starting the game with `D3_SALVAGE_LOG=1` logs every item picked up, with
-    its item types, quality and affix names, and whether it was kept, which helps when writing
+    `ancient` takes `no`, `yes` (ancient but not primal), `primal` (both), `only` (ancient or
+    primal only) or `only primal`. In a Salvage block, with no `quality` line legendary and set items
+    don't match, and with no `ancient` line ancient and primal items don't match, so they are never
+    salvaged by accident. A Keep block matches every quality and ancient rank unless it says
+    otherwise. Starting the game with `D3_SALVAGE_LOG=1` logs every item picked up, with its item
+    types, quality and affix names, and which block or row decided, which helps when writing
     filters.
 
   Salvaged items are gone for good. Items the game won't salvage (vendor-bought, potions, quest

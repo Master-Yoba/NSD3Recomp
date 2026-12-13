@@ -1,39 +1,50 @@
 // Auto salvage (issue 378): items a hero picks up are salvaged at once, as at the blacksmith,
-// when they match what the player chose. Two ways to choose, which add up:
+// when they match what the player chose. Two ways to choose:
 //
 //   auto_salvage      (Mods > Gameplay > "Auto salvage") 1 salvages grey and white items, 2 also
-//                     blue (magic) ones, 3 also yellow (rare) ones. Legendary and set items are
-//                     never salvaged by this row.
-//   salvage_filters   (Mods > Gameplay > "Salvage filters") also salvages what any turned-on
-//                     filter in <save folder>/salvage.txt matches. The file is read again when it
-//                     changes, so filters can be edited and switched while the game runs.
+//                     blue (magic) ones, 3 also yellow (rare) ones. Legendary, set, ancient and
+//                     primal items are never salvaged by this row.
+//   salvage_filters   (Mods > Gameplay > "Salvage filters") reads Keep and Salvage blocks from
+//                     <save folder>/salvage.txt, asked before the row. The file is read again when
+//                     it changes, so blocks can be edited and switched while the game runs.
 //
-// salvage.txt holds any number of named filters. Each starts with its name in brackets; the lines
-// under it are its rules, all of which an item must meet:
+// salvage.txt works like a Path of Exile loot filter: blocks of rules, read from the top, and the
+// first turned-on block an item meets decides. A Keep block keeps what it matches, so a Keep above
+// a broad Salvage block protects items from it (and from the Auto salvage row). An item no block
+// matches falls to the Auto salvage row. A block starts with Salvage or Keep (and an optional
+// name), or with a name in brackets (a Salvage block); the lines under it are its rules, all of
+// which an item must meet:
 //
 //     # Comments start with #.
-//     [Low blues and yellows]
-//     on                              # or off: a filter that is off is skipped
-//     quality = magic, rare           # inferior, normal, magic, rare, legendary, set
-//     level below = 70                # the item's required level is under 70
+//     Keep Anything with crit damage
+//     affix = Crit_Damage_Percent         # has any of these affixes (the game's affix names)
 //
-//     [Spare rings for other classes]
-//     on
-//     quality = legendary
-//     type = Ring, Amulet             # the game's item type names; Weapon, Armor, Jewelry,
-//                                     # Sword, Helm, Boots... (a type's children count)
-//     not type = Belt
-//     class = other                   # only items this hero's class can't use (mine: only ones it can)
-//     sockets below = 1               # fewer than 1 socket
-//     affix = Crit_Damage_Percent     # has any of these affixes (the game's affix names)
-//     not affix = Attacks_Per_Second_Percent
-//     ancient = yes                   # also ancient and primal items (kept unless a filter says so)
+//     Keep Good rings
+//     type = Ring
+//     ancient = only                      # only ancient or primal items
 //
-// A filter with no quality line matches every quality except legendary and set. Ancient and primal
-// items are kept unless the matching filter has "ancient = yes" (or "primal = yes" for primals too).
-// Items the game won't salvage (vendor-bought, potions, quest items) and items with a transmog are
-// never salvaged. D3_SALVAGE_LOG=1 logs each item picked up, with its type, quality and affix names,
-// and what was decided, to help write filters.
+//     Salvage Low blues and yellows
+//     quality = magic, rare               # inferior, normal, magic, rare, legendary, set
+//     level < 70                          # the item's required level; <, <=, >, >=, = or !=
+//
+//     Salvage Legendaries for other classes
+//     quality = legendary, set
+//     class = other                       # items this hero's class can't use (mine: ones it can)
+//     type != Ring, Amulet                # the game's item type names: Weapon, Armor, Jewelry,
+//                                         # Sword, Helm, Boots... (a type's children count)
+//     sockets = 0                         # sockets, compared like level
+//
+//     [Old style name]                    # a Salvage block
+//     off                                 # a block that is off is skipped
+//
+// Other rules: "not type = ...", "not affix = ..." (as !=), "ancient = no / yes / primal / only /
+// only primal" (whether ancient and primal items may match). In a Salvage block, with no quality
+// line legendary and set items don't match, and with no ancient line ancient and primal items
+// don't match, so they are never salvaged by accident. A Keep block matches every quality and
+// ancient rank unless it says otherwise. Items the game won't salvage (vendor-bought, potions,
+// quest items), gems, crafting materials and items with a transmog are never salvaged.
+// D3_SALVAGE_LOG=1 logs each item picked up, with its types, quality and affix names, and which
+// block or row decided, to help write filters.
 //
 // How it fits in: ActorCommonData::AutoPickup (X/Common/ActorCommonData.cpp) and sGizmoPickupItem
 // (X/Server/SGizmo.cpp), both patched, queue each item a hero picks up. The queue is worked through
@@ -80,13 +91,13 @@ struct Filter
 {
     std::string name;
     bool on = true;
-    unsigned qualities = 0;  // 0: any but legendary and set
+    bool keep = false;       // a Keep block: what it matches is kept and nothing below is asked
+    unsigned qualities = 0;  // 0: unset (Salvage: any but legendary and set; Keep: any)
     std::vector<GBID> types, notTypes, affixes, notAffixes;
     int cls = 0;             // 1 mine, 2 other
-    int levelBelow = 0;      // 0: any
-    int levelAtLeast = 0;
-    int socketsBelow = -1;   // -1: any
-    int ancient = 0;         // 0 keep ancient and primal, 1 salvage ancient, 2 salvage ancient and primal
+    int levelMin = 0, levelMax = 1 << 30;
+    int socketsMin = 0, socketsMax = 1 << 30;
+    int ancient = -1;        // -1 unset, 0 no, 1 yes (not primal), 2 primal (any), 3 only, 4 only primal
 };
 
 std::mutex gLock;
@@ -132,43 +143,85 @@ bool sYes(const std::string & s)
     return strcasecmp(s.c_str(), "yes") == 0 || strcasecmp(s.c_str(), "on") == 0 || s == "1" || strcasecmp(s.c_str(), "true") == 0;
 }
 
-void sRule(Filter & f, std::string key, const std::string & value, int nLine)
+// "<lo>..<hi>" bounds from an operator and a number.
+void sCompare(int & lo, int & hi, const std::string & op, int n)
 {
-    for (char & c : key) c = (char)tolower((unsigned char)c);
+    if (op == "<") hi = n - 1;
+    else if (op == "<=") hi = n;
+    else if (op == ">") lo = n + 1;
+    else if (op == ">=") lo = n;
+    else if (op == "!=") { if (n == lo) lo = n + 1; else if (n == hi) hi = n - 1; }  // only at an end
+    else { lo = n; hi = n; }
+}
+
+unsigned sQualityMask(const std::string & value, int nLine)
+{
+    unsigned mask = 0;
+    for (const std::string & q : sList(value))
+    {
+        const char * sz = q.c_str();
+        if (!strcasecmp(sz, "inferior") || !strcasecmp(sz, "grey") || !strcasecmp(sz, "gray")) mask |= Q_INFERIOR;
+        else if (!strcasecmp(sz, "normal") || !strcasecmp(sz, "white")) mask |= Q_NORMAL;
+        else if (!strcasecmp(sz, "magic") || !strcasecmp(sz, "blue")) mask |= Q_MAGIC;
+        else if (!strcasecmp(sz, "rare") || !strcasecmp(sz, "yellow")) mask |= Q_RARE;
+        else if (!strcasecmp(sz, "legendary") || !strcasecmp(sz, "orange")) mask |= Q_LEGENDARY;
+        else if (!strcasecmp(sz, "set") || !strcasecmp(sz, "green")) mask |= Q_SET;
+        else fprintf(stderr, "salvage: line %d: unknown quality '%s'\n", nLine, sz);
+    }
+    return mask;
+}
+
+void sRule(Filter & f, std::string key, std::string op, const std::string & value, int nLine)
+{
     std::string k;
-    for (char c : key) if (c != ' ' && c != '_') k += c;
-    if (k == "quality")
+    for (char c : key) if (c != ' ' && c != '_') k += (char)tolower((unsigned char)c);
+    // The old spellings: "level below = 70", "level at least = 60", "sockets below = 1".
+    if (k == "levelbelow" || k == "socketsbelow") { k.resize(k.size() - 5); op = "<"; }
+    else if (k == "levelatleast") { k = "level"; op = ">="; }
+    if (k.compare(0, 3, "not") == 0 && op == "=") { k = k.substr(3); op = "!="; }
+    const bool bNot = op == "!=";
+    if (k == "quality" || k == "rarity")
     {
-        for (const std::string & q : sList(value))
-        {
-            const char * sz = q.c_str();
-            if (!strcasecmp(sz, "inferior") || !strcasecmp(sz, "grey") || !strcasecmp(sz, "gray")) f.qualities |= Q_INFERIOR;
-            else if (!strcasecmp(sz, "normal") || !strcasecmp(sz, "white")) f.qualities |= Q_NORMAL;
-            else if (!strcasecmp(sz, "magic") || !strcasecmp(sz, "blue")) f.qualities |= Q_MAGIC;
-            else if (!strcasecmp(sz, "rare") || !strcasecmp(sz, "yellow")) f.qualities |= Q_RARE;
-            else if (!strcasecmp(sz, "legendary") || !strcasecmp(sz, "orange")) f.qualities |= Q_LEGENDARY;
-            else if (!strcasecmp(sz, "set") || !strcasecmp(sz, "green")) f.qualities |= Q_SET;
-            else fprintf(stderr, "salvage: line %d: unknown quality '%s'\n", nLine, sz);
-        }
+        const unsigned mask = sQualityMask(value, nLine);
+        const unsigned all = Q_INFERIOR | Q_NORMAL | Q_MAGIC | Q_RARE | Q_LEGENDARY | Q_SET;
+        f.qualities = bNot ? (f.qualities ? f.qualities : all) & ~mask : mask;
     }
-    else if (k == "type" || k == "nottype")
+    else if (k == "type")
     {
-        for (const std::string & t : sList(value)) (k == "type" ? f.types : f.notTypes).push_back(StringToGBID(t.c_str()));
+        for (const std::string & t : sList(value)) (bNot ? f.notTypes : f.types).push_back(StringToGBID(t.c_str()));
     }
-    else if (k == "affix" || k == "notaffix")
+    else if (k == "affix")
     {
-        for (const std::string & a : sList(value)) (k == "affix" ? f.affixes : f.notAffixes).push_back(StringToGBID(a.c_str()));
+        for (const std::string & a : sList(value)) (bNot ? f.notAffixes : f.affixes).push_back(StringToGBID(a.c_str()));
     }
     else if (k == "class")
     {
-        f.cls = !strcasecmp(value.c_str(), "mine") ? 1 : !strcasecmp(value.c_str(), "other") ? 2 : 0;
+        const int n = !strcasecmp(value.c_str(), "mine") ? 1 : !strcasecmp(value.c_str(), "other") ? 2 : 0;
+        f.cls = bNot && n ? 3 - n : n;
     }
-    else if (k == "levelbelow") f.levelBelow = atoi(value.c_str());
-    else if (k == "levelatleast") f.levelAtLeast = atoi(value.c_str());
-    else if (k == "socketsbelow") f.socketsBelow = atoi(value.c_str());
-    else if (k == "ancient") f.ancient = sYes(value) ? (f.ancient > 1 ? 2 : 1) : 0;
-    else if (k == "primal") f.ancient = sYes(value) ? 2 : (f.ancient > 1 ? 1 : f.ancient);
+    else if (k == "level") sCompare(f.levelMin, f.levelMax, op, atoi(value.c_str()));
+    else if (k == "sockets") sCompare(f.socketsMin, f.socketsMax, op, atoi(value.c_str()));
+    else if (k == "ancient")
+    {
+        const char * sz = value.c_str();
+        f.ancient = !strcasecmp(sz, "only primal") ? 4 : !strcasecmp(sz, "only") ? 3 : !strcasecmp(sz, "primal") ? 2 : sYes(value) ? 1 : 0;
+        if (bNot) f.ancient = f.ancient >= 3 ? 0 : 3;
+    }
+    else if (k == "primal") f.ancient = sYes(value) ? 2 : 1;
     else fprintf(stderr, "salvage: line %d: unknown rule '%s'\n", nLine, key.c_str());
+}
+
+// Splits "level >= 60" into key, operator and value; false without an operator.
+bool sSplit(const std::string & line, std::string & key, std::string & op, std::string & value)
+{
+    const size_t at = line.find_first_of("<>=!");
+    if (at == std::string::npos) return false;
+    size_t end = at + 1;
+    if (end < line.size() && line[end] == '=') end++;
+    key = sTrim(line.substr(0, at));
+    op = line.substr(at, end - at);
+    value = sTrim(line.substr(end));
+    return !key.empty();
 }
 
 // salvage.txt, read again when it changes (checked at most every second or so).
@@ -209,7 +262,22 @@ void sReadFilters()
             if (line[0] == '[')
             {
                 Filter f;
-                f.name = sTrim(line.substr(1, line.find(']') == std::string::npos ? std::string::npos : line.find(']') - 1));
+                const size_t close = line.find(']');
+                f.name = sTrim(line.substr(1, close == std::string::npos ? std::string::npos : close - 1));
+                filters.push_back(f);
+                continue;
+            }
+            // "Salvage <name>" or "Keep <name>" starts a block, as Show and Hide do in a
+            // Path of Exile filter.
+            const size_t space = line.find_first_of(" \t");
+            const std::string first = line.substr(0, space);
+            const bool bStartsBlock = (!strcasecmp(first.c_str(), "salvage") || !strcasecmp(first.c_str(), "keep")) &&
+                                      line.find_first_of("<>=!") == std::string::npos;
+            if (bStartsBlock)
+            {
+                Filter f;
+                f.keep = !strcasecmp(first.c_str(), "keep");
+                f.name = space == std::string::npos ? first : sTrim(line.substr(space));
                 filters.push_back(f);
                 continue;
             }
@@ -221,19 +289,14 @@ void sReadFilters()
             Filter & f = filters.back();
             if (!strcasecmp(line.c_str(), "on")) { f.on = true; continue; }
             if (!strcasecmp(line.c_str(), "off")) { f.on = false; continue; }
-            const size_t eq = line.find('=');
-            const size_t lt = line.find('<');
-            if (eq != std::string::npos)
+            std::string key, op, value;
+            if (sSplit(line, key, op, value))
             {
-                sRule(f, sTrim(line.substr(0, eq)), sTrim(line.substr(eq + 1)), nLine);
-            }
-            else if (lt != std::string::npos)  // "level < 70", "sockets < 1"
-            {
-                sRule(f, sTrim(line.substr(0, lt)) + " below", sTrim(line.substr(lt + 1)), nLine);
+                sRule(f, key, op, value, nLine);
             }
             else
             {
-                fprintf(stderr, "salvage: line %d: no '=' in '%s'\n", nLine, line.c_str());
+                fprintf(stderr, "salvage: line %d: no rule in '%s'\n", nLine, line.c_str());
             }
         }
         fclose(fp);
@@ -281,8 +344,16 @@ bool sHasAffix(const ActorCommonData & tItem, GBID gbid)
 
 bool sMatches(const Filter & f, const ActorCommonData & tItem, const ActorCommonData & tOwner, unsigned q, int nAncient)
 {
-    if (f.qualities ? !(f.qualities & q) : (q & (Q_LEGENDARY | Q_SET)) != 0) return false;
-    if (nAncient > f.ancient) return false;
+    if (f.qualities ? !(f.qualities & q) : (!f.keep && (q & (Q_LEGENDARY | Q_SET)) != 0)) return false;
+    const int nAncientRule = f.ancient >= 0 ? f.ancient : f.keep ? 2 : 0;
+    switch (nAncientRule)
+    {
+        case 0: if (nAncient > 0) return false; break;
+        case 1: if (nAncient > 1) return false; break;
+        case 3: if (nAncient < 1) return false; break;
+        case 4: if (nAncient < 2) return false; break;
+        default: break;
+    }
     if (!f.types.empty())
     {
         bool bAny = false;
@@ -296,9 +367,9 @@ bool sMatches(const Filter & f, const ActorCommonData & tItem, const ActorCommon
         if (bMine != (f.cls == 1)) return false;
     }
     const int nLevel = ItemGetLevelRequirement(tItem.hGB.gbid, &tItem, TRUE);
-    if (f.levelBelow > 0 && nLevel >= f.levelBelow) return false;
-    if (f.levelAtLeast > 0 && nLevel < f.levelAtLeast) return false;
-    if (f.socketsBelow >= 0 && tItem.AttributesGetInt(ATTRIBUTE_SOCKETS) >= f.socketsBelow) return false;
+    if (nLevel < f.levelMin || nLevel > f.levelMax) return false;
+    const int nSockets = (int)tItem.AttributesGetInt(ATTRIBUTE_SOCKETS);
+    if (nSockets < f.socketsMin || nSockets > f.socketsMax) return false;
     if (!f.affixes.empty())
     {
         bool bAny = false;
@@ -346,34 +417,35 @@ void sLogItem(const ActorCommonData & tItem, unsigned q, int nAncient, const cha
     }
 }
 
-// Which filter (or the row) salvages the item; NULL to keep it.
-const char * sDecide(const ActorCommonData & tItem, const ActorCommonData & tOwner, unsigned q, int nAncient)
+// True to salvage; <why> says which block or row decided.
+bool sDecide(const ActorCommonData & tItem, const ActorCommonData & tOwner, unsigned q, int nAncient, std::string & why)
 {
+    why = "nothing matched";
     if (!tItem.IsItem() || !ItemIsEquippable(tItem) || tItem.AttributesGetInt(ATTRIBUTE_TRANSMOG_GBID) != (int32)GBID_NONE)
     {
-        return NULL;
+        why = "not salvageable gear or transmogged";
+        return false;
+    }
+    if (d3_mod_on("salvage_filters"))
+    {
+        std::lock_guard<std::mutex> lock(gLock);
+        for (const Filter & f : gFilters)
+        {
+            if (f.on && sMatches(f, tItem, tOwner, q, nAncient))
+            {
+                why = std::string(f.keep ? "Keep" : "Salvage") + " block [" + f.name + "]";
+                return !f.keep;
+            }
+        }
     }
     const int nRow = d3_mod_int("auto_salvage", 0);
     const unsigned rowMask = nRow >= 3 ? (Q_INFERIOR | Q_NORMAL | Q_MAGIC | Q_RARE) : nRow == 2 ? (Q_INFERIOR | Q_NORMAL | Q_MAGIC) : nRow == 1 ? (Q_INFERIOR | Q_NORMAL) : 0;
-    if (rowMask & q)
+    if ((rowMask & q) && nAncient == 0)
     {
-        return "Auto salvage row";
+        why = "Auto salvage row";
+        return true;
     }
-    if (!d3_mod_on("salvage_filters"))
-    {
-        return NULL;
-    }
-    std::lock_guard<std::mutex> lock(gLock);
-    for (const Filter & f : gFilters)
-    {
-        if (f.on && sMatches(f, tItem, tOwner, q, nAncient))
-        {
-            static std::string s_name;
-            s_name = "filter [" + f.name + "]";
-            return s_name.c_str();
-        }
-    }
-    return NULL;
+    return false;
 }
 
 }  // namespace
@@ -422,23 +494,18 @@ void D3ModAutoSalvageUpdate()
         }
         const unsigned q = sQualityOf(*ptItem);
         const int nAncient = (int)ItemGetAncientRank(*ptItem);
-        const char * szWhy = sDecide(*ptItem, *ptHolder, q, nAncient);
-        if (!szWhy)
+        std::string why;
+        if (!sDecide(*ptItem, *ptHolder, q, nAncient, why))
         {
-            if (sLog()) sLogItem(*ptItem, q, nAncient, "kept");
+            if (sLog()) sLogItem(*ptItem, q, nAncient, ("kept: " + why).c_str());
             continue;
         }
         if (SalvageCommon::ItemCanSalvage(*ptItem, *ptHolder) != GAMEERROR_NONE)
         {
-            if (sLog()) sLogItem(*ptItem, q, nAncient, "kept (the game won't salvage it)");
+            if (sLog()) sLogItem(*ptItem, q, nAncient, "kept: the game won't salvage it");
             continue;
         }
-        if (sLog())
-        {
-            char szVerdict[256];
-            snprintf(szVerdict, sizeof szVerdict, "salvaged by %s", szWhy);
-            sLogItem(*ptItem, q, nAncient, szVerdict);
-        }
+        if (sLog()) sLogItem(*ptItem, q, nAncient, ("salvaged: " + why).c_str());
         SSalvage::TrySalvage(*ptPlayer, *ptItem);
     }
 }
