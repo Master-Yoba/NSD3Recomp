@@ -1,0 +1,20 @@
+# Patches to the decomp's src/X/Client/CActorInventory.cpp (docs/PATCHES.md).
+
+# PS4-data builds: the amiibo tutorial found by name when its global SNO is empty, as in
+# ClientMessageReceive.cpp.patch (issue 345). Without it, using the Legendary Portal Device
+# showed the tutorial every time, and its Continue button (which uses the device again)
+# showed it again at once, so the device was never used.
+@@ patch mod
+@@ when D3_NO_SWITCH
+@@ find
+        if ( tACDItem.snoActor == SNOFileLookupGUID( ACTOR_SNO, "Amiibo_Portal_Device" ) && !Tutorial::PlayerHasSeen( *ptPlayer, GlobalSNOGet( GLOBALSNO_TUTORIAL_AMIIBO_USAGE ) ) )
+        {
+            Console::Notifications::ShowAmiiboTutorial( ptPlayer->nControllerIndex ); Tutorial::Shown( *ptPlayer, GlobalSNOGet( GLOBALSNO_TUTORIAL_AMIIBO_USAGE ) ); return;
+@@ replace
+        SNO snoD3AmiiboTutorial = GlobalSNOGet( GLOBALSNO_TUTORIAL_AMIIBO_USAGE );
+        if ( snoD3AmiiboTutorial == SNO_NONE )
+            snoD3AmiiboTutorial = SNOFileLookupGUID( TUTORIAL_SNO, "AmiiboUsage" );
+        if ( tACDItem.snoActor == SNOFileLookupGUID( ACTOR_SNO, "Amiibo_Portal_Device" ) && snoD3AmiiboTutorial != SNO_NONE && !Tutorial::PlayerHasSeen( *ptPlayer, snoD3AmiiboTutorial ) )
+        {
+            Console::Notifications::ShowAmiiboTutorial( ptPlayer->nControllerIndex ); Tutorial::Shown( *ptPlayer, snoD3AmiiboTutorial ); return;
+@@ end

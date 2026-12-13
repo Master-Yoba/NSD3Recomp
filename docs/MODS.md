@@ -819,8 +819,8 @@ the stash. Choose mods in the game.
   files from the Switch copy into the PS4 game's converted files; none of the PS4's are
   replaced, and your PS4 saves stay as they are. By hand:
   `python3 tools/switch/switchextras.py --switch <Switch copy> --ps4 <PS4 copy> --out <pack>`
-  (`--remove` takes them out again; a hero then loses only the Portal Device, which the row
-  gives back once the files return). The Switch's wings, Cucco and Triforce frame need no
+  (`--remove` takes them out again; a hero keeps the Portal Device, without its picture and
+  doing nothing, until the files are back). The Switch's wings, Cucco and Triforce frame need no
   files: PS4 data already has them (Other editions' cosmetics).
 - **All followers at once** (setting `all_followers`, Mods > Gameplay, off by
   default; issue #107): once your own follower is out, the other followers you have met

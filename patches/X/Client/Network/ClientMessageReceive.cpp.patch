@@ -139,3 +139,27 @@
 @@ replace
                     UIGame::AddTagToACD(idACDShrine, sUIControlName, sText, GlobalSNOGet(d3_mod_on("pc_fonts") ? GLOBALSNO_FONT_SERIF : GLOBALSNO_FONT_SANS_SERIF), (d3_mod_on("pc_fonts") ? 12 : 16), crgbaWhite, crgbaBlack, SHRINE_TEXT_DURATION, 0.0f);
 @@ end
+
+# PS4-data builds leave the amiibo tutorial's global SNO empty (the PS4's list has no
+# Tutorial/AmiiboUsage; NSDiablo3Decomp tools/desktop_sno_calls.py). With the Switch-only files
+# added (tools/switch/switchextras.py, issue 345) the tutorial is found by name instead, so it is
+# marked seen; with SNO_NONE it was never marked, and its Continue button, which uses the device
+# again, showed it again at once: a dialog that never closed.
+@@ patch mod
+@@ when D3_NO_SWITCH
+@@ find
+                SNO snoTutorial = GlobalSNOGet(GLOBALSNO_TUTORIAL_AMIIBO_USAGE);
+                if (!Tutorial::PlayerHasSeen(*ptPlayer, snoTutorial))
+                {
+                    Console::Notifications::ShowAmiiboTutorial(ptHeader->nControllerIndex);
+                    Tutorial::Shown(*ptPlayer, GlobalSNOGet(GLOBALSNO_TUTORIAL_AMIIBO_USAGE));
+@@ replace
+                SNO SNOFileLookupGUID(const SNOGroup snoGroup, LPCSTR szPath);
+                SNO snoTutorial = GlobalSNOGet(GLOBALSNO_TUTORIAL_AMIIBO_USAGE);
+                if (snoTutorial == SNO_NONE)
+                    snoTutorial = SNOFileLookupGUID(TUTORIAL_SNO, "AmiiboUsage");
+                if (!Tutorial::PlayerHasSeen(*ptPlayer, snoTutorial))
+                {
+                    Console::Notifications::ShowAmiiboTutorial(ptHeader->nControllerIndex);
+                    Tutorial::Shown(*ptPlayer, snoTutorial);
+@@ end

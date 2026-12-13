@@ -33,9 +33,11 @@ PS4 pack's files and the PS4 copy are never changed. --report only prints what i
 The Switch copy is the folder you extracted your game into (exefs/ and romfs/, 2.7.7), or its
 romfs/ folder. Nothing is decrypted: the archives are read as the game reads them.
 
-Items made this way are saved by GBID in your heroes' saves like any other item. If the files
-are removed later, the game drops those items as it loads the hero (ItemsValidateGeneratorParams
-fails for a GBID it does not know); nothing else in the save changes.
+Items are saved by GBID in your heroes' saves like any other item. The Portal Device's row is
+in the PS4's own tables, so if the files are removed later the hero keeps the device (shown
+without its picture, and it does nothing) and has it working again once they are back. An item
+whose row only these files add would be dropped as the hero loads (ItemsValidateGeneratorParams
+fails for a GBID the game does not know); nothing else in the save changes.
 """
 import argparse
 import os
