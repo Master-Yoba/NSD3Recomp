@@ -44,3 +44,22 @@ BOOL PowerActorHasResourceMinCostToStart(const ActorCommonData & tACD, AutoPower
         return 0;
     float flCurrentValue = tACD.ResourceAttributeGetFloat(ATTRIBUTE_RESOURCE_CUR, eCostType);
 @@ end
+
+# Wrath without stopping (setting wrath_no_interrupt, issue 313): Wrath of the Berserker takes
+# the war cries' template, so it goes off mid-Whirlwind without ending the channel
+# (src/mods/cheats.cpp, D3ModWrathNoInterrupt). Client and server both ask here.
+@@ patch mod
+@@ find
+PowerTemplate PowerGetTemplate(AutoPowerDefinitionR pdefPower, ACDID idACDOwner) {
+    SNO snoPower = pdefPower.GetSNO();
+    if (snoPower == SNO_NONE)
+        return UNDEFINED_POWER_TEMPLATE;
+@@ replace
+bool D3ModWrathNoInterrupt(SNO snoPower);
+PowerTemplate PowerGetTemplate(AutoPowerDefinitionR pdefPower, ACDID idACDOwner) {
+    SNO snoPower = pdefPower.GetSNO();
+    if (snoPower == SNO_NONE)
+        return UNDEFINED_POWER_TEMPLATE;
+    if (D3ModWrathNoInterrupt(snoPower))
+        return SECONDARY_ANIMATION_POWER;
+@@ end

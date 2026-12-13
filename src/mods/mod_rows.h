@@ -351,6 +351,8 @@ static const char * const kD3ModAutoCastRows[][3] = {
      "With Every few seconds: how often to cast. 7 s keeps an 8-second gear effect such as the Elusive Ring's up."},
     {"Auto-cast in town", "on autocast_town",
      "Lets auto-cast skills cast in town too. Off saves buffs and resource for fights."},
+    {"Wrath Without Stopping", "on wrath_no_interrupt",
+     "Wrath of the Berserker goes off during Whirlwind without stopping it, by hand or by auto-cast. Online, the host needs it on too."},
 };
 
 // Gameplay.

@@ -132,3 +132,32 @@ void PlayerInputUpdate(
     ScopedGlobalDefinitionLockR pdefGlobal;
     if (dwNow > ptPlayer->tClientInfo.dwTimeLastComboAttack
 @@ end
+
+# Wrath Without Stopping (setting wrath_no_interrupt, issue 313; src/mods/cheats.cpp): as a
+# war-cry-style power Wrath can be asked for twice by one press on the PS4 layout, and the
+# second ask finds the cooldown the first just started and shows "This skill is not ready."
+# That message is left out for half a second after Wrath's cooldown starts.
+@@ patch mod
+@@ find
+    GameErrorData tErrorData;
+    GameErrorFromPowerFailureReasons(tErrorData, dwPowerFailureReasons, tACDPlayer.id, AutoPowerDefinitionR(snoPower), FALSE);
+@@ replace
+    GameErrorData tErrorData;
+    GameErrorFromPowerFailureReasons(tErrorData, dwPowerFailureReasons, tACDPlayer.id, AutoPowerDefinitionR(snoPower), FALSE);
+    if (tErrorData.eError == GAMEERROR_POWER_IN_COOLDOWN && D3ModWrathNoInterrupt(snoPower))
+    {
+        const uint32 dwCooldownStart = (uint32)tACDPlayer.AttributesGetInt(MakeAttribKey(ATTRIBUTE_POWER_COOLDOWN_START, snoPower));
+        if (dwCooldownStart != 0 && CGameGetPredictedServerTime() - dwCooldownStart < 30)
+            return FALSE;
+    }
+@@ end
+
+@@ patch mod
+@@ find
+BOOL CPlayerCanUsePowerOnTarget(
+    const RActor * ptPlayerRActor,
+@@ replace
+bool D3ModWrathNoInterrupt(SNO snoPower);
+BOOL CPlayerCanUsePowerOnTarget(
+    const RActor * ptPlayerRActor,
+@@ end

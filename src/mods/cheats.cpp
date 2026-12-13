@@ -1285,6 +1285,40 @@ bool D3ModNoCooldown(const ActorCommonData & tACD)
     return gNoCooldown.On() && ACDIsPlayer(tACD.id);
 }
 
+// Wrath without stopping (setting wrath_no_interrupt, issue 313): Wrath of the Berserker is
+// cast the way war cries are (the SECONDARY_ANIMATION_POWER template), so it goes off during
+// Whirlwind, or any other channel, without ending it, whether pressed by hand or by auto-cast.
+// The stock game makes it a full-body animation power: the console client won't start it
+// mid-channel, and the server would stop the channel to play it. A war-cry-style power starts
+// and makes contact at once (ScriptedNonAnimationPowerMessageHandler), so Wrath's buff and
+// its runes' effects arrive as soon as it is cast; standing still it still plays its roar.
+// PowerGetTemplate (X/Common/Powers/PowersCommon.cpp) asks, on the client and the server alike,
+// so in an online game the host needs it on as well.
+namespace {
+std::atomic<unsigned> gnWrathGeneration{~0u};
+std::atomic<SNO> gsnoWrath{SNO_NONE};
+}  // namespace
+
+bool D3ModWrathNoInterrupt(SNO snoPower)
+{
+    if (snoPower == SNO_NONE)
+        return false;
+    const unsigned nNow = d3_mod_generation();
+    if (gnWrathGeneration.load(std::memory_order_relaxed) != nNow)
+    {
+        SNO sno = SNO_NONE;
+        if (d3_mod_on("wrath_no_interrupt"))
+        {
+            sno = SNOFileLookupGUID(POWER_SNO, "Barbarian_WrathOfTheBerserker");
+            fprintf(stderr, "wrath: casts without stopping channels (power %d)\n", (int)sno);
+        }
+        gsnoWrath.store(sno, std::memory_order_relaxed);
+        gnWrathGeneration.store(nNow, std::memory_order_relaxed);
+    }
+    const SNO snoWrath = gsnoWrath.load(std::memory_order_relaxed);
+    return snoWrath != SNO_NONE && snoPower == snoWrath;
+}
+
 // No paragon reset (setting no_paragon_reset, issue 172): SPlayerApplyParagonBuff
 // (X/Server/SPlayer.cpp) no longer empties a paragon category whose points are over a
 // bonus's cap or the category's cap, so points past the caps stay where they are. Like the
