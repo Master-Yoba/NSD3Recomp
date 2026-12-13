@@ -70,8 +70,11 @@ void D3ModHolidayGifts(const LooteeInfo & tLootee, const ActorCommonData & tACDL
     {
         return;
     }
-    LootDropModifier tGift;
-    memset(&tGift, 0, sizeof(tGift));
+    // ItemSpecifierData's constructor and Init() have no body in the decomp, so the modifier is
+    // built in raw storage and its specific item filled in by hand.
+    alignas(LootDropModifier) unsigned char abGift[sizeof(LootDropModifier)];
+    memset(abGift, 0, sizeof(abGift));
+    LootDropModifier & tGift = *reinterpret_cast<LootDropModifier *>(abGift);
     tGift.eDropType = LDT_ITEM;
     tGift.snoSubTreasureClass = SNO_NONE;
     tGift.flChance = 1.0f;
@@ -79,7 +82,10 @@ void D3ModHolidayGifts(const LooteeInfo & tLootee, const ActorCommonData & tACDL
     tGift.nItemLabel = -1;
     tGift.nItemLabel2 = -1;
     tGift.snoCondition = SNO_NONE;
-    tGift.tSpecificItem.Init();
+    for (int32 i = 0; i < MAX_SPECIFIED_ITEM_AFFIXES; ++i)
+    {
+        tGift.tSpecificItem.gbidAffixes[i] = GBID_NONE;
+    }
     tGift.tSpecificItem.gbidItem = s_gbidGift;
     tGift.nQuantity = 1;
     tGift.flGoldMultiplier = 1.0f;
