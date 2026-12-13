@@ -392,6 +392,13 @@ the stash. Choose mods in the game.
   `DoubleRiftKeystones` double those rewards. The first two change the defaults of the
   settings the servers would have sent; the doubles are community buffs, given as the
   theme mod gives its own. `src/mods/events.cpp`; turn it off with `-DD3_MOD_EVENTS=`.
+  `HolidayGifts` brings back Blizzard's 2022 holiday event (Season 27 on PC): treasure goblins
+  drop a Holiday Gift about one time in 15 and Greater Rift Guardians about one time in 2, for
+  each hero who loots them. Use the gift from the inventory: it gives crafting and bounty
+  materials and one prize from the game's own table (a transmog, one of 20 pets, wings, blood
+  shards, a novelty orb or the Sword of Mediocrity; pets and wings you already have are
+  skipped). The gift and its table are still in the PS4 and Switch data; only the drop, which
+  the servers switched on, is added (`src/mods/holiday_gifts.inc`).
   `WorldBoss` is our own event (`src/mods/worldboss.cpp`): every
   `D3_MOD_WORLD_BOSS_MINUTES` minutes (10 by default), while a hero is out of town and not
   in a rift, the game announces on screen and in chat that a world boss, one of the rift

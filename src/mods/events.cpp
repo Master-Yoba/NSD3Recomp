@@ -16,6 +16,9 @@
 //                changes that 0.0 to 2.0 as the script loads, so the entrance always stays
 //                (still in adventure mode only, as the script asks).
 //
+//   HolidayGifts Blizzard's 2022 holiday event: goblins and Greater Rift Guardians drop the
+//                Holiday Gift the data still holds (src/mods/holiday_gifts.inc, issue 366).
+//
 // The double blood shards and double rift keystones events are community buffs, which the
 // season theme mod (theme.cpp) turns on. This file only reports, once a hero is in a game,
 // what the game made of the settings.

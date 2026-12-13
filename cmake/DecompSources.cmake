@@ -1230,15 +1230,16 @@ list(APPEND D3_DECOMP_SOURCES "${PROJECT_SOURCE_DIR}/src/mods/corrupt.cpp")
 # CowLevel at the next start (they change the defaults of the cvars the lobby would have
 # set), the DoubleBloodShards and DoubleRiftKeystones community buffs (through the season
 # theme mod), SecretAreas (Development Hell and the Quality Well, two developer joke areas the
-# data never spawns), and WorldBoss, our own event (src/mods/worldboss.cpp): every
+# data never spawns), HolidayGifts (the 2022 holiday event's gifts from treasure goblins and
+# Greater Rift Guardians, src/mods/holiday_gifts.inc), and WorldBoss, our own event (src/mods/worldboss.cpp): every
 # D3_MOD_WORLD_BOSS_MINUTES (setting world_boss_minutes) a rift guardian is announced and its
 # spot in the hero's area marked on the minimap; it appears when the hero gets there.
-set(D3_MOD_EVENTS "" CACHE STRING "Mod: events (Anniversary, CowLevel, DoubleBloodShards, DoubleRiftKeystones, SecretAreas, WorldBoss; comma-separated); empty for off")
+set(D3_MOD_EVENTS "" CACHE STRING "Mod: events (Anniversary, CowLevel, DoubleBloodShards, DoubleRiftKeystones, HolidayGifts, SecretAreas, WorldBoss; comma-separated); empty for off")
 set(D3_MOD_WORLD_BOSS_MINUTES "10" CACHE STRING "Mod: minutes between world bosses (with D3_MOD_EVENTS=WorldBoss)")
 string(REPLACE "," ";" _events "${D3_MOD_EVENTS}")
 foreach(_event IN LISTS _events)
-    if(NOT _event MATCHES "^(Anniversary|CowLevel|DoubleBloodShards|DoubleRiftKeystones|SecretAreas|WorldBoss)$")
-        message(FATAL_ERROR "D3_MOD_EVENTS: unknown event '${_event}' (Anniversary, CowLevel, DoubleBloodShards, DoubleRiftKeystones, SecretAreas, WorldBoss)")
+    if(NOT _event MATCHES "^(Anniversary|CowLevel|DoubleBloodShards|DoubleRiftKeystones|HolidayGifts|SecretAreas|WorldBoss)$")
+        message(FATAL_ERROR "D3_MOD_EVENTS: unknown event '${_event}' (Anniversary, CowLevel, DoubleBloodShards, DoubleRiftKeystones, HolidayGifts, SecretAreas, WorldBoss)")
     endif()
 endforeach()
 if(D3_MOD_WORLD_BOSS_MINUTES AND NOT D3_MOD_WORLD_BOSS_MINUTES MATCHES "^[1-9][0-9]*$")
@@ -1595,7 +1596,12 @@ d3_patch_source("X/Server/Loot/Loot.cpp"
     --replace "                            float flChance = flNaturalChance$<SEMICOLON>"
               "                            float flChance = (${_kadala} && tLootee.tLooteeParams.bIgnoreClassLegendaryDropWeight) ? 1.0f : flNaturalChance$<SEMICOLON>"
     --replace "    BOOL bIsLegendary = sLootModifierIsLegendary(tLootDropModifier)$<SEMICOLON>"
-              "    BOOL bIsLegendary = sLootModifierIsLegendary(tLootDropModifier)$<SEMICOLON> if (bIsLegendary && ${_kadala} && tLootee.tLooteeParams.bIgnoreClassLegendaryDropWeight) { flChance = 1.0f$<SEMICOLON> }")
+              "    BOOL bIsLegendary = sLootModifierIsLegendary(tLootDropModifier)$<SEMICOLON> if (bIsLegendary && ${_kadala} && tLootee.tLooteeParams.bIgnoreClassLegendaryDropWeight) { flChance = 1.0f$<SEMICOLON> }"
+    # Holiday Gifts (events HolidayGifts, issue 366): treasure goblins and Greater Rift
+    # Guardians may add a Holiday Gift to each looting hero's drop (src/mods/holiday_gifts.inc).
+    --replace "    BOOL fResult = LootGetLootSpecifiers(tLootee, idACDLooter, arLootSpecifiersToSpawn, NULL, bIgnoreQuestItems, nLocalEligiblePlayers, ptSharedLoot)$<SEMICOLON>"
+              "    BOOL fResult = LootGetLootSpecifiers(tLootee, idACDLooter, arLootSpecifiersToSpawn, NULL, bIgnoreQuestItems, nLocalEligiblePlayers, ptSharedLoot)$<SEMICOLON> if (fResult) { void D3ModHolidayGifts(const LooteeInfo &, const ActorCommonData &, const ACDID, LootSpecifierArray &, int32)$<SEMICOLON> D3ModHolidayGifts(tLootee, tACDLootee, idACDLooter, arLootSpecifiersToSpawn, nLocalEligiblePlayers)$<SEMICOLON> }"
+    --append "#include \"${PROJECT_SOURCE_DIR}/src/mods/holiday_gifts.inc\"")
 
 # Shared hooks: decomp files that more than one mod needs are patched once here, to
 # call src/mods/hooks.cpp, which calls each mod in D3_SHARED_HOOKS.

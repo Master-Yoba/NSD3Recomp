@@ -489,6 +489,8 @@ static const char * const kD3ModWorldRows[][3] = {
      "Opens the Darkening of Tristram all year."},
     {"Cow level", "item* events CowLevel",
      "The game's not-a-cow-level easter egg."},
+    {"Holiday gifts", "item events HolidayGifts",
+     "The 2022 holiday event: goblins and Greater Rift Guardians drop Holiday Gifts."},
     {"Mystic in story order", "item qol MysticStoryOrder",
      "In the story the Mystic waits for Act V, where you rescue her. Adventure mode is unchanged."},
     // Season themes (issue 99): each on or off on its own, so several stack. They change at
