@@ -7,40 +7,5 @@
 # treasure class, not bought from a vendor). sSalvageItemInternal already handles an item that
 # isn't in an inventory: gems in its sockets go to the hero, materials are picked up as currency.
 @@ append mod
-BOOL D3ModSalvageFromGround(Player & tPlayer, ActorCommonData & tACDItem)
-{
-    ActorCommonData * ptACDPlayer = ACDTryToGet(tPlayer.idPlayerACD);
-    if (ptACDPlayer == NULL || !tACDItem.IsItem() || !tACDItem.IsInWorld())
-    {
-        return FALSE;
-    }
-    {
-        ScopedItemDefinitionLockR pdefItem(tACDItem.hGB.gbid);
-        if (!pdefItem || !(pdefItem->dwFlags & (1 << ITEM_CAN_SALVAGE)))
-        {
-            return FALSE;
-        }
-    }
-    if (SalvageCommon::GetTreasureClass(tACDItem) == SNO_NONE || tACDItem.AttributesGetInt(ATTRIBUTE_IS_VENDOR_BOUGHT))
-    {
-        return FALSE;
-    }
-    SGameStatsPlayerCounterIncrement(&tPlayer, STAT_COUNTER_PLAYER_ITEM_SALVAGED, tACDItem.hGB.gbid, ItemGetStatsDataKey(tACDItem), 1.0f);
-    BOOL bReturnedGems = FALSE;
-    SalvageResultsMessage tResultsMessage;
-    tResultsMessage.gbidOriginalItem = tACDItem.hGB.gbid;
-    tResultsMessage.eIQLOriginalItem = ItemGetDisplayedQualityLevel(tACDItem);
-    tResultsMessage.nMaterialsResults = 0;
-    tResultsMessage.unk_34 = sub_7100505c00(tACDItem);
-    sSalvageItemInternal(tACDItem, *ptACDPlayer, tResultsMessage, bReturnedGems);
-    PlayerList listDestPlayers(PlayerListGetElementPool());
-    PlayerListGetSingle(listDestPlayers, ptACDPlayer->id);
-    MessageSendToClient(listDestPlayers, SMSG_SALVAGE_RESULT, &tResultsMessage, sizeof(tResultsMessage));
-    if (bReturnedGems)
-    {
-        SimpleMessage tMessage;
-        MessageSendToClient(listDestPlayers, SMSG_RETURNED_GEMS_NOTIFICATION, &tMessage, sizeof(tMessage));
-    }
-    return TRUE;
-}
+#include "@PROJECT_SOURCE_DIR@/src/mods/salvage_ground.inc"
 @@ end
