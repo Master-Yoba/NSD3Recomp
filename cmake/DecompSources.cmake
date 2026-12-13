@@ -676,6 +676,16 @@ list(APPEND D3_DECOMP_SOURCES "${PROJECT_SOURCE_DIR}/src/mods/switch_pages.cpp")
 # The Whimsyshire steed (setting whimsy_steed, at the next start) recolours the Crusader's
 # Steed Charge textures through the same hook (src/mods/steed.cpp).
 list(APPEND D3_DECOMP_SOURCES "${PROJECT_SOURCE_DIR}/src/mods/steed.cpp")
+# Hide buff transformations (setting hide_buff_looks, issue #360): Wrath of the Berserker,
+# Akarat's Champion, Vengeance, Epiphany and Archon don't change how heroes look. Their look
+# switch is not added to a hero's actor (src/mods/buff_looks.cpp says which looks are theirs).
+# Kind: mod.
+d3_patch_source_lines("X/Client/RActors/RActors.cpp"
+    [=[    int32 nLookOverrideCount;
+    // bump the reference count for this look]=]
+    [=[    int D3ModHideBuffLook(unsigned int nLookHash, int bPlayer); if (D3ModHideBuffLook(nLookHash, ACDIsPlayer(ptRActor->idACD))) return; int32 nLookOverrideCount;
+    // bump the reference count for this look]=])
+list(APPEND D3_DECOMP_SOURCES "${PROJECT_SOURCE_DIR}/src/mods/buff_looks.cpp")
 
 # From the PS4's data, Options > Controller opens the PS4's own controller screen: the
 # Switch's screen is there too, but not its controller pictures

@@ -243,6 +243,8 @@ static const char * const kD3ModLooksRows[][3] = {
      "Dark lines round shapes, for a cel-shaded look."},
     {"Darkening of Tristram look", "on filter_retro",
      "Every area in the anniversary dungeon's Diablo 1 look."},
+    {"Hide buff transformations", "on hide_buff_looks",
+     "Archon, Wrath, Akarat's, Epiphany and Vengeance keep heroes' own look."},
 };
 
 // The classes' own mods: the Options menu's "Mods: Classes" lists the classes that have some,
