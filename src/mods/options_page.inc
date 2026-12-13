@@ -111,6 +111,7 @@ const ModPage sgarModPages[] = {
     D3_MOD_PAGE("Map Overlay", kD3ModMapOverlayRows, PAGE_HUD, -1),  // PAGE_MAP_OVERLAY
     D3_MOD_PAGE("Mods: Auto-cast skills", kD3ModAutoCastRows, -1, -1),  // PAGE_AUTOCAST
     D3_MOD_PAGE("Mods: Experimental", kD3ModExperimentalRows, -1, -1),  // PAGE_EXPERIMENTAL
+    D3_MOD_PAGE("Mods: Scripts", kD3ModScriptsRows, -1, -1),  // issue 73, src/mods/scripts.cpp
 };
 #undef D3_MOD_PAGE
 const int32 cnModPages = (int32)(sizeof(sgarModPages) / sizeof(sgarModPages[0]));

@@ -32,6 +32,7 @@ pages set the same things.
 | God mode, one-hit kills, no resource cost, faster levels | Hero takes no damage / One-hit kills / Unlimited resource / Experience | [Gameplay](mods/GAMEPLAY.md) |
 | Run faster, see further | Run speed / Camera distance | [Gameplay](mods/GAMEPLAY.md) |
 | Level 70, paragon, gold, any item, Kanai's Cube | the Cheats page | pause menu > [Designer Menu](mods/DESIGNER-MENU.md) (F8) |
+| Your own rules: gold per kill, kill streaks, regeneration, anything you can write in Lua | Lua scripts | [Scripts](mods/SCRIPTS.md) |
 | Season themes, seasons offline, events | Season / Season themes | [World and Events](mods/WORLD-AND-EVENTS.md) |
 | Change controller buttons or keys | Controls / Keyboard and Mouse | [Controls](mods/CONTROLS.md), [Keyboard and Mouse](mods/KEYBOARD-AND-MOUSE.md) |
 
@@ -93,6 +94,7 @@ Every row explains itself in the box below the list while it is chosen (issue #5
 | [User Interface](mods/USER-INTERFACE.md) | Buff countdown, status, item labels, map overlay, menu wrap and the other HUD and menu rows |
 | [Auto-cast Skills](mods/AUTO-CAST-SKILLS.md) | Skills that cast by themselves |
 | [Experimental](mods/EXPERIMENTAL.md) | Unfinished mods, such as the classless hero |
+| [Scripts](mods/SCRIPTS.md) | Your own mods as Lua scripts, loaded while the game runs, with examples |
 | [Options > Video and Multiplayer](mods/VIDEO-AND-MULTIPLAYER.md) | The PC's display settings, upscaling and anti-aliasing, button prompts, text size, LAN play (the game's own Options pages) |
 
 Not in the Mods menu:

@@ -31,6 +31,12 @@ int d3_overlay_mouse_wheel(float x, float y);
 // positive), so the menu can be used with it.
 void d3_overlay_pad(uint64_t buttons, int leftX, int leftY, int rightX, int rightY);
 
+// A message over the game for <seconds>, drawn with the menu closed too (mod scripts,
+// src/mods/scripts.cpp). Any thread. d3_overlay_has_toasts(): 1 while one is showing, so a
+// renderer builds overlay frames for it with the menu closed.
+void d3_overlay_toast(const char * text, float seconds);
+int d3_overlay_has_toasts(void);
+
 // Render thread (the renderers). Starts a frame of the given size in pixels and builds the
 // menu; returns nonzero when there is something to draw, then ImGui::GetDrawData() has it.
 // The renderer's own ImGui backend must be set up and its NewFrame called first.

@@ -1383,6 +1383,21 @@ void D3ModFollowersUpdate();   // src/mods/followers.cpp
 void D3ModClasslessUpdate();   // src/mods/classless.cpp
 
 void D3ModAutoSalvageUpdate();  // src/mods/salvage.cpp
+void D3ModScriptsUpdate();      // src/mods/scripts.cpp
+
+// A command line run at once for player one, from a mod script's d3.command (src/mods/scripts.cpp,
+// on this same server thread); false with no hero in the game.
+bool D3ModCheatsRunNow(const char * szLine)
+{
+    Player * ptPlayer = PlayerGetFirstInGame();
+    ActorCommonData * ptACD = ptPlayer ? ACDTryToGet(ptPlayer->idPlayerACD) : NULL;
+    if (!ptACD)
+    {
+        return false;
+    }
+    Run(szLine, *ptPlayer, ptPlayer->idPlayerACD, *ptACD);
+    return true;
+}
 
 void D3ModCheatsUpdate()
 {
@@ -1391,6 +1406,7 @@ void D3ModCheatsUpdate()
     D3ModUnlocksUpdate();
     D3ModFollowersUpdate();
     D3ModClasslessUpdate();
+    D3ModScriptsUpdate();
     static bool listed;
     static unsigned updates;
     if (!listed)

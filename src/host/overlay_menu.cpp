@@ -35,12 +35,15 @@
 typedef const char * LPCSTR;
 #include "compat/d3_mod_settings.h"
 #include "mods/mod_rows.h"
+#include "mods/scripts.h"
 
 extern "C" const char * d3_save_dir(void);  // src/nn/fs/fs.cpp
 extern "C" void d3_request_restart(void);   // src/host/restart.cpp
 // The game's (absent from builds without it, such as the dedicated probe).
 __attribute__((weak)) void D3ModCheatsQueue(const char * szLine);   // src/mods/cheats.cpp
 __attribute__((weak)) void D3ModThemeRequest(const char * szRequest);  // src/mods/theme.cpp
+__attribute__((weak)) std::string D3ModScriptsFolder();                         // src/mods/scripts.cpp
+__attribute__((weak)) void D3ModScriptsList(std::vector<D3ModScripts::Listed> & listed);  // likewise
 
 using namespace D3ModRows;
 
@@ -276,8 +279,9 @@ struct JsonReader
 
 struct Row
 {
-    enum Kind { TEXT, SETTING, BUTTON } kind = TEXT;
+    enum Kind { TEXT, SETTING, BUTTON, SCRIPT } kind = TEXT;
     std::string label, command, help;
+    std::string error;  // SCRIPT: why it stopped, if it did
 };
 
 struct Page
@@ -323,6 +327,50 @@ void AddBuiltIn(const char * name, const char * const (&rows)[N][3])
     {
         g_pages.push_back(page);
     }
+}
+
+// The Scripts page (src/mods/scripts.cpp): the two settings, then each script in the folder
+// with a box that turns it on or off (setting scripts_off lists the ones turned off).
+void AddScripts()
+{
+    if (!D3ModScriptsList || !D3ModScriptsFolder)
+    {
+        return;
+    }
+    Page page;
+    page.name = "Scripts";
+    for (const auto & r : kD3ModScriptsRows)
+    {
+        Row row;
+        row.kind = Row::SETTING;
+        row.label = r[0];
+        row.command = r[1];
+        row.help = r[2];
+        page.rows.push_back(row);
+    }
+    Row heading;
+    heading.label = "Scripts in " + D3ModScriptsFolder();
+    page.rows.push_back(heading);
+    std::vector<D3ModScripts::Listed> listed;
+    D3ModScriptsList(listed);
+    for (const auto & t : listed)
+    {
+        Row row;
+        row.kind = Row::SCRIPT;
+        row.label = t.sName;
+        row.help = t.sDescription.empty() ? t.sName : t.sDescription;
+        row.error = t.sError;
+        page.rows.push_back(row);
+    }
+    if (listed.empty())
+    {
+        Row none;
+        none.kind = Row::BUTTON;
+        none.label = "No scripts yet: copy one from the examples folder into the scripts folder";
+        none.help = "The examples folder is inside the scripts folder. docs/mods/SCRIPTS.md is the guide.";
+        page.rows.push_back(none);
+    }
+    g_pages.push_back(page);
 }
 
 void AddPage(const Json & j, const std::string & file)
@@ -437,6 +485,7 @@ void Load()
     AddBuiltIn("Map Overlay", kD3ModMapOverlayRows);
     AddBuiltIn("Auto-cast skills", kD3ModAutoCastRows);
     AddBuiltIn("Experimental", kD3ModExperimentalRows);
+    AddScripts();
     g_builtIn = g_pages.size();
 
     const std::string folder = MenuFolder();
@@ -642,9 +691,32 @@ void DrawPage(const Page & page)
         case Row::SETTING:
             DrawSetting(row, index);
             break;
+        case Row::SCRIPT:
+        {
+            ImGui::PushID(index);
+            bool on = !d3_mod_has("scripts_off", row.label.c_str());
+            if (ImGui::Checkbox((row.label + "##script").c_str(), &on))
+            {
+                d3_mod_set_item("scripts_off", row.label.c_str(), on ? 0 : 1);
+                fprintf(stderr, "overlay: script %s %s\n", row.label.c_str(), on ? "on" : "off");
+            }
+            HelpFor(row);
+            if (!row.error.empty())
+            {
+                ImGui::PushTextWrapPos(0);
+                ImGui::TextColored(ImVec4(1.0f, 0.55f, 0.45f, 1.0f), "    stopped: %s", row.error.c_str());
+                ImGui::PopTextWrapPos();
+            }
+            ImGui::PopID();
+            break;
+        }
         case Row::BUTTON:
             ImGui::PushID(index);
-            if (ImGui::Button(row.label.c_str()))
+            if (row.command.empty())
+            {
+                ImGui::TextDisabled("%s", row.label.c_str());
+            }
+            else if (ImGui::Button(row.label.c_str()))
             {
                 RunButton(row.command);
             }

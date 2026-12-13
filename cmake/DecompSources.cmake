@@ -707,6 +707,20 @@ endif()
 set(D3_MOD_CHEATS "" CACHE STRING "Mod: the cheat keys F1 (level cap) and F2 (+100 paragon); 1 to turn on, empty for off")
 list(APPEND D3_DECOMP_SOURCES "${PROJECT_SOURCE_DIR}/src/mods/language_packs.cpp")
 list(APPEND D3_DECOMP_SOURCES "${PROJECT_SOURCE_DIR}/src/mods/cheats.cpp")
+# Mod scripts (issue 73): players' Lua scripts in <save>/scripts, run from the cheats' server
+# update (src/mods/scripts.cpp, docs/mods/SCRIPTS.md). The examples in docs/scripts/ are built
+# in as text, written to <save>/scripts/examples/ the first time the folder is made.
+list(APPEND D3_DECOMP_SOURCES "${PROJECT_SOURCE_DIR}/src/mods/scripts.cpp")
+file(GLOB _script_examples CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/docs/scripts/*.lua")
+list(SORT _script_examples)
+set(_script_examples_inc "// Made by cmake/DecompSources.cmake from docs/scripts/*.lua.\n")
+foreach(_example IN LISTS _script_examples)
+    get_filename_component(_example_name "${_example}" NAME)
+    file(READ "${_example}" _example_text)
+    string(APPEND _script_examples_inc "{\"${_example_name}\", R\"D3LUA(${_example_text})D3LUA\"},\n")
+endforeach()
+file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/generated/scripts")
+file(CONFIGURE OUTPUT "${CMAKE_BINARY_DIR}/generated/scripts/script_examples.inc" CONTENT "${_script_examples_inc}" @ONLY)
 # Switch cheat codes the player supplies, matched to the mods above (issue 69).
 list(APPEND D3_DECOMP_SOURCES "${PROJECT_SOURCE_DIR}/src/mods/cheat_codes.cpp")
 
@@ -1793,6 +1807,8 @@ endif()
 include("${CMAKE_BINARY_DIR}/generated/patches.cmake")
 d3_apply_patches()
 add_library(d3_decomp OBJECT EXCLUDE_FROM_ALL ${D3_DECOMP_SOURCES})
+set_property(SOURCE "${PROJECT_SOURCE_DIR}/src/mods/scripts.cpp" TARGET_DIRECTORY d3_decomp APPEND PROPERTY
+    INCLUDE_DIRECTORIES "${CMAKE_BINARY_DIR}/generated/scripts")
 get_property(_patched_sources GLOBAL PROPERTY D3_PATCHED_SOURCES)
 foreach(_entry IN LISTS _patched_sources)
     string(REPLACE "|" ";" _pair "${_entry}")
