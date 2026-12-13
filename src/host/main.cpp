@@ -42,7 +42,7 @@ extern "C" void d3_mod_override(const char * name, const char * value);  // src/
 // --set name=value (or --set=name=value), any number of times: a mods.txt setting for this
 // run only, over the file's and never saved, as in
 //   NSD3Recomp.exe --set fps_cap=120 --set render_size=2560x1440
-// The names are mods.txt's (docs/MODS.md). Taken out of the arguments the game sees.
+// The names are mods.txt's (docs/mods/SETTINGS.md). Taken out of the arguments the game sees.
 static int take_settings(int argc, char ** argv)
 {
     int out = argc > 0 ? 1 : 0;

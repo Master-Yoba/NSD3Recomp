@@ -420,7 +420,7 @@ static const char * const kD3ModGameplayRows[][3] = {
     {"Auto salvage", "set auto_salvage 0=off|1=grey and white|2=up to blue|3=up to yellow",
      "Salvages items you pick up at once, as the blacksmith would. Legendary and set items are kept."},
     {"Salvage filters", "on salvage_filters",
-     "Also salvages what your filters in salvage.txt in the save folder match. See docs/MODS.md."},
+     "Also salvages what your filters in salvage.txt in the save folder match. See docs/mods/GAMEPLAY.md."},
     {"No achievement banners", "item qol NoAchievementPopups",
      "Hides achievement banners. Achievements are still earned."},
     {"Quiet start", "item qol QuietStart",

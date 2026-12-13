@@ -17,7 +17,7 @@ kept in `desktop-v1-backup` in the save folder. Without the update (a base 1.0x 
 build keeps the desktop v1 format.
 
 If you also have the Switch dump, the main [README](../README.md) setup is the better-tested
-route. Its optional [PS4 pack](MODS.md#ps4-pack) adds the PS4's larger textures,
+route. Its optional [PS4 pack](mods/PS4-PACK.md) adds the PS4's larger textures,
 films and fonts on top of the Switch data.
 
 ## Ground rules
