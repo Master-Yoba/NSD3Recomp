@@ -1186,6 +1186,28 @@ uint64 D3ModExperience(uint64 nExp)
     return flExp >= 1e18 ? (uint64)1e18 : std::max((uint64)flExp, (uint64)1);
 }
 
+// Monster density (setting monster_density, "Monster density" on the Gameplay page; issue
+// 374): every pack of ordinary monsters the game places, in the open world, dungeons and
+// rifts alike, has that many times as many monsters. Champion and rare packs, bosses and
+// scripted fights are left as they are. sActorAddForSpawnItem
+// (X/Server/Marker/SMarker.cpp, patched) asks with the pack size it rolled, on the server's
+// thread, so in a shared game the host's setting counts. Monsters are placed as the hero
+// nears each part of the map, so a change shows in parts not yet reached.
+int32 D3ModMonsterDensity(int32 nCount, bool bOrdinaryMonster)
+{
+    if (nCount <= 0 || !bOrdinaryMonster)
+    {
+        return nCount;
+    }
+    const float flTimes = d3_mod_float("monster_density", 1.0f);
+    if (!(flTimes > 1.0f))
+    {
+        return nCount;
+    }
+    const float flCount = (float)nCount * std::min(flTimes, 10.0f);
+    return std::min((int32)(flCount + 0.5f), 200);
+}
+
 // One-hit kills (setting one_hit_kill, on the Gameplay page): a monster hit by anything on
 // the heroes' team (a hero, pets, followers) loses all its life. sApplyDamageAttribute (X/Server/
 // Powers/PowerAPI.cpp, patched) asks with the life the hit would leave, on the server's

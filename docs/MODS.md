@@ -572,6 +572,13 @@ the stash. Choose mods in the game.
   so levels and then paragon levels come that much faster. It changes at once. The Cheats
   page's level and paragon rows still add exactly what they say.
   `src/mods/cheats.cpp` (`D3ModExperience`), through `X/Server/Experience.cpp`.
+- **Monster density** (setting `monster_density`, on the Gameplay page; issue 374): every
+  pack of ordinary monsters the game places, in the open world, dungeons and rifts, has 2,
+  3, 5 or 10 times as many monsters. Champion and rare packs, bosses and scripted fights
+  stay as they are. Monsters already placed stay, so it shows in parts of the map you
+  haven't reached yet, or the next game. In a shared game the host's setting counts. Ten times can be
+  heavy on slower machines. `src/mods/cheats.cpp` (`D3ModMonsterDensity`), through
+  `X/Server/Marker/SMarker.cpp`.
 - **One-hit kills** (setting `one_hit_kill`, on the Gameplay page): any hit from a hero, or
   from anything fighting on the heroes' side (pets, followers), takes all of a monster's
   life. Bosses that the game holds at a set share of their life until their next phase
