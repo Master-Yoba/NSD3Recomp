@@ -22,10 +22,11 @@ struct ThreadType {                 // game size 0x1c0
 static_assert(sizeof(ThreadType) == 0x1c0, "ThreadType");
 
 struct MutexType {                  // game size 0x20
-    ThreadType * owner;
-    int nestCount;
+    ThreadType * owner;             // taken and given back atomically (os_sync.cpp)
+    int nestCount;                  // only the owner touches it
     bool recursive;
-    uint8_t reserved[0x20 - 0x10];
+    int waiters;                    // threads parked on it, atomically
+    ThreadType * starving;          // a thread parked over 1 ms, that the others let go first
 };
 static_assert(sizeof(MutexType) == 0x20, "MutexType");
 
