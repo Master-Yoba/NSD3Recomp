@@ -16,6 +16,7 @@
 #include "X/Common/Player.h"
 #include "X/Common/Definitions/ConditionDefinition.h"
 #include "X/Common/Definitions/GameBalanceDefinition.h"
+#include "X/Common/Definitions/MonsterDefinition.h"
 #include "X/Common/Definitions/TreasureClassDefinition.h"
 #include "X/Common/SNO/SNOFiles.h"
 #include "X/Common/SNO/SNOName.h"
@@ -206,7 +207,14 @@ static void sDumpItems()
                 sNameMatches(str.str()) ? " MATCH" : "");
         if (pdef && sNameMatches(str.str()))
         {
-            fprintf(stderr, "items:   random tc %d flags 0x%x\n", (int)pdef->snoRandomItemTreasureClass, (unsigned)pdef->dwFlags);
+            fprintf(stderr, "items:   random tc %d flags 0x%x use %d salvage tc %d/%d/%d itemtype %d\n", (int)pdef->snoRandomItemTreasureClass,
+                    (unsigned)pdef->dwFlags, (int)ItemGetUseType(gbid), (int)pdef->snoSalvageTreasureClassNormal,
+                    (int)pdef->snoSalvageTreasureClassMagic, (int)pdef->snoSalvageTreasureClassRare,
+                    (int)pdef->gbidItemType);
+            if (pdef->snoSalvageTreasureClassNormal != SNO_NONE)
+            {
+                sDumpTC(pdef->snoSalvageTreasureClassNormal, 1);
+            }
             if (pdef->snoRandomItemTreasureClass != SNO_NONE)
             {
                 sDumpTC(pdef->snoRandomItemTreasureClass, 1);
@@ -241,6 +249,33 @@ static void sDumpItems()
         if (nMatched < 16)
         {
             arMatched[nMatched++] = snoName.snoHandle;
+        }
+    }
+    // Monsters whose treasure classes are these, and every treasure goblin's.
+    PooledSNONameList listMonsters(GetSnoNameListPool());
+    SNOFileEnumerateSNOsForGroup(MONSTER_SNO, &listMonsters);
+    for (POS pos = listMonsters.GetHeadPosition(); pos;)
+    {
+        const SNOName snoName = listMonsters.GetNext(pos);
+        ScopedMonsterDefinitionLockR pdefMonster(snoName.snoHandle);
+        if (!pdefMonster)
+        {
+            continue;
+        }
+        const SNO arTC[5] = {pdefMonster->snoTreasureClassFirstKill, pdefMonster->snoTreasureClass, pdefMonster->snoTreasureClassRare,
+                             pdefMonster->snoTreasureClassChampion, pdefMonster->snoTreasureClassChampionLight};
+        bool bShow = (int)pdefMonster->eMonsterFamily == 11;
+        for (int32 k = 0; k < 5 && !bShow; ++k)
+        {
+            for (int32 m = 0; m < nMatched && !bShow; ++m)
+            {
+                bShow = arTC[k] == arMatched[m];
+            }
+        }
+        if (bShow)
+        {
+            fprintf(stderr, "items: monster %d %s family %d tcs %d %d %d %d %d\n", (int)snoName.snoHandle, SNOToString(snoName, FALSE).str(),
+                    (int)pdefMonster->eMonsterFamily, (int)arTC[0], (int)arTC[1], (int)arTC[2], (int)arTC[3], (int)arTC[4]);
         }
     }
     // Two rounds of "which classes lead to these", to see what drops them (goblins, rift guardians).
