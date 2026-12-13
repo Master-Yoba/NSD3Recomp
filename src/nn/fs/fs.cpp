@@ -31,6 +31,7 @@
 #include <filesystem>
 #include <map>
 #include <mutex>
+#include <set>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -239,6 +240,31 @@ void Mount(const char * name, const HString & folder)
     Mounts()[name] = folder;
 }
 
+// Mounts of game data, which nothing writes while the game runs (the game's own and the mods'
+// folders, not the save folder): their small files are read whole on opening (OpenFile).
+static std::set<HString, std::less<HString>, d3::HostAllocator<HString> > & ReadOnlyMounts()
+{
+    static auto * mounts = new std::set<HString, std::less<HString>, d3::HostAllocator<HString> >;
+    return *mounts;
+}
+
+static void MountReadOnly(const char * name)
+{
+    std::lock_guard<std::mutex> lock(g_mutex);
+    ReadOnlyMounts().insert(name);
+}
+
+static bool OnReadOnlyMount(const char * path)
+{
+    const char * colon = strchr(path, ':');
+    if (!colon)
+    {
+        return false;
+    }
+    std::lock_guard<std::mutex> lock(g_mutex);
+    return ReadOnlyMounts().count(HString(path, static_cast<size_t>(colon - path))) != 0;
+}
+
 struct Directory {
     std::vector<std::pair<HString, int64_t>> entries;   // name, size (-1 for a folder)
     size_t next = 0;
@@ -318,6 +344,15 @@ bool D3LocaleInstalled(const char * code)
 extern "C" void d3_fs_mount(const char * name, const char * folder)
 {
     Mount(name, folder);
+    MountReadOnly(name);
+    d3_pack_add_folder(folder);
+}
+
+// A mount whose files the game may write while it runs (the hideout builder saves its
+// definitions there): its files are always read from the drive, never kept whole.
+extern "C" void d3_fs_mount_written(const char * name, const char * folder)
+{
+    Mount(name, folder);
     d3_pack_add_folder(folder);
 }
 
@@ -387,6 +422,7 @@ Result QueryMountRomCacheSize(unsigned long * size)
 Result MountRom(const char * name, void *, unsigned long)
 {
     Mount(name, GameRoot() + "/romfs");
+    MountReadOnly(name);
     d3_pack_add_folder((GameRoot() + "/romfs").c_str());
     return ResultSuccess();
 }
@@ -688,6 +724,72 @@ static PreloadBytes * KeptFind(const HString & host)
 
 extern "C" void d3_fs_keep_small_files(const char * folder, const char * suffix, long long maxFile, long long maxAll);
 
+// ---- small game files read whole ----
+// The game reads a definition file in several small pieces (a header, then its parts: 4 to 20
+// reads a file), each one a trip to the drive. On a slow drive (a hard disk, or a first visit
+// to an area, with nothing in the system's file cache) each trip is several milliseconds, and
+// the game's main thread makes them while a frame waits (issue 304). A game-data file up to
+// WholeMaxBytes() is read whole in one read when opened, and its pieces are copied from memory.
+// The last RecentMaxBytes() of them are kept, as the game often opens the same file again
+// soon after (a texture for the loading screen and then for the world).
+static long long WholeMaxBytes()
+{
+    static const long long max = [] {
+        const char * env = getenv("D3_WHOLE_READ_KB");
+        return env && *env ? atoll(env) << 10 : 8LL << 20;
+    }();
+    return max;
+}
+
+static long long RecentMaxBytes()
+{
+    static const long long max = [] {
+        const char * env = getenv("D3_RECENT_FILES_MB");
+        return (env && *env ? atoll(env) : 64) << 20;
+    }();
+    return max;
+}
+
+struct Recent {
+    size_t hash;
+    HString host;
+    PreloadBytes * bytes;   // held
+};
+static std::mutex g_recentLock;
+static d3::HostDeque<Recent> g_recent;   // oldest first
+static long long g_recentHeld = 0;
+
+static PreloadBytes * RecentFind(const HString & host)
+{
+    const size_t hash = std::hash<HString>()(host);
+    std::lock_guard<std::mutex> lock(g_recentLock);
+    for (auto it = g_recent.rbegin(); it != g_recent.rend(); ++it)
+    {
+        if (it->hash == hash && it->host == host)
+        {
+            return PreloadBytesHold(it->bytes);
+        }
+    }
+    return nullptr;
+}
+
+static void RecentAdd(const HString & host, PreloadBytes * bytes)
+{
+    if (bytes->size > RecentMaxBytes())
+    {
+        return;
+    }
+    std::lock_guard<std::mutex> lock(g_recentLock);
+    g_recent.push_back(Recent{std::hash<HString>()(host), host, PreloadBytesHold(bytes)});
+    g_recentHeld += bytes->size;
+    while (g_recentHeld > RecentMaxBytes() && !g_recent.empty())
+    {
+        g_recentHeld -= g_recent.front().bytes->size;
+        PreloadBytesLetGo(g_recent.front().bytes);
+        g_recent.pop_front();
+    }
+}
+
 namespace nn { namespace fs {
 
 static HostFile * File(FileHandle file)
@@ -761,6 +863,52 @@ Result OpenFile(FileHandle * out, const char * path, int mode)
     {
         file.fd = open(host.c_str(), ((mode & 2) ? O_RDWR : O_RDONLY) | O_BINARY);
         d3_startup_add(D3_STARTUP_OPENS, std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count(), 0);
+    }
+    if (!file.memory && !file.zar && file.fd >= 0 && !(mode & 2) && (file.packed || OnReadOnlyMount(path)))
+    {
+        long long size = file.size;
+        if (!file.packed)
+        {
+            struct stat st;
+            size = fstat(file.fd, &st) == 0 ? st.st_size : -1;
+        }
+        if (size >= 0 && size <= WholeMaxBytes())
+        {
+            PreloadBytes * bytes = RecentFind(host);
+            if (!bytes)
+            {
+                bytes = PreloadBytesNew(size);
+                long long done = 0;
+                while (bytes && done < size)
+                {
+                    const unsigned long want = static_cast<unsigned long>(size - done);
+                    long long n = file.packed ? d3_pack_read(file.fd, file.base, size, done, bytes->data + done, want)
+                                              : pread(file.fd, bytes->data + done, want, done);
+                    if (n <= 0)
+                    {
+                        break;
+                    }
+                    done += n;
+                }
+                if (bytes && done != size)
+                {
+                    PreloadBytesLetGo(bytes);
+                    bytes = nullptr;
+                }
+                if (bytes)
+                {
+                    RecentAdd(host, bytes);
+                }
+            }
+            if (bytes)
+            {
+                if (!file.packed)
+                {
+                    close(file.fd);
+                }
+                file = HostFile{0, false, 0, size, nullptr, bytes};
+            }
+        }
     }
     // D3_FS_TRACE=1 lists every file the game opens, and which ones were not there.
     static const bool trace = getenv("D3_FS_TRACE") != nullptr;
