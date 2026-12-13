@@ -13,6 +13,9 @@
 // it to that hero's drop through the game's own specific-item path.
 //
 // Called from LootDropLoot once per looting hero, after the drop is chosen.
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 SNO ActorGetMonsterSNO(const SNO snoActor);       // X/Common/Definitions/ActorDefinition.h
 BOOL ACDIsLootRunBoss(const ActorCommonData & tACD);  // X/Common/ActorCommonData.cpp
 
@@ -41,6 +44,13 @@ void D3ModHolidayGifts(const LooteeInfo & tLootee, const ActorCommonData & tACDL
     {
         flChance = kGuardianChance;
         szFrom = "rift guardian";
+    }
+    // D3_HOLIDAY_GIFT_TEST=1: every monster a hero loots drops a gift (for testing).
+    static const int s_nTest = getenv("D3_HOLIDAY_GIFT_TEST") && *getenv("D3_HOLIDAY_GIFT_TEST") == '1';
+    if (s_nTest)
+    {
+        flChance = 1.0f;
+        szFrom = szFrom ? szFrom : "monster (test)";
     }
     if (flChance == 0.0f)
     {
