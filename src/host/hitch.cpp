@@ -57,7 +57,12 @@
 #include <execinfo.h>
 #include <pthread.h>
 #include <signal.h>
+#if defined(__APPLE__)
+// The macOS SDK refuses <ucontext.h> unless _XOPEN_SOURCE is set; crash.c uses this header too.
+#include <sys/ucontext.h>
+#else
 #include <ucontext.h>
+#endif
 #endif
 #endif
 
