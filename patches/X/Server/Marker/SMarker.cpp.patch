@@ -33,3 +33,16 @@
         D3ModZoneSpawn(LevelAreaGetSNO(idLevelArea), tItem.eMonsterRarity, tActorAdd.tSNOName);
     tActorAdd.snoActor = tActorAdd.tSNOName.snoHandle;
 @@ end
+
+# Monster density (setting monster_density, issue 374): packs of ordinary monsters have that
+# many times as many monsters (src/mods/cheats.cpp, D3ModMonsterDensity).
+@@ patch mod
+@@ find
+    if (SGameIsBonusDoubledMonster(tActorAdd.snoActor))
+        ++nItemCount;
+@@ replace
+    int32 D3ModMonsterDensity(int32, bool);
+    nItemCount = D3ModMonsterDensity(nItemCount, tActorAdd.eMonsterRarity == MR_NORMAL && ActorGetType(tActorAdd.tSNOName) == ACTORTYPE_MONSTER);
+    if (SGameIsBonusDoubledMonster(tActorAdd.snoActor))
+        ++nItemCount;
+@@ end
