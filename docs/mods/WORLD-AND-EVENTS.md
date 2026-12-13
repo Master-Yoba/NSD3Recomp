@@ -99,6 +99,8 @@ Items of the quality-of-life setting `qol` (build option `D3_MOD_QOL`, described
 [Gameplay](GAMEPLAY.md#quality-of-life)) that sit on this page:
 
 - `MysticStoryOrder`: in the story (not adventure mode) the Mystic stays out of the
-  towns of Acts I to IV, and in Act V she joins once her marker's quest is reached,
-  after you rescue her. Without it she stands in every town from Act I, as she has
-  since 2.x made her account-wide. On the World and Events page.
+  towns of Acts I to IV, with her stall empty, and she is not met (no "new artisan"
+  notice, no "Acquire the Mystic" achievement) until Act V, where she joins after you
+  rescue her. Without it the game meets her once Cain is rescued in Act I and she
+  stands in every town from then on, as since 2.x. An account that already has her
+  keeps her levels. On the World and Events page.
