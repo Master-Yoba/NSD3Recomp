@@ -553,6 +553,11 @@ the stash. Choose mods in the game.
   in cutscenes. The settings are shared by every local player, each casting from their own skill
   bar. Settings `autocast_1` ... `autocast_6` (`off`, `ready`, `buff`, `every`), `autocast_lead`,
   `autocast_every`, `autocast_town`; also on the F10 overlay.
+  **Wrath Without Stopping** (setting `wrath_no_interrupt`, off by default) makes Wrath of the
+  Berserker cast the way war cries do, so it goes off during Whirlwind (or any channel) without
+  ending it, whether you press it or auto-cast does. The stock console game won't start Wrath
+  mid-channel at all. Its buff starts as soon as it's cast; standing still it still plays the
+  roar. Client and server both decide this, so in an online game the host needs it on too.
 - **Experimental**: mods that work but aren't finished yet, so expect rough edges. **Classless
   hero** is the first.
 - **Frame pacing log** (setting `frame_log`, Options > Video): for bug reports about
