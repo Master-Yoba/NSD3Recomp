@@ -16,8 +16,8 @@ file lists (CoreTOC.dat) and writes into the Loose Files folder (--out: the PS4 
     PS4's list has (by number) is never written: the PS4's own copy is used.
   * the item rows: each of the Switch's GameBalance files holding a row the content needs that
     the PS4's tables lack is written under a new number and name (SwitchExtras_<name>), with every
-    other row's GBID cleared to GBID_NONE, which the game skips as it reads the tables
-    (GameBalanceDefinition.cpp sLoadGBInfo). The game reads every GameBalance file in its list,
+    other row's name emptied, so the GBID the game makes from it as it loads the file
+    (StringToGBID) is GBID_NONE, which it skips as it reads the tables (sLoadGBInfo). The game reads every GameBalance file in its list,
     so the PS4's tables stay as they are and only the new rows are added.
   * names: the string-list entries the Switch's lists have and the PS4's same lists lack, for
     each language both copies have, in switchextras-strings.txt (switchextras-strings.<locale>.txt
@@ -141,10 +141,12 @@ def gb_rows(d):
         for i in range(n // size):
             r = B + off + i * size
             no, ns = struct.unpack_from('<II', d, r)
-            gbid = struct.unpack_from('<I', d, r + 0x10)[0]
             name = ''
             if ns and B + no + ns <= len(d):
                 name = d[B + no:B + no + ns].split(b'\0', 1)[0].decode('latin1', 'replace')
+            # The files hold 0 for the GBID: the game makes each row's from its name as it loads
+            # the file (GameBalanceGroupDef::Postprocess, StringToGBID: the lowercased name's hash).
+            gbid = hash_label(name.lower()) if name else GBID_NONE
             rows.append((table, r, gbid, name))
     return rows
 
@@ -327,7 +329,9 @@ def build(a, arc, sw_romfs, ps4):
         out = bytearray(d)
         for table, r, gbid, name in rs:
             if r not in keep:
-                struct.pack_into('<I', out, r + 0x10, GBID_NONE)
+                no, ns = struct.unpack_from('<II', out, r)
+                if ns:
+                    out[B + no] = 0     # an empty name: StringToGBID gives GBID_NONE
         s = new_sno()
         struct.pack_into('<I', out, B, s)      # RequiredDefinitionHeader.snoHandle
         name = 'SwitchExtras_' + n
