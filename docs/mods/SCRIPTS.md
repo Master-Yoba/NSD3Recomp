@@ -38,7 +38,7 @@ They are in this repository's [`docs/scripts/`](../scripts/) too.
 | [`welcome.lua`](../scripts/welcome.lua) | Says hello as a game starts, with the hero's level and world |
 | [`gold_per_kill.lua`](../scripts/gold_per_kill.lua) | Extra gold for each kill, more for elites and bosses and on higher difficulties |
 | [`kill_streak.lua`](../scripts/kill_streak.lua) | Kills close together build a streak; 10, 25, 50 and 100 give bonus experience |
-| [`level_up_message.lua`](../scripts/level_up_message.lua) | Cheers each level and every 100th paragon level |
+| [`level_up_message.lua`](../scripts/level_up_message.lua) | Cheers each level and every 100th paragon level, with a Bottomless Potion of the Diamond every 10 levels |
 | [`regenerate.lua`](../scripts/regenerate.lua) | Out of a fight, heroes heal 5% of their life a second |
 | [`unlimited_resource.lua`](../scripts/unlimited_resource.lua) | Keeps every resource full, the same as the Unlimited resource row |
 
