@@ -16,8 +16,9 @@
 // "retro" filter). Priorities are accepted and ignored.
 //
 // Sounds the game opens as streams (music) stay compressed and are decoded a little
-// ahead of where they play. Every other sound is decoded to 16-bit samples when it is
-// created, which is simple and costs memory; FMOD keeps most of them compressed.
+// ahead of where they play, on a thread of their own (issue 380). Every other sound is
+// decoded to 16-bit samples when it is created, which is simple and costs memory; FMOD
+// keeps most of them compressed.
 //
 // D3_SOUND_REVERB=0 turns the room reverb off; D3_SOUND_EFFECTS=0 the per-sound effects.
 // D3_SOUND_STATS=1 prints what kinds of sound the game asked for.
@@ -36,6 +37,7 @@
 #include <math.h>
 #include <chrono>
 #include <atomic>
+#include <condition_variable>
 #include <mutex>
 #include <pthread.h>
 #include <stdio.h>
@@ -959,6 +961,18 @@ struct Stream {
     // decoded samples: frames [windowStart, windowStart + windowCount)
     int16_t * window;
     unsigned windowStart, windowCount, windowCapacity;
+    // The stream thread's side (under g_decodeLock): the decoder's output goes to the
+    // stage, which the thread then adds to the window under g_lock.
+    unsigned decodePos;         // the frame the decoder makes next
+    unsigned keepFrom;          // frames before this are decoded and dropped
+    int16_t * stage;
+    unsigned stageStart, stageCount, stageCapacity;
+    // Under g_lock: the frames from a looping stream's loop start, decoded before the loop
+    // comes round, and where the stream ended if the decoder reached its end.
+    int16_t * head;
+    unsigned headStart, headCount, headCapacity;
+    bool ended;
+    unsigned endAt;
 };
 
 void StreamClose(Stream * st)
@@ -989,7 +1003,8 @@ void StreamClose(Stream * st)
 bool StreamRestart(Stream * st)
 {
     StreamClose(st);
-    st->windowStart = st->windowCount = 0;
+    st->decodePos = 0;
+    st->stageCount = 0;
     st->fed = 0;
     vorbis_info_init(&st->info);
     vorbis_comment_init(&st->tags);
@@ -1011,8 +1026,9 @@ bool StreamRestart(Stream * st)
     return true;
 }
 
-// Held while the mixer decodes streams outside g_lock (Mix, below); taken after g_lock, so a
-// stream is never freed while it is being decoded.
+// Held while the stream thread decodes (StreamThread, below), so a stream is never freed
+// while it is being decoded. The thread takes g_lock while holding it; nothing that holds
+// g_lock may wait for it.
 std::mutex g_decodeLock;
 
 void StreamFree(Stream * st)
@@ -1024,11 +1040,14 @@ void StreamFree(Stream * st)
     std::lock_guard<std::mutex> decoding(g_decodeLock);
     StreamClose(st);
     HostFree(st->window);
+    HostFree(st->stage);
+    HostFree(st->head);
     HostFree(st->data);
     HostFree(st);
 }
 
-// Moves what the decoder has ready into the window. True if there was any.
+// Moves what the decoder has ready into the stage, leaving out frames before keepFrom.
+// True if there was any.
 bool StreamDrain(Stream * st)
 {
     float ** pcm;
@@ -1036,13 +1055,23 @@ bool StreamDrain(Stream * st)
     bool any = false;
     while ((n = vorbis_synthesis_pcmout(&st->dsp, &pcm)) > 0)
     {
-        if (st->windowCount + n > st->windowCapacity)
+        int skip = 0;
+        if (st->decodePos < st->keepFrom)
         {
-            st->windowCapacity = (st->windowCount + n) * 2;
-            st->window = static_cast<int16_t *>(HostRealloc(st->window, sizeof(int16_t) * st->windowCapacity * st->channels));
+            unsigned behind = st->keepFrom - st->decodePos;
+            skip = behind < static_cast<unsigned>(n) ? static_cast<int>(behind) : n;
         }
-        int16_t * out = st->window + static_cast<size_t>(st->windowCount) * st->channels;
-        for (int i = 0; i < n; i++)
+        if (!st->stageCount)
+        {
+            st->stageStart = st->decodePos + skip;
+        }
+        if (st->stageCount + (n - skip) > st->stageCapacity)
+        {
+            st->stageCapacity = (st->stageCount + n) * 2;
+            st->stage = static_cast<int16_t *>(HostRealloc(st->stage, sizeof(int16_t) * st->stageCapacity * st->channels));
+        }
+        int16_t * out = st->stage + static_cast<size_t>(st->stageCount) * st->channels;
+        for (int i = skip; i < n; i++)
         {
             for (int c = 0; c < st->channels; c++)
             {
@@ -1050,7 +1079,8 @@ bool StreamDrain(Stream * st)
                 *out++ = static_cast<int16_t>(v > 32767.0f ? 32767.0f : v < -32768.0f ? -32768.0f : v);
             }
         }
-        st->windowCount += n;
+        st->stageCount += n - skip;
+        st->decodePos += n;
         vorbis_synthesis_read(&st->dsp, n);
         any = true;
     }
@@ -1134,36 +1164,20 @@ bool StreamPull(Stream * st)
     }
 }
 
-// The samples of frame <frame>, or null past the end. Mixer thread, under g_lock.
-const int16_t * StreamFrame(Stream * st, unsigned frame)
+// The samples of frame <frame> if the stream thread has decoded them, else null. Mixer
+// thread, under g_lock: the mixer never decodes, so a slow decode cannot make it miss the
+// sound device's deadline (issue 380: up to 84 ms against a 21 ms buffer, heard as a gap).
+const int16_t * StreamPeek(const Stream * st, unsigned frame)
 {
-    if (frame < st->windowStart && !StreamRestart(st))
+    if (frame >= st->windowStart && frame - st->windowStart < st->windowCount)
     {
-        return nullptr;
+        return st->window + static_cast<size_t>(frame - st->windowStart) * st->channels;
     }
-    while (frame >= st->windowStart + st->windowCount)
+    if (st->headCount && frame >= st->headStart && frame - st->headStart < st->headCount)
     {
-        // Keep the window small: drop what has been played.
-        unsigned drop = frame - st->windowStart;
-        drop = drop > st->windowCount ? st->windowCount : drop;
-        if (drop && st->windowCount > 8192)
-        {
-            memmove(st->window, st->window + static_cast<size_t>(drop) * st->channels,
-                    sizeof(int16_t) * (st->windowCount - drop) * st->channels);
-            st->windowStart += drop;
-            st->windowCount -= drop;
-        }
-        else if (drop == st->windowCount)
-        {
-            st->windowStart += drop;
-            st->windowCount = 0;
-        }
-        if (!StreamPull(st))
-        {
-            return nullptr;
-        }
+        return st->head + static_cast<size_t>(frame - st->headStart) * st->channels;
     }
-    return st->window + static_cast<size_t>(frame - st->windowStart) * st->channels;
+    return nullptr;
 }
 
 // The frame count of an Ogg Vorbis file: the granule position of its last page.
@@ -1208,9 +1222,10 @@ bool MakeStream(uint8_t * data, unsigned size, Sound * s)
         bool fits = st->open && st->info.channels >= 1 && st->info.channels <= 2;
         st->channels = fits ? st->info.channels : 1;
         st->rate = fits ? static_cast<int>(st->info.rate) : 0;
-        HostFree(st->window);
-        st->window = nullptr;
-        st->windowCapacity = 0;
+        HostFree(st->stage);
+        st->stage = nullptr;
+        st->stageCapacity = 0;
+        st->stageCount = 0;
         if (!fits || !StreamRestart(st))
         {
             StreamClose(st);
@@ -1566,6 +1581,10 @@ void Detach(Dsp * d)
     d->channel = -1;
 }
 
+std::mutex g_streamWakeLock;
+std::condition_variable g_streamWake;
+void WakeStreams() { g_streamWake.notify_one(); }
+
 // Puts the next <frames> frames of channel c's sound into g_voice from frame <start>,
 // at <step> source frames an output frame. Ends the channel (c.playing false) at the end
 // of its sound, unless it has effects to ring out until its delay's end (c.tail).
@@ -1674,7 +1693,13 @@ void Render(Channel & c, int start, int frames, double step)
             c.position = c.loopStart < end ? c.loopStart : 0;
         }
         unsigned at = static_cast<unsigned>(c.position);
-        const int16_t * p = st ? StreamFrame(st, at) : s->pcm + static_cast<size_t>(at) * s->channels;
+        const int16_t * p = st ? StreamPeek(st, at) : s->pcm + static_cast<size_t>(at) * s->channels;
+        if (!p && st && !(st->ended && at >= st->endAt))
+        {
+            // Not decoded yet: the stream waits here, silent, for the stream thread.
+            WakeStreams();
+            return;
+        }
         if (!p)
         {
             // The stream ran out before its stated length: that is its end.
@@ -1821,66 +1846,154 @@ void MixBlock(float * out, int frames)
     g_clock += frames;
 }
 
-// Decodes a stream far enough for the next mix, from frame <from> to <to>, keeping <from>.
-void StreamFill(Stream * st, unsigned from, unsigned to)
+// Copies the stage onto the end of the window (or <head>), and empties it. Under g_lock.
+void StreamPublish(Stream * st, int16_t *& to, unsigned & toStart, unsigned & toCount, unsigned & toCapacity)
 {
-    if (!StreamFrame(st, from))
+    if (!st->stageCount)
     {
         return;
     }
-    while (to >= st->windowStart + st->windowCount && StreamPull(st))
+    if (!toCount || st->stageStart != toStart + toCount)
     {
+        toStart = st->stageStart;
+        toCount = 0;
     }
+    if (toCount + st->stageCount > toCapacity)
+    {
+        toCapacity = (toCount + st->stageCount) * 2;
+        to = static_cast<int16_t *>(HostRealloc(to, sizeof(int16_t) * toCapacity * st->channels));
+    }
+    memcpy(to + static_cast<size_t>(toCount) * st->channels, st->stage, sizeof(int16_t) * st->stageCount * st->channels);
+    toCount += st->stageCount;
+    st->stageCount = 0;
 }
 
-void Mix(float * out, int frames)
+// The stream thread keeps every playing stream decoded about half a second ahead of where
+// it plays, and a looping one's start ready before its loop comes round. Decoding a stream
+// that starts part way in, or is new, can take tens of ms; on the mixer's thread that made
+// the sound device wait, a short silence after which the sound went on where it had stopped
+// (issue 380, on the first sound at the title and now and then in play).
+void * StreamThread(void *)
 {
-    // The streams (music, ambience) are decoded first, without g_lock: decoding one that starts
-    // part way in takes long, and the game's sound calls wait on g_lock (an 86-140 ms hitch).
-    // A stream that started meanwhile is caught by the next pass; the mix itself then finds
-    // every stream decoded (a few passes at most).
-    struct Fill { Stream * stream; unsigned from, to; };
-    Fill fills[kMaxChannels];
-    for (int pass = 0;; pass++)
+    struct Job { Stream * stream; unsigned from, to; bool restart, head; };
+    static Job jobs[kMaxChannels];
+    for (;;)
     {
+        {
+            std::unique_lock<std::mutex> wait(g_streamWakeLock);
+            g_streamWake.wait_for(wait, std::chrono::milliseconds(5));
+        }
         int count = 0;
         std::unique_lock<std::mutex> decoding;
         {
             Lock lock;
             for (int i = 0; i < kMaxChannels; i++)
             {
-                const Channel & c = g_channels[i];
-                if (!(c.playing && !c.paused && c.sound && c.sound->stream && c.sound->frames && c.position >= 0))
+                Channel & c = g_channels[i];
+                Sound * s = c.sound;
+                if (!(c.playing && s && s->stream && s->frames && c.position >= 0))
                 {
                     continue;
+                }
+                Stream * st = s->stream;
+                unsigned end = c.loopEnd && c.loopEnd < s->frames ? c.loopEnd + 1 : s->frames;
+                unsigned from = static_cast<unsigned>(c.position);
+                if (from >= end || (st->ended && from >= st->endAt))
+                {
+                    continue;
+                }
+                // The loop came round to the head: it becomes the window.
+                if (st->headCount && from >= st->headStart && from - st->headStart < st->headCount &&
+                    !(from >= st->windowStart && from - st->windowStart < st->windowCount))
+                {
+                    int16_t * w = st->window;
+                    unsigned capacity = st->windowCapacity;
+                    st->window = st->head;
+                    st->windowCapacity = st->headCapacity;
+                    st->windowStart = st->headStart;
+                    st->windowCount = st->headCount;
+                    st->head = w;
+                    st->headCapacity = capacity;
+                    st->headCount = 0;
                 }
                 double step = c.frequency * (c.pitch > 0 ? c.pitch : 1.0f) / kRate;
-                unsigned from = static_cast<unsigned>(c.position);
-                double ahead = (step > 0 ? step : 1.0) * frames * 2 + 64;
+                double ahead = (step > 0 ? step : 1.0) * kRate / 2 + 64;
                 unsigned to = from + static_cast<unsigned>(ahead < 1 << 20 ? ahead : 1 << 20);
-                const Stream * st = c.sound->stream;
-                if (from >= c.sound->frames)
+                to = to < end ? to : end - 1;
+                const unsigned windowEnd = st->windowStart + st->windowCount;
+                const bool covered = st->windowCount && from >= st->windowStart && to < windowEnd;
+                if (covered)
                 {
+                    // Near the end of a loop: decode the loop's start into the head.
+                    const bool loops = (s->mode & FMOD_LOOP_NORMAL) && c.loopsLeft != 0;
+                    const unsigned loopStart = c.loopStart < end ? c.loopStart : 0;
+                    const unsigned headTo = loopStart + static_cast<unsigned>(ahead < 1 << 20 ? ahead : 1 << 20);
+                    if (loops && to == end - 1 && loopStart < st->windowStart && !(st->headCount && st->headStart == loopStart))
+                    {
+                        jobs[count++] = {st, loopStart, headTo < end ? headTo : end - 1, true, true};
+                    }
                     continue;
                 }
-                to = to < c.sound->frames ? to : c.sound->frames - 1;
-                if (from >= st->windowStart && to < st->windowStart + st->windowCount)
-                {
-                    continue;       // decoded already
-                }
-                fills[count++] = {c.sound->stream, from, to};
+                // Decoding on from where the decoder is, unless what is wanted is behind it.
+                const bool restart = (st->windowCount && st->decodePos != windowEnd) ||
+                                     from < (st->windowCount ? st->windowStart : st->decodePos);
+                jobs[count++] = {st, from, to, restart, false};
             }
-            if (!count || pass >= 3)
+            if (!count)
             {
-                break;
+                continue;
             }
             decoding = std::unique_lock<std::mutex>(g_decodeLock);    // before g_lock goes
         }
         for (int i = 0; i < count; i++)
         {
-            StreamFill(fills[i].stream, fills[i].from, fills[i].to);
+            const Job & job = jobs[i];
+            Stream * st = job.stream;
+            bool ok = true;
+            if (job.restart)
+            {
+                ok = StreamRestart(st);
+            }
+            st->keepFrom = job.from;
+            bool more = ok;
+            while (more && st->decodePos <= job.to)
+            {
+                more = StreamPull(st);
+            }
+            Lock lock;
+            if (job.head)
+            {
+                StreamPublish(st, st->head, st->headStart, st->headCount, st->headCapacity);
+                continue;
+            }
+            if (job.restart)
+            {
+                st->windowCount = 0;
+                st->ended = false;
+            }
+            // What has played goes (the mixer is at job.from or past it).
+            if (st->windowCount && job.from > st->windowStart)
+            {
+                unsigned drop = job.from - st->windowStart;
+                drop = drop < st->windowCount ? drop : st->windowCount;
+                memmove(st->window, st->window + static_cast<size_t>(drop) * st->channels,
+                        sizeof(int16_t) * (st->windowCount - drop) * st->channels);
+                st->windowStart += drop;
+                st->windowCount -= drop;
+            }
+            StreamPublish(st, st->window, st->windowStart, st->windowCount, st->windowCapacity);
+            if (!more)
+            {
+                st->ended = true;
+                st->endAt = ok ? st->decodePos : 0;
+            }
         }
     }
+    return nullptr;
+}
+
+void Mix(float * out, int frames)
+{
     Lock lock;
     for (int done = 0; done < frames; done += kBlock)
     {
@@ -2017,6 +2130,9 @@ FMOD_RESULT FMOD_System_Init(FMOD_SYSTEM *, int maxchannels, FMOD_INITFLAGS, voi
         g_reverbAllowed = !reverb || strcmp(reverb, "0") != 0;
         g_effectsAllowed = !effects || strcmp(effects, "0") != 0;
         d3_audio_start(kRate, Mix);
+        pthread_t streams;
+        pthread_create(&streams, nullptr, StreamThread, nullptr);
+        pthread_detach(streams);
         if (getenv("D3_SOUND_STATS"))
         {
             d3_at_quit(PrintStatsAtExit);   // the game's own close skips atexit
