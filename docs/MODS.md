@@ -81,7 +81,7 @@ docs/PATCHES.md.
 
 **The Mods menu.** The **Mods** entry below **Options** on the main menu and the pause menu
 opens the categories: **Gameplay**, **Looks**, **World and Events**, **Classes**, **Controls**,
-**Keyboard and Mouse**, **Accessibility** and **User Interface**. They use the game's Options widgets but
+**Keyboard and Mouse**, **Accessibility**, **User Interface** and **Auto-cast Skills**. They use the game's Options widgets but
 are no longer tabs of **Options**. **B** from a category returns to the Mods list; **B** from
 the Mods list returns to the menu it came from.
 An on/off setting is a checkbox; a setting with several values steps with left and right.
@@ -530,6 +530,21 @@ the stash. Choose mods in the game.
   when starting the game hides or shows it whatever the build says, and
   `D3_SCREENSHOT_WINDOW=1` makes `D3_SCREENSHOT` save the window, counter included.
   Turn it off with `-DD3_MOD_FPS=`.
+- **Auto-cast Skills** (issue #313): each skill slot can cast by itself, like the PC's
+  num-lock trick. **Skill 1** to **Skill 6** (numbered as on **Controls**) are each **Off**,
+  **When Ready** (whenever the cooldown is done and you can pay for it), **Before Buff Ends** (when
+  the buff the skill button shows a timer for is gone, or **Recast Before Buff Ends** seconds from
+  running out, 1 s by default, so stacks such as Sweeping Wind's are kept) or **Every Few Seconds**
+  (every **Every Few Seconds** seconds, 7 by default, for gear that wants a skill used regularly,
+  such as the Elusive Ring). A skill set to Before Buff Ends that shows no buff stops after its
+  first cast and says so in `d3.log`. The cast goes through the same calls as pressing the
+  skill's button, so resource, range and cooldowns still apply and a channel such as Whirlwind is
+  handled as the button would be. After each auto-cast's animation the hero is left free for a
+  moment, so a skill with no cooldown can't hide your own presses, such as the Town Portal's.
+  Nothing is cast in town (unless **Auto-cast in Town** is on), with a menu open, while paused or
+  in cutscenes. The settings are shared by every local player, each casting from their own skill
+  bar. Settings `autocast_1` ... `autocast_6` (`off`, `ready`, `buff`, `every`), `autocast_lead`,
+  `autocast_every`, `autocast_town`; also on the F10 overlay.
 - **Experimental**: mods that work but aren't finished yet, so expect rough edges. **Classless
   hero** is the first.
 - **Frame pacing log** (setting `frame_log`, Options > Video): for bug reports about
