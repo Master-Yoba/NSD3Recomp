@@ -1382,8 +1382,11 @@ void D3ModUnlocksUpdate();     // src/mods/unlocks.cpp
 void D3ModFollowersUpdate();   // src/mods/followers.cpp
 void D3ModClasslessUpdate();   // src/mods/classless.cpp
 
+void D3ModAutoSalvageUpdate();  // src/mods/salvage.cpp
+
 void D3ModCheatsUpdate()
 {
+    D3ModAutoSalvageUpdate();
     D3ModCheatCodesUpdate();
     D3ModUnlocksUpdate();
     D3ModFollowersUpdate();

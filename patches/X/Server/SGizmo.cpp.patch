@@ -32,3 +32,13 @@
         return;
     }
 @@ end
+
+# Auto salvage (issue 378): an item a hero clicks to pick up is queued; src/mods/salvage.cpp
+# salvages it at the next server update if the player chose to.
+@@ patch mod
+@@ find
+    ScopedItemDefinitionLockR pdefItem(tACDGizmo.hGB.gbid);
+@@ replace
+    { void D3ModAutoSalvageQueue(ACDID, ACDID); D3ModAutoSalvageQueue(idPickee, tACDGizmo.id); }
+    ScopedItemDefinitionLockR pdefItem(tACDGizmo.hGB.gbid);
+@@ end
