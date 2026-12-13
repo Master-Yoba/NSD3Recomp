@@ -1168,6 +1168,19 @@ list(APPEND D3_DECOMP_SOURCES "${PROJECT_SOURCE_DIR}/src/mods/followers.cpp")
 # Kind: mod.
 list(APPEND D3_DECOMP_SOURCES "${PROJECT_SOURCE_DIR}/src/mods/classless.cpp")
 
+# Uncapped blood shards (setting uncapped_blood_shards; issue #357): blood shards have no cap,
+# like gold and crafting materials. The game's cap (500 + 10 per solo Greater Rift level, the
+# item's stack size) comes from ItemGetMaxStackSize, which every pickup, reward, loot stack and
+# the inventory's "shards/cap" text ask; with the setting on it answers 2 billion for blood
+# shards (not 0, which some callers read as "doesn't stack"). Turned off, shards above the cap
+# are kept, but new ones aren't picked up until the count is back under it. Co-op: the host's
+# setting decides what is picked up. The inventory text and the rift end screen are in
+# patches/X/Client/UserInterface/Console/.
+# Kind: mod.
+d3_patch_source_lines("X/Common/Items.cpp"
+    "    uint64 uFinalStackSize = Math::Max(nStackSize, 0);"
+    "    if (d3_mod_on(\"uncapped_blood_shards\") && ItemHasLabel(hgbItem.gbid, ITL_BLOODSHARD)) return 2000000000ull; uint64 uFinalStackSize = Math::Max(nStackSize, 0);")
+
 # Any class equips any item (setting any_class_gear; issue #274): every item type carries a
 # "usable by" bit per class and per follower. With the setting on, the equip checks skip them so
 # a Necromancer can hold a flail and a Templar a bow; level, slot and dual-wield rules stay.
