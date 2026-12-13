@@ -18,6 +18,7 @@
 #include <stdio.h>
 
 extern "C" void d3_log_later(const char * format, ...);
+extern "C" int d3_mod_on(const char * name);
 
 namespace {
 
@@ -38,9 +39,36 @@ uint32_t sHash(const char * sz)
     return n;
 }
 
-// The looks the class buffs switch to, by name, as their power scripts name them.
+// The looks the class buffs switch to, by name, as their power scripts name them (the same on
+// the PS4 and Switch data). A rune picks one of a power's looks; the last of each group is the
+// look without a rune. Every other look switch a power puts on a hero (Spirit Walk, Diamond
+// Skin, Mirror Image, Serenity, Iron Skin, Steed Charge, Smoke Screen, Bone Armor, Blood Rush,
+// Land of the Dead, Simulacrum ...) has a name of its own and is left alone.
 const char * const kBuffLooks[] = {
-    LOOK_NAMES_TODO
+    // Barbarian_WrathOfTheBerserker, and X1_Crusader_AkaratsChampion with no rune.
+    "wrath",
+    // X1_Crusader_AkaratsChampion's runes.
+    "wrath_fire",
+    "wrath_cower",
+    "wrath_respawn",
+    "wrath_cooldown",
+    "wrath_charm",
+    // X1_DemonHunter_Vengeance.
+    "VengeanceA",
+    "VengeanceB",
+    "VengeanceC",
+    "VengeanceD",
+    "VengeanceE",
+    "Vengeance",
+    // X1_Monk_Epiphany.
+    "EpiphanySand",
+    "EpiphanyWater",
+    "EpiphanyWind",
+    "EpiphanyFire",
+    "EpiphanyLightning",
+    "Epiphany",
+    // Wizard_Archon (every rune).
+    "Archon",
 };
 
 bool sIsBuffLook(uint32_t nHash)
@@ -76,7 +104,11 @@ int D3ModHideBuffLook(unsigned int nLookHash, int bPlayer)
         return 0;
     }
     const bool bHide = sIsBuffLook(nLookHash) && d3_mod_on("hide_buff_looks");
-    // Each hero look switch once a run, for reports.
+    // Each hero look switch once a run, for reports, with the Frame Pacing Log on.
+    if (!d3_mod_on("frame_log"))
+    {
+        return bHide ? 1 : 0;
+    }
     static uint32_t s_aSeen[32];
     static int s_nSeen = 0;
     bool bSeen = false;
