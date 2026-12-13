@@ -4,6 +4,8 @@
 #include <stddef.h>
 #include <stdio.h>
 
+#include <chrono>
+
 extern "C" unsigned long long d3_host_ram_bytes(void);  // src/host/mod_settings.cpp
 
 // The shadow map's size in texels a side (setting shadow_size, at the next start): 1024 (the
@@ -111,6 +113,47 @@ float D3ModMenuFOV(float aFOV, float flAspectRatio)
         return 2.0f * atanf(tanf(aFOV * 0.5f) * flAspectRatio / kWide);
     }
     return aFOV;
+}
+
+// The sideways shift of the hero beside Options and the Mods pages, in the screen's -1 to 1 units
+// (issue 175). Their values sit in a column that reaches about the middle of a 16:9 screen, with
+// the hero just right of it. On a taller screen the list takes more of the width (half of it at
+// 4:3) while the hero stays in the middle, so the hero stood on the values: while Options is
+// open, the hero slides right in proportion to how much taller than 16:9 the screen is (a fifth
+// of the width at 4:3, a little at 16:10), over about a quarter of a second, and back when
+// Options closes. 16:9 and wider screens are left as they were. On the main menu the hero is the
+// backdrop's, so its camera shifts (D3ModMenuShiftX, X/Client/Battlenet/Subsystems/
+// FrontendBackgroundCameraManager.cpp); in a game it is a full-screen UI picture
+// (D3ModOptionsHeroShiftX, X/Client/Sprite.cpp).
+extern "C" bool D3ModOptionsOverBackdrop();  // src/mods/options_page.inc
+extern "C" bool D3ModOptionsInGame();        // src/mods/options_page.inc
+
+static float sOptionsShift(int nWhich, float flAspectRatio, bool bOpen)
+{
+    const float kPerAspect = 0.9f;  // 0.4 at 4:3 (a fifth of the width), 0.16 at 16:10
+    const float flTarget = bOpen && flAspectRatio < kWide - 0.01f ? kPerAspect * (kWide - flAspectRatio) : 0.0f;
+    static float s_arflShift[2];
+    static std::chrono::steady_clock::time_point s_artLast[2];
+    const std::chrono::steady_clock::time_point tNow = std::chrono::steady_clock::now();
+    const float flSeconds = fminf(0.1f, fmaxf(0.0f, std::chrono::duration<float>(tNow - s_artLast[nWhich]).count()));
+    s_artLast[nWhich] = tNow;
+    float & flShift = s_arflShift[nWhich];
+    flShift += (flTarget - flShift) * fminf(1.0f, flSeconds * 12.0f);
+    if (fabsf(flTarget - flShift) < 0.001f)
+    {
+        flShift = flTarget;
+    }
+    return flShift;
+}
+
+float D3ModMenuShiftX(float flAspectRatio)
+{
+    return sOptionsShift(0, flAspectRatio, D3ModOptionsOverBackdrop());
+}
+
+float D3ModOptionsHeroShiftX(float flAspectRatio)
+{
+    return sOptionsShift(1, flAspectRatio, D3ModOptionsInGame());
 }
 
 // The most the textures' cache (the GPU heap, X/Client/Gfx/NX64/NX64NVNCore.cpp) may hold

@@ -236,7 +236,9 @@ the stash. Choose mods in the game.
   more to the sides instead of black bars, and a 16:10 size (1920x1200, the Steam Deck's
   shape) or a 4:3 size (1280x960, 1440x1080 or 1920x1440, for 4:3 handhelds such as the
   Retroid Pocket Nova; issue 175) shows the same width as 16:9 with more above and below. The game's own HUD stays
-  in its places at the screen's edges. Choose it in the game under Options > Video > Render size.
+  in its places at the screen's edges. On a screen taller than 16:9 (4:3, 16:10) the hero beside
+  Options and the Mods pages moves right while they are open, clear of their values. Choose it in
+  the game under Options > Video > Render size.
 - `-DD3_MOD_GRAPHICS=Anisotropic,TextureDetail,Sharpen,Shadows`: picture improvements,
   comma-separated. `Anisotropic` turns on 16x anisotropic filtering in the Metal renderer,
   so slanted textures such as the floor stay sharp into the distance. `TextureDetail`

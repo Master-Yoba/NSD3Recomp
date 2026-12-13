@@ -1,0 +1,13 @@
+# Patches to the decomp's src/X/Client/Camera/CameraLocation.cpp (docs/PATCHES.md).
+
+# A camera is rebuilt only when its state changes, and the game's comparison leaves out the
+# projection's sideways shift, which it never changes. The menus' backdrop camera shifts it
+# while Options is open on a screen taller than 16:9 (issue 175, D3ModMenuShiftX in
+# src/mods/settings_game.cpp), so the comparison counts it too.
+@@ patch mod
+@@ find
+        vecScale == cms.vecScale;
+@@ replace
+        vecScale == cms.vecScale &&
+        vecProjectionTranslate == cms.vecProjectionTranslate;
+@@ end

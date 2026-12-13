@@ -1448,3 +1448,19 @@ void D3ModOptionsKeysPoll()
     s_nSeen = nChanges;
     UIOptions::Console::sKeysRefresh();
 }
+
+// Is Options (or a Mods page) open on the main menu, where the hero beside its list is the
+// backdrop's (D3ModMenuShiftX, src/mods/settings_game.cpp)? In a game the hero is a UI picture
+// of its own instead.
+extern UIID UIWND_CONSOLE_OPTIONS;
+extern "C" bool D3ModOptionsOverBackdrop()
+{
+    return GameIsStartUp() && UI_GetControlFromID(UIWND_CONSOLE_OPTIONS).IsActive();
+}
+
+// Is Options (or a Mods page) open in a game, where the hero beside its list is a full-screen UI
+// picture (D3ModOptionsHeroShiftX)?
+extern "C" bool D3ModOptionsInGame()
+{
+    return !GameIsStartUp() && UI_GetControlFromID(UIWND_CONSOLE_OPTIONS).IsActive();
+}
