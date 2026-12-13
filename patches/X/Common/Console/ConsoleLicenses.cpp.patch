@@ -1,0 +1,23 @@
+# Patches to the decomp's src/X/Common/Console/ConsoleLicenses.cpp (docs/PATCHES.md).
+
+# The decomp's licence table is the Switch's. The PS4 2.7.7 executable's table (0x1399d70 in the
+# update's eboot.bin) has two more entries: licence 1 (Console_PS3PromoItems, required, to the
+# stash, not in seasons) and licence 3 (Console_SonyPromoItems, automatic, to the stash). The
+# automatic one gives every new PS4 hero the Guise of the Colossi transmog plan (issue 54). Both
+# go on the last entry's line so line numbers stay the original's. With Switch data the two
+# treasure classes don't exist and the game skips them, as it skips the Switch-only entries with
+# PS4 data.
+@@ patch port
+@@ find
+    {29, LicenseRevokable, "Console_D4Preorder", RewardToInventory, AllowSeasonal},
+@@ replace
+    {29, LicenseRevokable, "Console_D4Preorder", RewardToInventory, AllowSeasonal}, {LICENSE_LEGACY_SONY_PROMO, LicenseRequired, "Console_PS3PromoItems", RewardToStash, ExcludeSeasonal}, {LICENSE_SONY_PROMO_ROS, LicenseAutomatic, "Console_SonyPromoItems", RewardToStash, AllowSeasonal},
+@@ end
+
+# Walk the whole table (11 entries in the original, 13 with the PS4 entries above).
+@@ patch port
+@@ find
+    for (int32 i = 0; i < 11; ++i) {
+@@ replace
+    for (int32 i = 0; i < static_cast<int32>(sizeof(s_arConsoleLicenseItems) / sizeof(s_arConsoleLicenseItems[0])); ++i) {
+@@ end

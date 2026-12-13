@@ -21,10 +21,11 @@
 
 static const uint32_t kBonusLicenses =
     (1u << LICENSE_LEGACY_PREORDER_BONUS) |       // Console_PS3PreorderItems
+    (1u << LICENSE_LEGACY_SONY_PROMO) |           // Console_PS3PromoItems (PS4 data only)
     (1u << LICENSE_PREORDER_BONUS_ROS) |          // Console_PreorderItems (and 3 more hero slots)
     (1u << LICENSE_LINKED_BNET_ACCOUNT) |         // Console_LinkedBnetAccountItems (not seasonal)
     (1u << LICENSE_OVERWATCH_CE) |                // Console_OverwatchCEItems
-    (1u << LICENSE_LINKED_BNET_ACCOUNT_SWITCH) |  // Console_SwitchPromoAmulet (not seasonal)
+    (1u << LICENSE_LINKED_BNET_ACCOUNT_SWITCH) |  // Console_SwitchPromoAmulet (Switch data only)
     (1u << 26) |                                  // Console_BlizzConlinePromoItems (dlc.30anniversary)
     (1u << 27) |                                  // Console_PrimeEvilCollection
     (1u << 28) |                                  // Console_D2RPreorder
