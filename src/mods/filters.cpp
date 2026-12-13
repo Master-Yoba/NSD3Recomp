@@ -267,6 +267,20 @@ SNO D3ModFiltersWeather(SNO snoWeather)
     return sgbRetro && snoWeather != SNO_NONE ? kRetroWeather : snoWeather;
 }
 
+// Darkening of Tristram look off (setting darkening_off, "Darkening of Tristram look off" on the
+// Looks page; issue 379): the anniversary dungeon itself, and New Tristram's music while the
+// event runs, without the Diablo 1 look. CWorldIsRetro (X/Client/CWorld.cpp, patched) asks with
+// the retro switch the weather has; every part of the look goes through it. With the retro
+// filter (filter_retro) on as well, the filter wins, so every area keeps the look it asks for.
+BOOL D3ModRetroSwitch(BOOL fRetro)
+{
+    if (!fRetro || sgbRetro)
+    {
+        return fRetro;
+    }
+    return d3_mod_on("darkening_off") ? FALSE : fRetro;
+}
+
 // Called by sRenderScenes (X/Client/CGame.cpp) once the 3D picture is in the swap chain and
 // before the HUD is drawn over it.
 void D3ModSceneFilters(RWindow & tRWindow, const IRect2D & rectViewport3D)

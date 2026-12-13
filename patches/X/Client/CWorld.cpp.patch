@@ -1,0 +1,25 @@
+# Patches to the decomp's src/X/Client/CWorld.cpp (docs/PATCHES.md).
+
+# Darkening of Tristram look off (setting darkening_off, issue 379): the anniversary dungeon's
+# weather sets the retro switch (ColorCorrectionParams fRetro), and CWorldIsRetro is what every
+# part of the look asks: the dithered post effect, the choppy animation, the grey lights, the
+# old fonts, the hidden damage numbers and the camera reset (src/mods/filters.cpp,
+# D3ModRetroSwitch).
+@@ patch mod
+@@ find
+    return ptParams->fRetro != (sgtAppGlobals.eDebugRenderMode == DRM_RETRO);
+@@ replace
+    BOOL D3ModRetroSwitch(BOOL); return D3ModRetroSwitch(ptParams->fRetro) != (sgtAppGlobals.eDebugRenderMode == DRM_RETRO);
+@@ end
+
+# The same setting keeps New Tristram's own music while the anniversary event is on, instead of
+# the Diablo 1 town theme.
+@@ patch mod
+@@ find
+    if (sUseRetroMusic())
+    {
+@@ replace
+    BOOL D3ModRetroSwitch(BOOL);
+    if (sUseRetroMusic() && D3ModRetroSwitch(TRUE))
+    {
+@@ end

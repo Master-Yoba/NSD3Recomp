@@ -234,8 +234,11 @@ the stash. Choose mods in the game.
   raised to match. Turn it off with `-DD3_MOD_RENDER_SIZE=`. Any shape works: an
   ultrawide size (2560x1080 or 3440x1440 for 21:9, 3840x1080 or 5120x1440 for 32:9) shows
   more to the sides instead of black bars, and a 16:10 size (1920x1200, the Steam Deck's
-  shape) shows the same width as 16:9 with more above and below. The game's own HUD stays
-  in its places at the screen's edges. Choose it in the game under Options > Video > Render size.
+  shape) or a 4:3 size (1280x960, 1440x1080 or 1920x1440, for 4:3 handhelds such as the
+  Retroid Pocket Nova; issue 175) shows the same width as 16:9 with more above and below. The game's own HUD stays
+  in its places at the screen's edges. On a screen taller than 16:9 (4:3, 16:10) the hero beside
+  Options and the Mods pages moves right while they are open, clear of their values. Choose it in
+  the game under Options > Video > Render size.
 - `-DD3_MOD_GRAPHICS=Anisotropic,TextureDetail,Sharpen,Shadows`: picture improvements,
   comma-separated. `Anisotropic` turns on 16x anisotropic filtering in the Metal renderer,
   so slanted textures such as the floor stay sharp into the distance. `TextureDetail`
@@ -265,6 +268,12 @@ the stash. Choose mods in the game.
   `upscale` scales the picture to the window with Apple's MetalFX spatial upscaler when
   the window is larger. Starting the game with `D3_FILTERS=<file>` reads another file;
   `D3_FILTER_DEBUG=ao` or `depth` shows the ambient occlusion or the distances alone.
+- **Darkening of Tristram look off** (setting `darkening_off`, on the Looks page; issue 379):
+  the anniversary dungeon itself is drawn in the normal look: no dithering, full animation,
+  normal lights, fonts and damage numbers. While the event runs, New Tristram keeps its own
+  music instead of the Diablo 1 town theme. The dungeon's monsters, layout and rewards are
+  unchanged. With the `retro` filter on as well, the filter wins. It changes at once.
+  `src/mods/filters.cpp` (`D3ModRetroSwitch`), through `X/Client/CWorld.cpp`.
 - Upscaling and anti-aliasing on Windows and Linux (the Vulkan renderer,
   `src/gfx/vulkan/vk_post.cpp`), from Options > Video while the game runs:
   - `fsr` (FSR 1 upscaling): AMD FidelityFX Super Resolution 1 (EASU, MIT licence) scales
@@ -620,6 +629,57 @@ the stash. Choose mods in the game.
   points past them that came from elsewhere, such as a save from another version or a cap
   that changed. Turned off again, the next paragon change resets an over-cap category.
   `src/mods/cheats.cpp` (`D3ModNoParagonReset`).
+- **Auto salvage** (settings `auto_salvage` and `salvage_filters`, on the Gameplay page; issue
+  378): items a hero picks up, by walking over them or by pressing to pick up, are salvaged at once,
+  as at the blacksmith. The materials, any gems in its sockets and Forgotten Souls come back as
+  usual. Pairs well with **Pick up everything**. Two ways to choose what goes:
+  - **Auto salvage** salvages grey and white items, up to blue, or up to yellow. It never
+    salvages legendary, set, ancient or primal items.
+  - **Salvage filters** reads `salvage.txt`, in the save folder, which works like a Path of Exile
+    loot filter: blocks of rules, read from the top, where the first turned-on block an item meets
+    decides. A **Keep** block keeps what it matches, so a Keep above a broad Salvage block (or above
+    the Auto salvage row, which is asked only when no block matched) protects those items. The file
+    is read again when it changes, so blocks can be edited and switched on or off while the game
+    runs. A block starts with `Salvage` or `Keep` and an optional name; the lines under it are its
+    rules, all of which an item must meet:
+
+    ```
+    # Comments start with #.
+    Keep Anything with crit damage
+    affix = Crit_Damage_Percent         # has any of these affixes (the game's affix names)
+
+    Keep Good rings
+    type = Ring
+    ancient = only                      # only ancient or primal items
+
+    Salvage Low blues and yellows
+    quality = magic, rare               # inferior, normal, magic, rare, legendary, set
+    level < 70                          # required level: <, <=, >, >=, = or !=
+
+    Salvage Legendaries for other classes
+    quality = legendary, set
+    class = other                       # items this hero's class can't use (mine: ones it can)
+    type != Ring, Amulet                # the game's item type names (Weapon, Armor, Jewelry,
+                                        # Sword, Helm, Boots...); a type's children count
+    sockets = 0                         # sockets, compared like level
+
+    Salvage Switched off for now
+    off                                 # a block that is off is skipped
+    quality = rare
+    ```
+
+    `ancient` takes `no`, `yes` (ancient but not primal), `primal` (both), `only` (ancient or
+    primal only) or `only primal`. In a Salvage block, with no `quality` line legendary and set items
+    don't match, and with no `ancient` line ancient and primal items don't match, so they are never
+    salvaged by accident. A Keep block matches every quality and ancient rank unless it says
+    otherwise. Starting the game with `D3_SALVAGE_LOG=1` logs every item picked up, with its item
+    types, quality and affix names, and which block or row decided, which helps when writing
+    filters.
+
+  Salvaged items are gone for good. Items the game won't salvage (vendor-bought, potions, quest
+  items), gems, crafting materials and items with a transmog are never salvaged. In a shared game
+  the host's settings and file count. `src/mods/salvage.cpp`, through
+  `X/Common/ActorCommonData.cpp` and `X/Server/SGizmo.cpp`.
 - **Huge pickup radius** (setting `huge_pickup_radius`, on the Gameplay page): the Gold
   Pickup Radius becomes 10 billion yards, so gold, health globes, Greater Rift progress orbs
   and anything else picked up by walking near it come from anywhere in the area, as with the

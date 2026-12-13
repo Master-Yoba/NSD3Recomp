@@ -1555,6 +1555,15 @@ d3_patch_source("X/Common/ActorCommonData.cpp"
     --replace "                if (eResponse != PICKUP_RESPONSE_OK && eResponse != PICKUP_RESPONSE_OWNED_BY_OTHER)"
               "                if (eResponse != PICKUP_RESPONSE_OK && eResponse != PICKUP_RESPONSE_OWNED_BY_OTHER && (ItemIsAutoPickup(*ptACDItem) || ItemIsLegendary(ptACDItem->hGB.gbid) || ItemIsSetItem(ptACDItem->hGB.gbid)))")
 
+# Auto salvage (settings auto_salvage and salvage_filters, issue 378): each item a hero walks
+# over and picks up is queued; src/mods/salvage.cpp salvages the ones the player chose at the next
+# server update. Clicked pickups are queued in X/Server/SGizmo.cpp's patch.
+# Kind: mod.
+d3_patch_source_lines("X/Common/ActorCommonData.cpp"
+    [=[    return SACDInventoryPickup(ACDGetControllingActor(id), tACDItem.id, ePickupEffect, TRUE, FALSE, NULL, TRUE, FALSE, IsPet(), TRUE);]=]
+    [=[    void D3ModAutoSalvageQueue(ACDID, ACDID); PickupResponse eD3Response = SACDInventoryPickup(ACDGetControllingActor(id), tACDItem.id, ePickupEffect, TRUE, FALSE, NULL, TRUE, FALSE, IsPet(), TRUE); if (eD3Response == PICKUP_RESPONSE_OK) D3ModAutoSalvageQueue(ACDGetControllingActor(id), tACDItem.id); return eD3Response;]=])
+list(APPEND D3_DECOMP_SOURCES "${PROJECT_SOURCE_DIR}/src/mods/salvage.cpp")
+
 # D3_MOD_ANCIENTS (setting ancients) changes how legendary and set items roll ancient. All of
 # the game's rolls (drops, Kadala, crafting, the cube) go through LootRollForAncientLegendary:
 #   NoPrimals  ancients as normal, never primal ancient;

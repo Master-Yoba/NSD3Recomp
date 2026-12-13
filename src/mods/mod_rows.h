@@ -162,7 +162,7 @@ static const char * const kD3ModVideoRows[][3] = {
     {"Windowed", "on windowed",
      "Plays in a window you can resize instead of full screen. F11 (Cmd+F on a Mac) switches too."},
     {"Render size", "set* render_size 1600x900=1600x900 (16:9)|1920x1080=1920x1080 (16:9)|2560x1440=2560x1440 (16:9)|"
-     "3840x2160=3840x2160 (16:9)|1920x1200=1920x1200 (16:10)|2560x1600=2560x1600 (16:10)|2560x1080=2560x1080 (21:9)|"
+     "3840x2160=3840x2160 (16:9)|1920x1200=1920x1200 (16:10)|2560x1600=2560x1600 (16:10)|1280x960=1280x960 (4:3)|1440x1080=1440x1080 (4:3)|1920x1440=1920x1440 (4:3)|2560x1080=2560x1080 (21:9)|"
      "3440x1440=3440x1440 (21:9)|3840x1080=3840x1080 (32:9)|5120x1440=5120x1440 (32:9)",
      "Size and shape drawn. Match your screen's shape for a wider view. Bigger is slower."},
     {"Frame cap", "set fps_cap 30|40|45|-1=60 (console)|75|90|120|144|165|240|0=none",
@@ -243,6 +243,8 @@ static const char * const kD3ModLooksRows[][3] = {
      "Dark lines round shapes, for a cel-shaded look."},
     {"Darkening of Tristram look", "on filter_retro",
      "Every area in the anniversary dungeon's Diablo 1 look."},
+    {"Darkening of Tristram look off", "on darkening_off",
+     "The anniversary dungeon itself in the normal look, and New Tristram keeps its music."},
     {"Hide buff transformations", "on hide_buff_looks",
      "Archon, Wrath, Akarat's, Epiphany and Vengeance keep heroes' own look."},
 };
@@ -415,6 +417,10 @@ static const char * const kD3ModGameplayRows[][3] = {
      "Walking over a legendary or set item picks it up, like gold."},
     {"Pick up everything", "item qol AutoPickupAll",
      "Walking over any item picks it up, like gold. Items you drop stay on the ground."},
+    {"Auto salvage", "set auto_salvage 0=off|1=grey and white|2=up to blue|3=up to yellow",
+     "Salvages items you pick up at once, as the blacksmith would. Legendary and set items are kept."},
+    {"Salvage filters", "on salvage_filters",
+     "Also salvages what your filters in salvage.txt in the save folder match. See docs/MODS.md."},
     {"No achievement banners", "item qol NoAchievementPopups",
      "Hides achievement banners. Achievements are still earned."},
     {"Quiet start", "item qol QuietStart",

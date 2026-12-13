@@ -5,17 +5,19 @@
 # cropping a little above and below, and on a taller screen keeps its height (no taller view),
 # so the hero stays where the menus' UI expects it. Wider than about 2.8:1 (32:9), the full
 # crop would cut off the hero's head: the crop stops there, so a little of the backdrop's
-# sides show past 16:9's.
+# sides show past 16:9's. On a screen taller than 16:9 the view also slides sideways while
+# Options or a Mods page is open, so the hero stands clear of their values (issue 175,
+# D3ModMenuShiftX).
 @@ patch mod
 @@ find
-CameraStateSetPerspective(newState, transform, aFOV, flAspectRatioToUse,
+CameraStateSetPerspective(newState, transform, aFOV, flAspectRatioToUse, flZNear, flZFar, vecZero, vecZero, vecZero, vecZero, rectViewportNDC, cgvecViewportScaleDefault, Vector2D(0.0f, 0.0f));
 @@ replace
-float D3ModMenuFOV(float, float); CameraStateSetPerspective(newState, transform, D3ModMenuFOV(aFOV, flAspectRatioToUse), flAspectRatioToUse,
+float D3ModMenuFOV(float, float); float D3ModMenuShiftX(float); CameraStateSetPerspective(newState, transform, D3ModMenuFOV(aFOV, flAspectRatioToUse), flAspectRatioToUse, flZNear, flZFar, vecZero, vecZero, vecZero, vecZero, rectViewportNDC, cgvecViewportScaleDefault, Vector2D(D3ModMenuShiftX(flAspectRatioToUse), 0.0f));
 @@ end
 
 @@ patch mod
 @@ find
-CameraStateSetPerspective(newStateTarget, newTransform, aFOV, flAspectRatioToUse,
+CameraStateSetPerspective(newStateTarget, newTransform, aFOV, flAspectRatioToUse, flZNear, flZFar, vecZero, vecZero, vecZero, vecZero, rectViewportNDC, cgvecViewportScaleDefault, Vector2D(0.0f, 0.0f));
 @@ replace
-float D3ModMenuFOV(float, float); CameraStateSetPerspective(newStateTarget, newTransform, D3ModMenuFOV(aFOV, flAspectRatioToUse), flAspectRatioToUse,
+float D3ModMenuFOV(float, float); float D3ModMenuShiftX(float); CameraStateSetPerspective(newStateTarget, newTransform, D3ModMenuFOV(aFOV, flAspectRatioToUse), flAspectRatioToUse, flZNear, flZFar, vecZero, vecZero, vecZero, vecZero, rectViewportNDC, cgvecViewportScaleDefault, Vector2D(D3ModMenuShiftX(flAspectRatioToUse), 0.0f));
 @@ end

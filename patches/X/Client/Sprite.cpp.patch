@@ -1,0 +1,32 @@
+# Patches to the decomp's src/X/Client/Sprite.cpp (docs/PATCHES.md).
+
+# In a game, Options and the Mods pages show the hero as a UI picture the size of the screen,
+# its middle beside the column of values. On a screen taller than 16:9 the list takes more of
+# the width and the values reach the hero, so a screen-sized picture slides right while they are
+# open (issue 175, D3ModOptionsHeroShiftX in src/mods/settings_game.cpp).
+@@ patch mod
+@@ find
+static void sSetCameraForRActorSprite(
+    SNO snoAppearance,
+@@ replace
+float D3ModOptionsHeroShiftX(float);  // src/mods/settings_game.cpp
+static void sSetCameraForRActorSprite(
+    SNO snoAppearance,
+@@ end
+
+@@ patch mod
+@@ find
+            CameraStateSetPerspective(
+                cms,
+                transform,
+                pdefObserver->aFOV,
+@@ replace
+            if (tSprite.wrBounds.left <= 0.0f && tSprite.wrBounds.top <= 0.0f && tSprite.wrBounds.right >= 960.0f && tSprite.wrBounds.bottom >= 720.0f)
+            {
+                vecTranslate.x += D3ModOptionsHeroShiftX(GfxGetAspectRatio());
+            }
+            CameraStateSetPerspective(
+                cms,
+                transform,
+                pdefObserver->aFOV,
+@@ end
