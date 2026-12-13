@@ -3,8 +3,18 @@
 // The game's objects are small (a light event is 12 bytes), too small to hold a host
 // mutex and condition variable. So the state lives in the game's object and the
 // waiting is done on a shared table of host mutex/condition pairs, picked by the
-// object's address. Correct and portable; contended locks are slower than they
-// could be, which is a known cost to revisit if profiling shows it.
+// object's address.
+//
+// A mutex is taken and given back with atomic operations on its owner, and only a thread
+// that has to wait goes to the shared table (issue 304). Going through the table on every
+// lock and unlock, as at first, made the game's heap (one mutex, taken on every allocation
+// by the main thread, the job workers, the server and the renderer) cost the main thread
+// about 5-15% of the hitches entering a game and arriving in an area on the test PC, more
+// on a busy one: threads were put to sleep and woken on the table's host mutexes, and
+// unrelated locks sharing an entry of the table waited on each other. A thread that has waited over a
+// millisecond is let go first (the others park behind it), so a thread taking the mutex
+// over and over cannot keep a waiting one out (issue 291's loader, behind a loop asking
+// under the prefetcher's mutex).
 #include "os_types.h"
 
 #include <errno.h>
@@ -118,53 +128,121 @@ void InitializeMutex(MutexType * m, bool recursive, int)
     m->owner = nullptr;
     m->nestCount = 0;
     m->recursive = recursive;
+    m->waiters = 0;
+    m->starving = nullptr;
 }
 
 void FinalizeMutex(MutexType *)
 {
 }
 
+namespace {
+
+bool TakeMutex(MutexType * m, ThreadType * self)
+{
+    ThreadType * none = nullptr;
+    return __atomic_compare_exchange_n(&m->owner, &none, self, false, __ATOMIC_SEQ_CST, __ATOMIC_RELAXED);
+}
+
+void SpinPause()
+{
+#if defined(__x86_64__) || defined(__i386__)
+    __builtin_ia32_pause();
+#elif defined(__aarch64__) || defined(__arm__)
+    __asm__ __volatile__("yield");
+#endif
+}
+
+int64_t NowNs()
+{
+    timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    return static_cast<int64_t>(now.tv_sec) * 1000000000 + now.tv_nsec;
+}
+
+ThreadType * Starving(MutexType * m)
+{
+    return __atomic_load_n(&m->starving, __ATOMIC_SEQ_CST);
+}
+
+}  // namespace
+
 void LockMutex(MutexType * m)
 {
     ThreadType * self = GetCurrentThread();
-    Guard g(m);
-    if (m->owner == self && m->recursive)
+    // (Only this thread can have made the owner itself, so this read needs no ordering.)
+    if (__atomic_load_n(&m->owner, __ATOMIC_RELAXED) == self && m->recursive)
     {
         m->nestCount++;
         return;
     }
-    while (m->owner)
+    // Locks are held briefly (an allocation): spin a little before parking, unless a parked
+    // thread has waited too long.
+    for (int i = 0; i < 200 && !Starving(m); i++)
     {
+        if (__atomic_load_n(&m->owner, __ATOMIC_RELAXED) == nullptr && TakeMutex(m, self))
+        {
+            m->nestCount = 1;
+            return;
+        }
+        SpinPause();
+    }
+    // Park. The waiter count goes up before the next try, and UnlockMutex frees the owner
+    // before it reads the count (both sequentially consistent), so either the try sees the
+    // mutex free or the unlock sees a waiter and wakes the table entry, which this thread
+    // holds from the try until it waits.
+    Guard g(m);
+    __atomic_add_fetch(&m->waiters, 1, __ATOMIC_SEQ_CST);
+    const int64_t since = NowNs();
+    for (;;)
+    {
+        ThreadType * starving = Starving(m);
+        if ((starving == nullptr || starving == self) && TakeMutex(m, self))
+        {
+            break;
+        }
+        if (starving == nullptr && NowNs() - since > 1000000)
+        {
+            ThreadType * none = nullptr;
+            __atomic_compare_exchange_n(&m->starving, &none, self, false, __ATOMIC_SEQ_CST, __ATOMIC_RELAXED);
+            continue;   // (it may be free now: try again before waiting)
+        }
         g.Wait();
     }
-    m->owner = self;
+    if (Starving(m) == self)
+    {
+        __atomic_store_n(&m->starving, static_cast<ThreadType *>(nullptr), __ATOMIC_SEQ_CST);
+    }
+    __atomic_sub_fetch(&m->waiters, 1, __ATOMIC_SEQ_CST);
     m->nestCount = 1;
 }
 
 bool TryLockMutex(MutexType * m)
 {
     ThreadType * self = GetCurrentThread();
-    Guard g(m);
-    if (m->owner == self && m->recursive)
+    if (__atomic_load_n(&m->owner, __ATOMIC_RELAXED) == self && m->recursive)
     {
         m->nestCount++;
         return true;
     }
-    if (m->owner)
+    if (Starving(m) || !TakeMutex(m, self))
     {
         return false;
     }
-    m->owner = self;
     m->nestCount = 1;
     return true;
 }
 
 void UnlockMutex(MutexType * m)
 {
-    Guard g(m);
-    if (--m->nestCount == 0)
+    if (--m->nestCount != 0)
     {
-        m->owner = nullptr;
+        return;
+    }
+    __atomic_store_n(&m->owner, static_cast<ThreadType *>(nullptr), __ATOMIC_SEQ_CST);
+    if (__atomic_load_n(&m->waiters, __ATOMIC_SEQ_CST) != 0)
+    {
+        Guard g(m);
         g.WakeAll();
     }
 }

@@ -327,9 +327,10 @@ the stash. Choose mods in the game.
   so the Season Journey and seasonal heroes are available. The game's data holds 12 sets
   of seasonal content that repeat, so 1 to 12 already cover every Season Journey; 14 to 40
   also give that season's theme with `-DD3_MOD_THEME=Season`. The Mods menu offers 1 to 40,
-  and `season = <n>` in `mods.txt` (or `--set season=<n>`) takes any number. The game only
-  moves a save into a higher season, so going back to a lower number makes that season's
-  old heroes seasonal again and skips the roll-over of the season left. Seasonal heroes belong to the season they were made in, so changing the number
+  and `season = <n>` in `mods.txt` (or `--set season=<n>`) takes any number. Any change of
+  number, up or down, rolls the save over as a new season did online (the game alone only
+  does that for a higher number); going back to a number played before makes that season's
+  old heroes seasonal again. Seasonal heroes belong to the season they were made in, so changing the number
   turns them into normal heroes, as when a season ended online. Leaderboards open (pause
   menu, or More on the main menu) for the season's Conquests and their details; the score
   lists stay empty, as they come from Blizzard's servers. Turn it off with `-DD3_MOD_SEASON=`.

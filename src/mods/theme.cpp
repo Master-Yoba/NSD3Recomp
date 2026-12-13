@@ -286,7 +286,7 @@ std::string sDescribe(const std::string & sRequest, const std::string & sKeys)
     if (!s.empty() && isdigit((unsigned char)s[0]) && s.find(',') == std::string::npos)
     {
         const SeasonTheme * ptTheme = sFindSeason(atoi(s.c_str()));
-        return "Season " + s + ": " + (ptTheme ? ptTheme->szName : "?");
+        return "Season " + s + ": " + (ptTheme ? ptTheme->szName : "no theme");
     }
     return sKeys.empty() ? std::string("off") : sKeys;
 }

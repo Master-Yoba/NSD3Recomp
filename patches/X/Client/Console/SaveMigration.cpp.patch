@@ -1,0 +1,16 @@
+# Patches to the decomp's src/X/Client/Console/SaveMigration.cpp (docs/PATCHES.md).
+
+# Offline seasons (setting season, issue 339): the game rolls a save into a new season only
+# when its number is higher than the account's last season (digest season_id). Choosing a lower
+# season by hand then left season_id above it, and hero validation (OnlineActions.cpp,
+# "season_id() > uSeason") refuses every seasonal hero of that season, so a season 1 hero made
+# after playing season 37 could not start a game. With the season mod on, any change of
+# season rolls the save over and sets season_id to the chosen season, as a new season does.
+@@ patch mod
+@@ find
+    if (tAccountDefinition.digest().season_id() >= uActiveSeasonNum)
+        return false;
+@@ replace
+    if (d3_mod_start_int("season", 0) > 0 ? tAccountDefinition.digest().season_id() == uActiveSeasonNum : tAccountDefinition.digest().season_id() >= uActiveSeasonNum)
+        return false;
+@@ end
