@@ -7,7 +7,27 @@ own computer from their Switch copy; iOS is sideload only and will never be on t
 as it is.
 
 
-## Latest release: v0.4.56
+## Latest release: v0.4.57
+
+Released on 2026-12-13. New since v0.4.56:
+
+- **Monster density mod**
+  ([#375](https://github.com/loremipsum1077/NSD3Recomp/pull/375), for
+  [#374](https://github.com/loremipsum1077/NSD3Recomp/issues/374)). Mods > Gameplay > Monster
+  density (Normal, x2, x3, x5, x10) multiplies each pack of ordinary monsters the game places, in
+  the open world, dungeons and rifts. Champion and rare packs, bosses, scripted fights and fixed
+  props stay the same. Monsters are placed as you near each part of the map, so a change shows up
+  in parts not yet reached, or in the next game. In co-op the host's setting decides. Off by
+  default. Thanks to X9GameT1 for the request.
+- **Wrath Without Stopping**
+  ([#376](https://github.com/loremipsum1077/NSD3Recomp/pull/376), for
+  [#313](https://github.com/loremipsum1077/NSD3Recomp/issues/313)). Mods > Auto-cast Skills >
+  Wrath Without Stopping makes Wrath of the Berserker cast the way war cries do, so it goes off
+  during Whirlwind without ending the spin, whether you press it or auto-cast does. The stock
+  console game won't start Wrath mid-channel. In online games the host needs it on too. Off by
+  default. Thanks to RondoBlaz for the request.
+
+## v0.4.56
 
 Released on 2026-12-13. New since v0.4.55:
 
@@ -1426,7 +1446,7 @@ passes on a clean checkout, not before. Last reviewed 2026-12-05.
 | 5 | In game | Create a hero, enter the first area, move and fight | Done: campaign played into Act V, Adventure Mode and rifts work |
 | 6 | Sound | Music, effects and voice play | Done, with reverb and effects; no voice priorities |
 | 7 | Keeps progress | Saves and settings survive a restart | Done |
-| 8 | Release quality | A full act played without a crash; packaged for players | In progress: releases for every system, installable from RecompLauncher; v0.4.56 released |
+| 8 | Release quality | A full act played without a crash; packaged for players | In progress: releases for every system, installable from RecompLauncher; v0.4.57 released |
 | 9 | More platforms | Linux, then Windows, then phones and tablets | In progress: Windows plays; Linux and the Steam Deck draw in a container, not yet played on real hardware (the Linux setup in v0.4.2 and v0.4.3 was broken, [#27](https://github.com/loremipsum1077/NSD3Recomp/issues/27), fixed in v0.4.4); Android (beta) reaches hero creation in the emulator; iOS (beta, sideload only) runs on an iPhone 18 Pro |
 
 ## 0. Foundations
