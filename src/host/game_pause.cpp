@@ -37,6 +37,7 @@
 // D3_STALL_PAUSE=0 when starting the game turns all of this off; D3_STALL_PAUSE=<ms> holds after
 // that many ms instead of following the frame rate.
 #include "host/game_clock.h"
+#include "host/hitch.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -117,6 +118,7 @@ extern "C" unsigned d3_game_pause_time(unsigned raw)
 // when the client is in a game this process hosts alone, with no loading screen up.
 extern "C" void d3_game_pause_frame(unsigned raw, int pausable)
 {
+    d3_hitch_main_frame();      // the "why" sums and hitch snapshots, when the frame log has them on (hitch.cpp)
     std::lock_guard<std::mutex> hold(g_lock);
     const unsigned held = HeldLocked(raw);
     if (held > 0)

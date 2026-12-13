@@ -6,6 +6,7 @@
 // object's address. Correct and portable; contended locks are slower than they
 // could be, which is a known cost to revisit if profiling shows it.
 #include "os_types.h"
+#include "compat/d3_why.h"
 
 #include <errno.h>
 #include <time.h>
@@ -79,10 +80,13 @@ template <class Event> bool TryWait(Event * e)
 template <class Event> void Wait(Event * e)
 {
     Guard g(e);
+    // Timed only when it has to wait, for the frame-pacing log's "why" (src/compat/d3_why.h).
+    const double began = e->signaled ? 0 : d3_why_begin();
     while (!e->signaled)
     {
         g.Wait();
     }
+    d3_why_end(D3_WHY_WAIT, began);
     if (e->autoClear)
     {
         e->signaled = false;
@@ -133,10 +137,12 @@ void LockMutex(MutexType * m)
         m->nestCount++;
         return;
     }
+    const double began = m->owner ? d3_why_begin() : 0;
     while (m->owner)
     {
         g.Wait();
     }
+    d3_why_end(D3_WHY_LOCK, began);
     m->owner = self;
     m->nestCount = 1;
 }
@@ -204,10 +210,12 @@ void FinalizeSemaphore(SemaphoreType *)
 void AcquireSemaphore(SemaphoreType * s)
 {
     Guard g(s);
+    const double began = s->count == 0 ? d3_why_begin() : 0;
     while (s->count == 0)
     {
         g.Wait();
     }
+    d3_why_end(D3_WHY_WAIT, began);
     s->count--;
 }
 
@@ -251,10 +259,12 @@ void AcquireReadLock(ReaderWriterLockType * l)
 {
     ThreadType * self = GetCurrentThread();
     Guard g(l);
+    const double began = l->writer && l->writer != self ? d3_why_begin() : 0;
     while (l->writer && l->writer != self)
     {
         g.Wait();
     }
+    d3_why_end(D3_WHY_LOCK, began);
     l->readers++;
 }
 
@@ -274,10 +284,12 @@ void AcquireWriteLock(ReaderWriterLockType * l)
         l->writeNest++;
         return;
     }
+    const double began = l->writer || l->readers ? d3_why_begin() : 0;
     while (l->writer || l->readers)
     {
         g.Wait();
     }
+    d3_why_end(D3_WHY_LOCK, began);
     l->writer = self;
     l->writeNest = 1;
 }

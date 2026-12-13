@@ -29,3 +29,13 @@ void Impl::InitializeForApp()
         SNOManager::AddRequireSNOs(SNOManager::SC_APP, tMediumContainer, SNOFilesAsyncPriority_Medium);
         s_bD3AppPreloaded = TRUE;
 @@ end
+
+# The frame-pacing log's "why" (src/compat/d3_why.h): a scene revealed before its files are in
+# (Scene.cpp's reveal message) waits here; counted as "waiting for an area to load". Off unless
+# the log is on.
+@@ patch port
+@@ find
+    s_tPreloadImpl.WaitForClientScene(snoScene);
+@@ replace
+    D3WhyScope tD3Why(D3_WHY_AREA); s_tPreloadImpl.WaitForClientScene(snoScene);
+@@ end

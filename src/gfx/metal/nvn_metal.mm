@@ -26,6 +26,7 @@
 #include "../shader_pass.h"
 #include "host/startup.h"
 #include "host/frame_log.h"
+#include "compat/d3_why.h"
 #include "host/window.h"
 #ifdef D3_OVERLAY
 #include "host/overlay.h"
@@ -780,7 +781,10 @@ void Recycle(int i)
         {
             continue;       // the slot being recorded: its open command buffer (QueueFinish commits it first)
         }
-        [cb waitUntilCompleted];
+        {
+            D3WhyScope why(D3_WHY_GPU);     // the frame-pacing log's "why" (src/compat/d3_why.h)
+            [cb waitUntilCompleted];
+        }
         waited = true;
         if (cb.GPUEndTime > cb.GPUStartTime)
         {
@@ -1381,6 +1385,7 @@ void TextureFlushTexels(TextureState * t, const void * view, const void * region
     (void)view;
     (void)region;
     d3_nvn_called("nvnTextureFlushTexels");
+    D3WhyScope why(D3_WHY_TEXTURE);     // the frame-pacing log's "why" (src/compat/d3_why.h)
     id<MTLTexture> texture = Metal(t);
     if (!texture || !t->desc.pool || !t->desc.pool->memory)
     {

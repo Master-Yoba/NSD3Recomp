@@ -1,6 +1,7 @@
 // The frame-pacing log (frame_log.h).
 #include "host/frame_log.h"
 #include "host/game_clock.h"
+#include "host/hitch.h"
 #include "host/startup.h"
 #include "compat/d3_host_string.h"
 #include "compat/d3_mod_settings.h"
@@ -161,6 +162,7 @@ struct State {
     float recent[kRecent];
     int recentCount = 0, recentNext = 0;
     Work frameWork;                 // at the previous frame
+    int level = 0;                  // 1 on, 2 on with hitch snapshots
 
     // The current 10 seconds.
     double windowStart = 0;
@@ -293,10 +295,14 @@ void WindowLine(State & s, double now)
     s.windowWork = nowWork;
 }
 
-void TurnOn(State & s, double now, const char * renderer, int width, int height)
+void TurnOn(State & s, double now, const char * renderer, int width, int height, int level)
 {
     s = State();
     s.on = true;
+    s.level = level;
+    d3_hitch_set(1, level >= 2);    // the "why" timers, and the snapshots (src/host/hitch.cpp)
+    long long discardWhy[2][D3_WHY_KINDS];
+    d3_hitch_take(discardWhy);
     s.last = now;
     s.windowStart = s.sessionStart = s.lastSummary = now;
     s.windowMs.reserve(2048);
@@ -313,8 +319,9 @@ void TurnOn(State & s, double now, const char * renderer, int width, int height)
     snprintf(refreshText, sizeof refreshText, refresh ? "%d Hz" : "unknown", refresh);
     Emit(
             "frames: pacing log on at %.1f s (%s, vsync %s, frame cap %s, display %s, drawing at %dx%d); a line every "
-            "%.0f s, each stutter as it happens\n",
-            now, renderer ? renderer : "?", d3_vsync() ? "on" : "off", capText, refreshText, width, height, kWindowSeconds);
+            "%.0f s, each stutter as it happens, with why%s\n",
+            now, renderer ? renderer : "?", d3_vsync() ? "on" : "off", capText, refreshText, width, height, kWindowSeconds,
+            level >= 2 ? "; hitch snapshots on" : "");
 }
 
 void TurnOff(State & s, double now)
@@ -323,12 +330,15 @@ void TurnOff(State & s, double now)
     Summary(s, now, "since turned on");
     Emit( "frames: pacing log off at %.1f s\n", now);
     s.on = false;
+    d3_hitch_set(0, 0);
 }
 
-bool Wanted()
+// 0 off, 1 on, 2 on with hitch snapshots (the frame_log setting, or D3_FRAME_LOG).
+int Wanted()
 {
     static const char * env = getenv("D3_FRAME_LOG");
-    return env && *env ? atoi(env) != 0 : d3_mod_on("frame_log") != 0;
+    const int level = env && *env ? atoi(env) : d3_mod_on("frame_log") ? d3_mod_int("frame_log", 1) : 0;
+    return level < 0 ? 0 : level > 2 ? 2 : level;
 }
 
 void Frame(State & s, double now, double game, double gpu)
@@ -336,6 +346,8 @@ void Frame(State & s, double now, double game, double gpu)
     const double ms = (now - s.last) * 1000;
     s.last = now;
     const Work work = TakeWork();
+    long long why[2][D3_WHY_KINDS];
+    d3_hitch_take(why);
     const double typical = s.recentCount >= 30 ? Median(s.recent, s.recentCount) : 0;
     if (typical > 0 && ms > 2 * typical && ms > typical + 8)
     {
@@ -343,11 +355,13 @@ void Frame(State & s, double now, double game, double gpu)
         s.stutters++;
         if (s.windowStutters <= kListedPerWindow)
         {
-            char what[256];
+            char what[256], because[480];
             DescribeWork(work, s.frameWork, what, sizeof what);
+            const int known = d3_hitch_describe(why, because, sizeof because);
             const double waiting = std::max(0.0, ms - 1000 * (game + gpu));
-            Emit( "frames: stutter at %.2f s: %.1f ms (typical %.1f ms; game %.1f ms, GPU %.1f ms, waiting %.1f ms)%s%s%s\n",
+            Emit( "frames: stutter at %.2f s: %.1f ms (typical %.1f ms; game %.1f ms, GPU %.1f ms, waiting %.1f ms)%s%s%s%s%s\n",
                     now, ms, typical, 1000 * game, 1000 * gpu, waiting, what[0] ? "; during it " : "", what,
+                    known ? "; why: " : "", known ? because : "",
                     ms >= 1000 ? "; over a second: loading, or the window was held" : "");
         }
         else
@@ -402,10 +416,16 @@ extern "C" void d3_frame_log_frame_at(double now, const char * renderer, int wid
     {
         return;     // frames shown while the game closes would turn it on again
     }
-    const bool wanted = Wanted();
+    const int wanted = Wanted();
+    if (wanted && g_state.on && wanted != g_state.level)
+    {
+        g_state.level = wanted;     // snapshots turned on or off while the log stays on
+        d3_hitch_set(1, wanted >= 2);
+        Emit("frames: hitch snapshots %s at %.1f s\n", wanted >= 2 ? "on" : "off", now);
+    }
     if (wanted && !g_state.on)
     {
-        TurnOn(g_state, now, renderer, width, height);
+        TurnOn(g_state, now, renderer, width, height, wanted);
     }
     else if (!wanted && g_state.on)
     {
@@ -444,6 +464,7 @@ extern "C" void d3_frame_log_end(void)
         WindowLine(g_state, now);
         Summary(g_state, now, "at exit");
         g_state.on = false;
+        d3_hitch_set(0, 0);
     }
     g_state.ended = true;
     Drain();

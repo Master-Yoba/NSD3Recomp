@@ -26,6 +26,7 @@
 #include "../block_linear.h"
 #include "host/startup.h"
 #include "host/frame_log.h"
+#include "compat/d3_why.h"
 #include "host/window.h"
 #include "vk_fsr3.h"
 #include "vk_post.h"
@@ -1317,7 +1318,10 @@ void Recycle(int i)
     FrameSlot & f = g_slots[i];
     if (f.submitted)
     {
-        DeviceLost(vkWaitForFences(g_device, 1, &f.fence, VK_TRUE, UINT64_MAX), "a frame's end");
+        {
+            D3WhyScope why(D3_WHY_GPU);     // the frame-pacing log's "why" (src/compat/d3_why.h)
+            DeviceLost(vkWaitForFences(g_device, 1, &f.fence, VK_TRUE, UINT64_MAX), "a frame's end");
+        }
         vkResetFences(g_device, 1, &f.fence);
         f.submitted = false;
         uint64_t stamps[2] = {};
@@ -1420,6 +1424,7 @@ void NextSlot()
     Recycle(g_slot);
     if (g_framesInFlight > 1 && !g_framesInFlightAsked && !GpuSetsThePace() && g_slots[shown].submitted)
     {
+        D3WhyScope why(D3_WHY_GPU);
         DeviceLost(vkWaitForFences(g_device, 1, &g_slots[shown].fence, VK_TRUE, UINT64_MAX), "the frame shown");   // Recycle resets it later
     }
     CountsRestart();
@@ -1775,6 +1780,7 @@ void TextureFlushTexels(TextureState * t, const void * view, const void * region
     (void)view;
     (void)region;
     d3_nvn_called("nvnTextureFlushTexels");
+    D3WhyScope why(D3_WHY_TEXTURE);     // untiling and copying, and waiting for the driver's lock
     std::lock_guard<std::recursive_mutex> lock(g_lock);
     Image * im = ImageOf(t);
     if (!im || !t->desc.pool || !t->desc.pool->memory || im->isDepth)

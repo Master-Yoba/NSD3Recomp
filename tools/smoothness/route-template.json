@@ -1,0 +1,9 @@
+{
+  "name": "smoothness route (fill in on the test PC)",
+  "seconds": 360,
+  "input": "TODO: D3_INPUT_SCRIPT timings for the test save: title -> Resume, then after '|' (timed from the hero's first frame in a game) walk, waypoint to another act, open a rift at the obelisk, run through it, town portal back",
+  "stall": "45:400",
+  "env": {
+    "D3_FPS_CAP": "60"
+  }
+}

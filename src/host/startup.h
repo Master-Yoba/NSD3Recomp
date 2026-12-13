@@ -37,6 +37,8 @@ void d3_startup_pumped(void);
 // window was closed). Does nothing off the main thread. The messages stay queued for
 // d3_window_pump.
 void d3_startup_keepalive(void);
+// 1 on the game's main thread (the one that entered main; SDL's on Android). Any thread.
+int d3_startup_main_thread(void);
 // A frame was shown.
 void d3_startup_frame(void);
 // Everything counted by d3_startup_add so far, for each counter: how many, the microseconds
