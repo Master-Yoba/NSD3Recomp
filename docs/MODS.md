@@ -103,6 +103,7 @@ The pages:
 - **Looks**: the picture filters (colour looks, vignette, film grain and the rest), which the
   Metal and Vulkan renderers draw, and the Darkening of Tristram look, which every renderer
   has. Rows a renderer can't draw are left out.
+  Also **Hide buff transformations**.
 - **World and Events**: the season, the events and the world boss.
 - **Classes**: the classes with mods of their own. Choose one to open its page, and **B** to
   go back to the classes. **Crusader**: the Whimsyshire Steed Charge.
@@ -615,6 +616,12 @@ the stash. Choose mods in the game.
   mint, sky blue and violet run across it. Only the texture that colours the steed changes,
   for every rune, as the game loads it; the horse's shape, its animation and the skill are the game's.
   `src/mods/steed.cpp`.
+- **Hide buff transformations** (setting `hide_buff_looks`, on the Looks page, issue 360):
+  Wrath of the Berserker, Akarat's Champion, Vengeance, Epiphany and Archon no longer change how
+  a hero looks, so their gear and transmog show for as long as the buff lasts. The buff's power,
+  its effects around the hero and every other look change (a dead hero's ghost, for one) are
+  the game's. Each player chooses for themselves how every hero looks on their screen; a change
+  shows from the next time a buff starts. `src/mods/buff_looks.cpp`.
 - `-DD3_MOD_CHEATS=1`: cheats for testing. In the game, F1 raises the hero to level 70,
   F2 adds 100 paragon levels and F3 adds 10,000,000 gold. While the game runs, the Mods
   page's Cheats tab can do the same, add any amount of gold, give any item, found
