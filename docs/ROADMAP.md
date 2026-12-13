@@ -7,7 +7,49 @@ own computer from their Switch copy; iOS is sideload only and will never be on t
 as it is.
 
 
-## Latest release: v0.4.57
+## Latest release: v0.4.58
+
+Released on 2026-12-13. New since v0.4.57:
+
+- **Sound gaps fixed**
+  ([#382](https://github.com/loremipsum1077/NSD3Recomp/pull/382), for
+  [#380](https://github.com/loremipsum1077/NSD3Recomp/issues/380)). Music and ambience are now
+  decoded on their own thread, about half a second ahead, instead of inside the mixer. Starting a
+  new track used to miss the sound device's 21 ms deadline, which gave the short silent gap on the
+  first title sound and now and then in play. Thanks to Davb37 for the report.
+- **Darkening of Tristram look off**
+  ([#381](https://github.com/loremipsum1077/NSD3Recomp/pull/381), for
+  [#379](https://github.com/loremipsum1077/NSD3Recomp/issues/379)). Mods > Looks > Darkening of
+  Tristram look off draws the anniversary dungeon without the Diablo 1 look (no dithering, full
+  animation, normal lights and fonts). With the Retro filter also on, the filter wins. Off by
+  default. Thanks to Davb37 for the request.
+- **Auto salvage with filters**
+  ([#381](https://github.com/loremipsum1077/NSD3Recomp/pull/381), for
+  [#378](https://github.com/loremipsum1077/NSD3Recomp/issues/378)). Mods > Gameplay > Auto salvage
+  salvages picked-up items up to the chosen quality (grey/white, blue or yellow), never legendary
+  or set items. Salvage filters reads `salvage.txt` in your save folder: Keep and Salvage blocks,
+  Path of Exile style, where the first matching block decides. Rules cover quality, item type,
+  class, level, sockets, affixes and ancient/primal. See docs/MODS.md. Off by default. Thanks to
+  gpdxd7302-sudo for the request.
+- **4:3 render sizes**
+  ([#381](https://github.com/loremipsum1077/NSD3Recomp/pull/381), for
+  [#175](https://github.com/loremipsum1077/NSD3Recomp/issues/175)). Options > Video > Render size
+  adds 1280x960, 1440x1080 and 1920x1440. On screens taller than 16:9 the Options hero preview
+  moves clear of the values. At 1280x960 the item details box can cut off its last line.
+- **Switch-only content on PS4 data**
+  ([#383](https://github.com/loremipsum1077/NSD3Recomp/pull/383), for
+  [#345](https://github.com/loremipsum1077/NSD3Recomp/issues/345)). If you own the Switch edition
+  too, setup can copy the Legendary Portal Device (amiibo) files from your own Switch copy into a
+  PS4-data game (`release.py --switch-extras <Switch copy>`; done for you when RecompLauncher
+  sets up both games). Nothing in the PS4 copy or your saves changes. Also fixes the "Use amiibo"
+  tutorial reopening on PS4 data. Thanks to JaeBoz for the request.
+- **Guardian Facade transmog plan on PS4 data**
+  ([#384](https://github.com/loremipsum1077/NSD3Recomp/pull/384), for
+  [#54](https://github.com/loremipsum1077/NSD3Recomp/issues/54)). New PS4 heroes now find the
+  Guise of the Colossi plan in the stash, as on the PS4. With Console bonus items on,
+  non-seasonal heroes also get the PS3 promo shoulders, amulet and ring. Thanks to Xarishark for the report.
+
+## v0.4.57
 
 Released on 2026-12-13. New since v0.4.56:
 
@@ -1446,7 +1488,7 @@ passes on a clean checkout, not before. Last reviewed 2026-12-05.
 | 5 | In game | Create a hero, enter the first area, move and fight | Done: campaign played into Act V, Adventure Mode and rifts work |
 | 6 | Sound | Music, effects and voice play | Done, with reverb and effects; no voice priorities |
 | 7 | Keeps progress | Saves and settings survive a restart | Done |
-| 8 | Release quality | A full act played without a crash; packaged for players | In progress: releases for every system, installable from RecompLauncher; v0.4.57 released |
+| 8 | Release quality | A full act played without a crash; packaged for players | In progress: releases for every system, installable from RecompLauncher; v0.4.58 released |
 | 9 | More platforms | Linux, then Windows, then phones and tablets | In progress: Windows plays; Linux and the Steam Deck draw in a container, not yet played on real hardware (the Linux setup in v0.4.2 and v0.4.3 was broken, [#27](https://github.com/loremipsum1077/NSD3Recomp/issues/27), fixed in v0.4.4); Android (beta) reaches hero creation in the emulator; iOS (beta, sideload only) runs on an iPhone 18 Pro |
 
 ## 0. Foundations
