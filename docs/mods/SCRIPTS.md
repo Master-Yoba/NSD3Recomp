@@ -8,12 +8,13 @@ How settings are saved, restarts and `mods.txt`: [How mods work](SETTINGS.md).
 
 ## Getting started
 
-1. Start the game once. It makes a **`scripts`** folder beside your saves (the folder with
-   `mods.txt` in it), with a `README.txt` and an **`examples`** folder.
+1. Start the game and load a hero into a game once. It makes a **`scripts`** folder beside your
+   saves (the folder with `mods.txt` in it), with a `README.txt` and an **`examples`** folder.
 2. Copy an example from `scripts/examples/` up into `scripts/`, for example `gold_per_kill.lua`.
    Every `.lua` file directly in `scripts/` runs; the examples folder is only for copying.
 3. Play. `scripts/status.txt` lists each script and whether it is running, and the game's log
-   (`d3.log`) has a `scripts:` line for everything they do and every error.
+   (`d3.log`, or the game's error output where there is no log file) has a `scripts:` line for
+   everything they do and every error.
 
 To stop a script, move it out of the folder, or untick it on the **Scripts** page of the overlay
 menu (F10, or the controller's two middle buttons together).
@@ -55,7 +56,7 @@ description on the Scripts page. The file runs once as it loads; after that the 
 | `OnUpdate(seconds)` | Every server update (60 a second), with the seconds since the last |
 | `OnSecond()` | Once a second |
 | `OnKill(monster, killer)` | A monster died. `monster` is a table: `id`, `name` (its actor's name), `elite` (true for champions, rares, uniques and bosses), `rarity` (`"normal"`, `"champion"`, `"rare"`, `"minion"`, `"unique"`, `"boss"`), `level`, `x`, `y`, `z`. `killer` is whoever controls what killed it (the hero for their pets and followers), or nil |
-| `OnLevelUp(hero, level)` | A hero gained a level |
+| `OnLevelUp(hero, level)` | A hero gained a level (once for a jump of several, with the new level) |
 | `OnParagonUp(hero, paragon)` | A hero gained a paragon level |
 | `OnWorldChange(hero, world)` | A hero arrived in another world (its name, such as `trOUT_Town`) |
 
@@ -91,7 +92,7 @@ end
 | `d3.gold(hero)` / `d3.add_gold(hero, n)` | Gold; `n` below 0 takes gold away (never below none) |
 | `d3.add_xp(hero, n)` | Grants experience, through the game's own level-up |
 | `d3.give_item(hero, name [, count])` | Gives up to 50 of an item by its game name; returns how many. `<save>/cheats/items.json` lists every name |
-| `d3.get(a, "Attribute")` / `d3.set(a, "Attribute", value)` | Any of the game's attributes by name, such as `"Gold_Find"`, `"Movement_Scalar"` or `"Resource_Cur#Fury"` (a name, `#`, then its parameter). Attributes the game works out from others (the `_Total` ones) are recalculated by it, so set the parts |
+| `d3.get(a, "Attribute")` / `d3.set(a, "Attribute", value)` | Any of the game's attributes by name, such as `"Gold_Find"`, `"Movement_Scalar"` or `"Resource_Cur#Fury"` (a name, `#`, then its parameter; the resources are `Mana`, `Arcanum`, `Fury`, `Spirit`, `Hatred`, `Discipline`, `Essence`, and `Faith` for a Crusader's Wrath). Attributes the game works out from others (the `_Total` ones) are recalculated by it, so set the parts |
 | `d3.monsters_near(a, radius)` | A list of the living monsters within `radius` feet (at most 300) |
 | `d3.command(line)` | Runs a line of `cheats/commands.txt` for player one (`"level 70"`, `"spawn ..."`, `"goto elite"`; the list is at the top of `src/mods/cheats.cpp` and on the [Designer Menu](DESIGNER-MENU.md) page) |
 | `d3.message(text [, seconds])` | Shows text over the game (4 seconds unless given) and logs it |
@@ -103,7 +104,8 @@ end
 
 Scripts also have Lua's `string`, `table`, `math` and `coroutine` libraries. Each script keeps its
 own variables between calls, but they start afresh when the file is loaded again or the game
-restarts.
+restarts. A script added while the F10 menu is open shows on its Scripts page once the menu is
+opened again; the pause menu's rows take effect when you go back to the game.
 
 ## Safety and errors
 
