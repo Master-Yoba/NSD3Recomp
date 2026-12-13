@@ -1448,6 +1448,19 @@ d3_patch_source("${_crafting}"
 d3_patch_source("X/Common/Crafting/ItemCrafting.cpp"
     --replace "    if (nRiftLevel < 0 || nJewelRank >= 150)"
               "    if (${_qol_GemUpgrade} && nRiftLevel >= 0 && nJewelRank < 150) { return 1.0f$<SEMICOLON> } else if (nRiftLevel < 0 || nJewelRank >= 150)")
+# MysticStoryOrder (issue #391, src/mods/mystic_story.cpp): while the story has not reached
+# the Mystic she counts as a crafter locked for the player's content, like the Jeweler before
+# Reaper of Souls (level 0: empty stall, no menu), and the Act I script's unlock (with its
+# notice and achievement) waits. SNPC.cpp's patch hides her by the same rule.
+# Kind: mod.
+d3_patch_source("X/Common/Crafting/ItemCrafting.cpp"
+    --replace "BOOL sCrafterIsLockedForPlayerContentLevel(const CrafterType eType, const Player & tPlayer)@D3_PATCH_NEWLINE@{"
+              "BOOL D3ModMysticStoryLocked()$<SEMICOLON> BOOL sCrafterIsLockedForPlayerContentLevel(const CrafterType eType, const Player & tPlayer)@D3_PATCH_NEWLINE@{ if (eType == CRAFTER_TYPE_MYSTIC && D3ModMysticStoryLocked()) return TRUE$<SEMICOLON>")
+# Kind: mod.
+d3_patch_source("${_crafting}"
+    --replace "void SCrafterUnlock(Player & tPlayer, const CrafterType eType)@D3_PATCH_NEWLINE@{"
+              "BOOL D3ModMysticStoryLocked()$<SEMICOLON> void SCrafterUnlock(Player & tPlayer, const CrafterType eType)@D3_PATCH_NEWLINE@{ if (eType == CRAFTER_TYPE_MYSTIC && D3ModMysticStoryLocked()) return$<SEMICOLON>")
+list(APPEND D3_DECOMP_SOURCES "${PROJECT_SOURCE_DIR}/src/mods/mystic_story.cpp")
 # AnySocket: any gem in any socket. A normal gem whose effects table has no row for the item
 # gives no bonus there, instead of stopping the game (kept whatever the setting, for gems
 # socketed while it was on).

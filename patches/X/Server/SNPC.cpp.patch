@@ -92,16 +92,17 @@
 
 # MysticStoryOrder: the server hides town NPCs per player in NPCShouldBeHiddenForClient. A
 # crafter's marker can be "hidden until unlocked", shown once its quest range is reached or
-# the account has the crafter; since 2.x the Mystic is unlocked for the account from the
-# start, so she stands in every town. In a story game the tweak hides her before Act V, and
-# in Act V leaves it to her marker's quest range alone (not the account's unlock).
+# the account has the crafter; since 2.x the account meets the Mystic in Act I, so she stands
+# in every town from then on. In a story game the tweak hides her while the story has not
+# reached her (src/mods/mystic_story.cpp: Acts I to IV, and Act V until her quest range),
+# the same rule that keeps her stall empty and her unlock waiting.
 @@ patch mod
 @@ find
 #include "SNPC.h"
 @@ replace
 #include "SNPC.h"
-#include <stdio.h>
 #include "../Common/Crafting/ItemCraftingSwig.h"
+BOOL D3ModMysticStoryLocked();
 @@ end
 
 @@ patch mod
@@ -111,20 +112,8 @@
 
         Player * ptOwner = tACD.GetPetOwnerPlayer();
 @@ replace
-    if (eHirelingClass == HC_NONE && d3_mod_has("qol", "MysticStoryOrder") && !GameIsOpenWorld() && NPCGetCrafterType(tACD) == CRAFTER_TYPE_MYSTIC)
-    {
-        const Act eD3ModAct = GameGetCurrentAct();
-        static int32 snD3ModLogged = -2;
-        if (snD3ModLogged != (int32)eD3ModAct * 4 + (bHideUntilUnlocked ? 2 : 0) + (snoQuestRangeUnlock != SNO_NONE ? 1 : 0))
-        {
-            snD3ModLogged = (int32)eD3ModAct * 4 + (bHideUntilUnlocked ? 2 : 0) + (snoQuestRangeUnlock != SNO_NONE ? 1 : 0);
-            fprintf(stderr, "mystic story order: act %d, hidden until unlocked %d, quest range %d\n", (int)eD3ModAct, (int)bHideUntilUnlocked, (int)snoQuestRangeUnlock);
-        }
-        if (eD3ModAct >= ACT_1 && eD3ModAct < ACT_5)
-            return TRUE;
-        if (eD3ModAct == ACT_5 && bHideUntilUnlocked && snoQuestRangeUnlock != SNO_NONE)
-            return !QuestRangeEvaluate(snoQuestRangeUnlock, NULL);
-    }
+    if (eHirelingClass == HC_NONE && NPCGetCrafterType(tACD) == CRAFTER_TYPE_MYSTIC && D3ModMysticStoryLocked())
+        return TRUE;
     if (eHirelingClass != HC_NONE)
     {
 
