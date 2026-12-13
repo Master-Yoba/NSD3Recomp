@@ -7,7 +7,19 @@ own computer from their Switch copy; iOS is sideload only and will never be on t
 as it is.
 
 
-## Latest release: v0.4.58
+## Latest release: v0.4.59
+
+Released on 2026-12-13. Mac hotfix for v0.4.58:
+
+- **Mac setup fixed**
+  ([#387](https://github.com/loremipsum1077/NSD3Recomp/pull/387)). On some macOS SDKs, setting up
+  or updating v0.4.58 failed while building the stutter diagnostics (`hitch.cpp` included a header
+  the macOS SDK refuses). It now uses the same header as the crash handler. Other systems are
+  unchanged.
+- **Decomp update.** Builds now use the latest decomp, with about 50 more matched parts of the
+  game (UI, rendering, server and shared code). Nothing should look or play differently.
+
+## v0.4.58
 
 Released on 2026-12-13. New since v0.4.57:
 
@@ -1488,7 +1500,7 @@ passes on a clean checkout, not before. Last reviewed 2026-12-05.
 | 5 | In game | Create a hero, enter the first area, move and fight | Done: campaign played into Act V, Adventure Mode and rifts work |
 | 6 | Sound | Music, effects and voice play | Done, with reverb and effects; no voice priorities |
 | 7 | Keeps progress | Saves and settings survive a restart | Done |
-| 8 | Release quality | A full act played without a crash; packaged for players | In progress: releases for every system, installable from RecompLauncher; v0.4.58 released |
+| 8 | Release quality | A full act played without a crash; packaged for players | In progress: releases for every system, installable from RecompLauncher; v0.4.59 released |
 | 9 | More platforms | Linux, then Windows, then phones and tablets | In progress: Windows plays; Linux and the Steam Deck draw in a container, not yet played on real hardware (the Linux setup in v0.4.2 and v0.4.3 was broken, [#27](https://github.com/loremipsum1077/NSD3Recomp/issues/27), fixed in v0.4.4); Android (beta) reaches hero creation in the emulator; iOS (beta, sideload only) runs on an iPhone 18 Pro |
 
 ## 0. Foundations
