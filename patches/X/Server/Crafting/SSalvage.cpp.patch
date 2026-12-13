@@ -1,0 +1,11 @@
+# Patches to the decomp's src/X/Server/Crafting/SSalvage.cpp (docs/PATCHES.md).
+
+# Auto salvage off the ground (issue 392): when the bag has no room for an item that auto salvage
+# would salvage, src/mods/salvage.cpp salvages it where it lies. SSalvage::TrySalvage can't: its
+# SalvageCommon::ItemCanSalvage check wants the item in the hero's bag. This does what TrySalvage
+# does with the checks that don't depend on where the item is (salvageable item, has a salvage
+# treasure class, not bought from a vendor). sSalvageItemInternal already handles an item that
+# isn't in an inventory: gems in its sockets go to the hero, materials are picked up as currency.
+@@ append mod
+#include "@PROJECT_SOURCE_DIR@/src/mods/salvage_ground.inc"
+@@ end

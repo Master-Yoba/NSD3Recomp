@@ -47,7 +47,8 @@
 // block or row decided, to help write filters.
 //
 // How it fits in: ActorCommonData::AutoPickup (X/Common/ActorCommonData.cpp) and sGizmoPickupItem
-// (X/Server/SGizmo.cpp), both patched, queue each item a hero picks up. The queue is worked through
+// (X/Server/SGizmo.cpp), both patched, queue each item a hero picks up. When the bag has no room, an item
+// that would be salvaged is salvaged where it lies instead (D3ModAutoSalvageGround, issue 392). The queue is worked through
 // at the next server update (D3ModCheatsUpdate, src/mods/cheats.cpp), where the item is in the bag,
 // through the game's own salvage (SSalvage::TrySalvage, X/Server/Crafting/SSalvage.cpp): the
 // materials, gems in sockets and Forgotten Souls come back as at the blacksmith. In a shared game the
@@ -462,6 +463,50 @@ void D3ModAutoSalvageQueue(ACDID idACDOwner, ACDID idACDItem)
     {
         gQueue.emplace_back(idACDOwner, idACDItem);
     }
+}
+
+BOOL D3ModSalvageFromGround(Player & tPlayer, ActorCommonData & tACDItem);  // X/Server/Crafting/SSalvage.cpp patch
+
+// Server thread, when a pickup found no room in the bag (issue 392): an item the player chose to
+// salvage is salvaged where it lies, so a full bag doesn't stop auto salvage. true when it was.
+bool D3ModAutoSalvageGround(ACDID idACDPickee, ACDID idACDItem)
+{
+    if (d3_mod_int("auto_salvage", 0) <= 0 && !d3_mod_on("salvage_filters"))
+    {
+        return false;
+    }
+    ActorCommonData * ptPickee = ACDTryToGet(idACDPickee);
+    ActorCommonData * ptItem = ACDTryToGet(idACDItem);
+    if (!ptPickee || !ptItem || !ptItem->IsItem() || !ptItem->IsInWorld())
+    {
+        return false;
+    }
+    // A pet's pickup counts for its owner.
+    Player * ptPlayer = PlayerGetByACD(ptPickee->id);
+    if (!ptPlayer)
+    {
+        ptPlayer = ptPickee->GetPetOwnerPlayer();
+    }
+    ActorCommonData * ptOwner = ptPlayer ? ACDTryToGet(ptPlayer->idPlayerACD) : NULL;
+    if (!ptOwner)
+    {
+        return false;
+    }
+    const unsigned q = sQualityOf(*ptItem);
+    const int nAncient = (int)ItemGetAncientRank(*ptItem);
+    std::string why;
+    if (!sDecide(*ptItem, *ptOwner, q, nAncient, why))
+    {
+        if (sLog()) sLogItem(*ptItem, q, nAncient, ("bag full, kept: " + why).c_str());
+        return false;
+    }
+    if (sLog()) sLogItem(*ptItem, q, nAncient, ("bag full, salvaging off the ground: " + why).c_str());
+    if (!D3ModSalvageFromGround(*ptPlayer, *ptItem))
+    {
+        if (sLog()) sLogItem(*ptItem, q, nAncient, "kept: the game won't salvage it");
+        return false;
+    }
+    return true;
 }
 
 // Each server update (D3ModCheatsUpdate).

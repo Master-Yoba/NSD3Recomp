@@ -443,6 +443,8 @@ static const char * const kD3ModGameplayRows[][3] = {
      "Items kept for later acts, rifts, hardcore or seasons drop anywhere."},
     {"Kadala sells legendaries", "item loot KadalaLegendaries",
      "Every Kadala purchase is a legendary or set item."},
+    {"Pick up what fits", "on partial_pickup",
+     "When a pickup only partly fits, take what fits and leave the rest on the ground, as on PC."},
     {"Uncapped blood shards", "on uncapped_blood_shards",
      "Carry any number of blood shards, like gold. Turned off, extra shards stay but no more are picked up."},
     {"Challenge rifts", "set challenge -=off|rotate",

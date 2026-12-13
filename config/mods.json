@@ -459,6 +459,15 @@
     "pattern": "^1$"
   },
   {
+    "id": "D3_MOD_PARTIAL_PICKUP",
+    "title": "Pick up what fits",
+    "group": "Extras",
+    "description": "When a pickup only partly fits, the hero takes what fits and the rest stays on the ground, as on PC. Blood shards near the cap fill up to it, and gems top up a stack in a full bag. The console refuses the whole pickup instead. On by default.",
+    "type": "toggle",
+    "default": "1",
+    "pattern": "^1$"
+  },
+  {
     "id": "D3_MOD_VENDOR",
     "title": "Deckard Cain's gems",
     "group": "Extras",

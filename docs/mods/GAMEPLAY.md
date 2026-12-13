@@ -158,7 +158,9 @@ corruption and the developer keys.
 - **Auto salvage** (settings `auto_salvage` and `salvage_filters`, on the Gameplay page; issue
   378): items a hero picks up, by walking over them or by pressing to pick up, are salvaged at once,
   as at the blacksmith. The materials, any gems in its sockets and Forgotten Souls come back as
-  usual. Pairs well with **Pick up everything**. Two ways to choose what goes:
+  usual. Pairs well with **Pick up everything**. When the bag is full, an item that would be
+  salvaged is salvaged where it lies instead of staying on the ground (issue 392). Two ways to
+  choose what goes:
   - **Auto salvage** salvages grey and white items, up to blue, or up to yellow. It never
     salvages legendary, set, ancient or primal items.
   - **Salvage filters** reads `salvage.txt`, in the save folder, which works like a Path of Exile
@@ -314,6 +316,14 @@ corruption and the developer keys.
     the cap went up. Turned off, shards above the cap are kept (spend them at Kadala as usual),
     but no more are picked up until you are back under the cap. In co-op the host's setting
     decides. `ItemGetMaxStackSize` in `cmake/DecompSources.cmake`, the text in `patches/`.
+  - **Pick up what fits** (setting `partial_pickup`; issue #392; on by default): when a
+    pickup only partly fits, the hero takes what fits and the rest stays on the ground, as on
+    PC. The console refuses the whole pickup instead. Blood shards near the cap fill up to it
+    and the pile left behind keeps the rest; with a full bag, gems and other stackable items
+    top up a stack in the bag that has room. Walking over items (including Auto pickup and
+    Pick up everything), pressing to pick up and vacuum pickups all work this way. Only items
+    on the ground are split. In co-op the host's setting decides. `sHandleCurrencyPickup` and
+    `sACDInventoryChooseBestSlot` in `cmake/DecompSources.cmake`.
   - **Any class equips any item** (setting `any_class_gear`; issue #274): heroes can
     equip weapons, off-hands and armour made for other classes (a Necromancer with a flail,
     a Wizard with a mojo), and followers can use any weapon or special item in their slots.

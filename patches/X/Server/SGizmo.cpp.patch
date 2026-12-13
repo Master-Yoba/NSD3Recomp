@@ -42,3 +42,12 @@
     { void D3ModAutoSalvageQueue(ACDID, ACDID); D3ModAutoSalvageQueue(idPickee, tACDGizmo.id); }
     ScopedItemDefinitionLockR pdefItem(tACDGizmo.hGB.gbid);
 @@ end
+
+# Auto salvage off the ground (issue 392): a clicked item the bag has no room for is salvaged
+# where it lies when auto salvage would salvage it (src/mods/salvage.cpp), instead of bouncing.
+@@ patch mod
+@@ find
+    ePickupResponse = SACDInventoryPickup(idPickee, tACDGizmo.id, EFFECT_PLAY_PICKUP_SOUND, TRUE, FALSE, NULL, FALSE, FALSE, FALSE, TRUE);
+@@ replace
+    ePickupResponse = SACDInventoryPickup(idPickee, tACDGizmo.id, EFFECT_PLAY_PICKUP_SOUND, TRUE, FALSE, NULL, FALSE, FALSE, FALSE, TRUE); if (ePickupResponse == PICKUP_RESPONSE_NO_SUITABLE_SLOT_FOUND && tACDGizmo.GetLocationType() == AL_WORLD) { bool D3ModAutoSalvageGround(ACDID, ACDID); if (D3ModAutoSalvageGround(idPickee, tACDGizmo.id)) return; }
+@@ end

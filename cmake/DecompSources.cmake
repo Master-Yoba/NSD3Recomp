@@ -1193,6 +1193,51 @@ d3_patch_source_lines("X/Common/Items.cpp"
     "    uint64 uFinalStackSize = Math::Max(nStackSize, 0);"
     "    if (d3_mod_on(\"uncapped_blood_shards\") && ItemHasLabel(hgbItem.gbid, ITL_BLOODSHARD)) return 2000000000ull; uint64 uFinalStackSize = Math::Max(nStackSize, 0);")
 
+# Partial pickup (setting partial_pickup; issue #392; on unless set empty or 0): when a pickup
+# only partly fits, the hero takes what fits and the rest stays on the ground, as on PC. The
+# console refuses the whole pickup instead:
+#  - Currency with a cap (blood shards: 500 + 10 per solo Greater Rift level): sHandleCurrencyPickup
+#    refused any pile that would go over the cap. Now only a hero already at the cap is refused;
+#    otherwise sPlayerCurrencyPickup adds up to the cap (it already worked out the remainder, which
+#    the console then threw away with the item) and the pile on the ground keeps the remainder.
+#  - Stackable items (gems and the like) with a full bag: a stack in the bag with room left is
+#    topped up (sStackItems already moves only what fits) and the rest stays on the ground. A free
+#    bag square still takes the whole pile first, as before.
+# Only items lying on the ground are split; rewards, stash moves and vendor stock behave as before.
+# Every way of picking up goes through here: walking over (gold, shards, Auto pickup / Pick up
+# everything), pressing to pick up, and the vacuum pickup. Co-op: the host's setting decides.
+set(D3_MOD_PARTIAL_PICKUP "1" CACHE STRING "Mod: take what fits of a pickup and leave the rest, as on PC; 1 for on (the default), empty or 0 for off")
+# Kind: mod.
+d3_patch_source_lines("X/Common/ActorInventory.cpp"
+    [=[            if (nCurrencyCap > 0 &&
+                nCurrentAmount + nAmountFromItem > nCurrencyCap)]=]
+    [=[            if (nCurrencyCap > 0 &&
+                nCurrentAmount + nAmountFromItem > nCurrencyCap && !(d3_mod_on("partial_pickup") && tACDItem.IsInWorld() && nCurrentAmount < nCurrencyCap))]=])
+# Kind: mod.
+d3_patch_source_lines("X/Common/ActorInventory.cpp"
+    [=[            nRemainder = sPlayerCurrencyPickup(tACDItem, tACDPlayerPickee, ptPlayer, eCurrencyType, nAmountFromItem, nPersonalCurrencyCap, bPlayEffects, bPickedUpViaCompanion);]=]
+    [=[            { int64 nLeft = sPlayerCurrencyPickup(tACDItem, tACDPlayerPickee, ptPlayer, eCurrencyType, nAmountFromItem, nPersonalCurrencyCap, bPlayEffects, bPickedUpViaCompanion); if (ptPlayer->idPlayerACD == tACDPickee.id) nRemainder = nLeft; }]=])
+# Kind: mod.
+d3_patch_source_lines("X/Common/ActorInventory.cpp"
+    [=[    {
+        ActorID idActorItem = (ActorID)ACDGetOwner(tACDItem.id);
+
+        ActorDelete(idActorItem);
+    }]=]
+    [=[    {
+        ActorID idActorItem = (ActorID)ACDGetOwner(tACDItem.id); if (nRemainder > 0 && d3_mod_on("partial_pickup") && tACDItem.IsInWorld()) { if (nRemainder >= nAmountFromItem) return PICKUP_RESPONSE_NO_SUITABLE_SLOT_FOUND; tACDItem.SetStackCount((uint64)nRemainder); if (tACDItem.AttributesGetInt(ATTRIBUTE_GOLD) > 0) tACDItem.AttributesSetInt(ATTRIBUTE_GOLD, (int32)nRemainder); return PICKUP_RESPONSE_OK; }
+
+        ActorDelete(idActorItem);
+    }]=])
+# Kind: mod.
+d3_patch_source_lines("X/Common/ActorInventory.cpp"
+    [=[    tResult.tNewLocation.pt = cgptNull;
+    tResult.tNewLocation.eSlot = SLOT_NONE;
+}]=]
+    [=[    if (d3_mod_on("partial_pickup") && eInvType == INVENTORY_PLAYER && !bTryStashOnly && tACDItem.IsInWorld() && ItemGetMaxStackSize(tACDItem.hGB, NULL, NULL) > 1 && !ItemIsUnidentified(tACDItem) && ItemGetBindingLevel(tACDItem) != IBL_BOUND_TO_GAME) { IVector2D tSize; ACDInventorySlotGetSize(SLOT_PLAYER_BACKPACK, tSize); IVector2D tPoint; for (tPoint.y = 0; tPoint.y < tSize.y; tPoint.y++) { for (tPoint.x = 0; tPoint.x < tSize.x; tPoint.x++) { const ActorCommonData * ptACDSquare = ACDTryToGet(ACDInventoryGetSquareItem(tACDContainer, SLOT_PLAYER_BACKPACK, tPoint)); if (ptACDSquare && ptACDSquare->hGB.gbid == tACDItem.hGB.gbid && !ItemIsUnidentified(*ptACDSquare) && ItemGetBindingLevel(*ptACDSquare) != IBL_BOUND_TO_GAME && Math::Max<uint64>(1, ptACDSquare->GetStackCount()) < ItemGetMaxStackSize(ptACDSquare->hGB, &tACDContainer, NULL)) { tResult.tNewLocation.eSlot = SLOT_PLAYER_BACKPACK; tResult.tNewLocation.pt = tPoint; tResult.ePickupAction = PICKUP_ACTION_STACK; return; } } } } tResult.tNewLocation.pt = cgptNull;
+    tResult.tNewLocation.eSlot = SLOT_NONE;
+}]=])
+
 # Any class equips any item (setting any_class_gear; issue #274): every item type carries a
 # "usable by" bit per class and per follower. With the setting on, the equip checks skip them so
 # a Necromancer can hold a flail and a Templar a bow; level, slot and dual-wield rules stay.
@@ -1571,10 +1616,12 @@ d3_patch_source("X/Common/ActorCommonData.cpp"
 # Auto salvage (settings auto_salvage and salvage_filters, issue 378): each item a hero walks
 # over and picks up is queued; src/mods/salvage.cpp salvages the ones the player chose at the next
 # server update. Clicked pickups are queued in X/Server/SGizmo.cpp's patch.
+# When the bag has no room (issue 392), an item auto salvage would salvage is salvaged where it
+# lies (D3ModAutoSalvageGround), from here and from SGizmo.cpp's patch.
 # Kind: mod.
 d3_patch_source_lines("X/Common/ActorCommonData.cpp"
     [=[    return SACDInventoryPickup(ACDGetControllingActor(id), tACDItem.id, ePickupEffect, TRUE, FALSE, NULL, TRUE, FALSE, IsPet(), TRUE);]=]
-    [=[    void D3ModAutoSalvageQueue(ACDID, ACDID); PickupResponse eD3Response = SACDInventoryPickup(ACDGetControllingActor(id), tACDItem.id, ePickupEffect, TRUE, FALSE, NULL, TRUE, FALSE, IsPet(), TRUE); if (eD3Response == PICKUP_RESPONSE_OK) D3ModAutoSalvageQueue(ACDGetControllingActor(id), tACDItem.id); return eD3Response;]=])
+    [=[    void D3ModAutoSalvageQueue(ACDID, ACDID); PickupResponse eD3Response = SACDInventoryPickup(ACDGetControllingActor(id), tACDItem.id, ePickupEffect, TRUE, FALSE, NULL, TRUE, FALSE, IsPet(), TRUE); if (eD3Response == PICKUP_RESPONSE_OK) D3ModAutoSalvageQueue(ACDGetControllingActor(id), tACDItem.id); else if (eD3Response == PICKUP_RESPONSE_NO_SUITABLE_SLOT_FOUND) { bool D3ModAutoSalvageGround(ACDID, ACDID); if (D3ModAutoSalvageGround(ACDGetControllingActor(id), tACDItem.id)) eD3Response = PICKUP_RESPONSE_OK; } return eD3Response;]=])
 list(APPEND D3_DECOMP_SOURCES "${PROJECT_SOURCE_DIR}/src/mods/salvage.cpp")
 
 # D3_MOD_ANCIENTS (setting ancients) changes how legendary and set items roll ancient. All of
