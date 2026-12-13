@@ -7,3 +7,17 @@ static LPCSTR sStringListFetchInternal(const SNO snoStringList, const CHAR * szL
 @@ replace
 LPCSTR D3ModString(SNO, LPCSTR); static LPCSTR sStringListFetchInternal(const SNO snoStringList, const CHAR * szLabel, BOOL & fFound) { if (LPCSTR szMod = D3ModString(snoStringList, szLabel)) { fFound = TRUE; return szMod; }
 @@ end
+
+# A label the list does not have, asked for by its hash (an item's name, say): a mod's own text
+# first (src/mods/hooks.cpp D3ModStringHash; the Loose Files mod's switchextras-strings.txt,
+# issue 345), before the "missing string" text.
+@@ patch mod
+@@ when D3_SHARED_HOOKS
+@@ find
+            if (!fFound) {
+                Blizzard::String::Format(szDebugStr, sizeof(szDebugStr), "%s - %d:%d", uszMissingString, snoStringList, hLabel);
+@@ replace
+            if (!fFound) { LPCSTR D3ModStringHash(SNO, uint32); if (LPCSTR szMod = D3ModStringHash(snoStringList, (uint32)hLabel)) { fFound = TRUE; usString = szMod; break; } }
+            if (!fFound) {
+                Blizzard::String::Format(szDebugStr, sizeof(szDebugStr), "%s - %d:%d", uszMissingString, snoStringList, hLabel);
+@@ end
