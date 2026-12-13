@@ -1,0 +1,11 @@
+# Patches to the decomp's src/X/Client/UserInterface/Console/UIConsoleRiftEndScreen.cpp (docs/PATCHES.md).
+
+# Uncapped blood shards (setting uncapped_blood_shards; issue #357): a new best Greater Rift
+# raises the blood shard cap and the end screen says so ("Blood shard cap increased to N").
+# With no cap that line (and its icon) is left out.
+@@ patch mod
+@@ find
+    if (sgptConsoleRiftEndScreenGlobals->m_tRiftEndScreenInfo.new_personal_best())
+@@ replace
+    if (sgptConsoleRiftEndScreenGlobals->m_tRiftEndScreenInfo.new_personal_best() && !d3_mod_on("uncapped_blood_shards"))
+@@ end

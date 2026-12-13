@@ -1,0 +1,23 @@
+# Patches to the decomp's src/X/Client/UserInterface/Console/UIConsoleInventoryScreen.cpp (docs/PATCHES.md).
+
+# Uncapped blood shards (setting uncapped_blood_shards; issue #357): the inventory's currency
+# line shows blood shards as "count/cap". With no cap (cmake/DecompSources.cmake patches
+# ItemGetMaxStackSize) the "/cap" part is left off, as for gold. This line: one currency shown.
+@@ patch mod
+@@ find
+            sCurrency += CRefString("/") + UIText_ValueToGameCurrency(uBloodShardCap, CURRENCY_BLOODSHARDS);
+@@ replace
+            if (!d3_mod_on("uncapped_blood_shards")) sCurrency += CRefString("/") + UIText_ValueToGameCurrency(uBloodShardCap, CURRENCY_BLOODSHARDS);
+@@ end
+
+# The same, on the line with every currency (gold, blood shards, platinum).
+@@ patch mod
+@@ find
+        sCurrency += CRefString("  ") + UnicodeText::FormatNumber(uCurrent[CURRENCY_BLOODSHARDS], TRUE, FNS_NORMAL, XLOCALE_INVALID);
+        sCurrency += CRefString("/") + UIText_ValueToGameCurrency(uBloodShardCap, CURRENCY_BLOODSHARDS);
+        if (GameGetDailyPlatinumLimit())
+@@ replace
+        sCurrency += CRefString("  ") + UnicodeText::FormatNumber(uCurrent[CURRENCY_BLOODSHARDS], TRUE, FNS_NORMAL, XLOCALE_INVALID);
+        if (!d3_mod_on("uncapped_blood_shards")) sCurrency += CRefString("/") + UIText_ValueToGameCurrency(uBloodShardCap, CURRENCY_BLOODSHARDS);
+        if (GameGetDailyPlatinumLimit())
+@@ end
