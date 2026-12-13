@@ -352,7 +352,7 @@ static const char * const kD3ModAutoCastRows[][3] = {
     {"Auto-cast in town", "on autocast_town",
      "Lets auto-cast skills cast in town too. Off saves buffs and resource for fights."},
     {"Wrath Without Stopping", "on wrath_no_interrupt",
-     "Wrath of the Berserker casts like a war cry: it goes off during Whirlwind without stopping it, by hand or by auto-cast. Online, the host needs it on too."},
+     "Wrath of the Berserker goes off during Whirlwind without stopping it, by hand or by auto-cast. Online, the host needs it on too."},
 };
 
 // Gameplay.
