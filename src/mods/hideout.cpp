@@ -89,7 +89,7 @@
 #include <vector>
 
 extern "C" const char * d3_save_dir(void);                             // src/nn/fs/fs.cpp
-extern "C" void d3_fs_mount(const char * name, const char * folder);   // src/nn/fs/fs.cpp
+extern "C" void d3_fs_mount_written(const char * name, const char * folder);   // src/nn/fs/fs.cpp
 LPCSTR SNOGroupGetName(const SNOGroup snoGroup);                       // X/Common/SNO/SNOGroups.cpp
 LPCSTR SNOGetGroupExtension(SNOGroup snoGroup);                        // X/Common/SNO/SNOGroups.cpp
 const SNOGroupInfo * SNOGroupGetInfo(const SNOGroup snoGroup);         // X/Common/SNO/SNOGroups.cpp
@@ -1169,7 +1169,7 @@ void Register()
     {
         tLayout.sTitle = "Hideout";
     }
-    d3_fs_mount("d3hideout", (Folder() + "/files").c_str());
+    d3_fs_mount_written("d3hideout", (Folder() + "/files").c_str());   // (the builder writes here)
     SNOFileAddEntry(SNOTOC::TT_CORE, WORLD_SNO, kWorldSno, kWorld);
     SNOFileAddEntry(SNOTOC::TT_CORE, LEVELAREA_SNO, kLevelAreaSno, kLevelArea);
     uint32 uNext = kLevelAreaSno + 1;

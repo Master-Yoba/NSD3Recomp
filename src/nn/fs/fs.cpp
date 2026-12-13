@@ -348,6 +348,14 @@ extern "C" void d3_fs_mount(const char * name, const char * folder)
     d3_pack_add_folder(folder);
 }
 
+// A mount whose files the game may write while it runs (the hideout builder saves its
+// definitions there): its files are always read from the drive, never kept whole.
+extern "C" void d3_fs_mount_written(const char * name, const char * folder)
+{
+    Mount(name, folder);
+    d3_pack_add_folder(folder);
+}
+
 // Every file under a host folder, by its path relative to the folder ('/' between names), for
 // a mod that would otherwise ask the system about each file one at a time (the Loose Files
 // mod, src/mods/loose_files.cpp). Returns the number listed.
