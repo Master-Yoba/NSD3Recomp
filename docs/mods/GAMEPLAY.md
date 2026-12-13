@@ -158,7 +158,9 @@ corruption and the developer keys.
 - **Auto salvage** (settings `auto_salvage` and `salvage_filters`, on the Gameplay page; issue
   378): items a hero picks up, by walking over them or by pressing to pick up, are salvaged at once,
   as at the blacksmith. The materials, any gems in its sockets and Forgotten Souls come back as
-  usual. Pairs well with **Pick up everything**. Two ways to choose what goes:
+  usual. Pairs well with **Pick up everything**. When the bag is full, an item that would be
+  salvaged is salvaged where it lies instead of staying on the ground (issue 392). Two ways to
+  choose what goes:
   - **Auto salvage** salvages grey and white items, up to blue, or up to yellow. It never
     salvages legendary, set, ancient or primal items.
   - **Salvage filters** reads `salvage.txt`, in the save folder, which works like a Path of Exile
