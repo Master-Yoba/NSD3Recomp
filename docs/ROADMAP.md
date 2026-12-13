@@ -7,7 +7,38 @@ own computer from their Switch copy; iOS is sideload only and will never be on t
 as it is.
 
 
-## Latest release: v0.4.55
+## Latest release: v0.4.56
+
+Released on 2026-12-13. New since v0.4.55:
+
+- **Uncapped blood shards mod**
+  ([#369](https://github.com/loremipsum1077/NSD3Recomp/pull/369), for
+  [#357](https://github.com/loremipsum1077/NSD3Recomp/issues/357)). Mods > Gameplay > Uncapped
+  blood shards removes the blood shard cap (500 + 10 per Greater Rift level). The inventory shows
+  the count without "/cap". Turned off again, shards above the cap are kept and can be spent at
+  Kadala, but new ones aren't picked up until the count is back under the cap. In co-op the
+  host's setting decides. Off by default. Thanks to WeaponsLeft for the request.
+- **Hide buff transformations mod**
+  ([#370](https://github.com/loremipsum1077/NSD3Recomp/pull/370), for
+  [#360](https://github.com/loremipsum1077/NSD3Recomp/issues/360)). Mods > Looks > Hide buff
+  transformations keeps a hero's gear and transmog visible during Wrath of the Berserker,
+  Akarat's Champion, Vengeance, Epiphany and Archon. The buffs' auras and effects still play.
+  Each player picks this for their own screen. Off by default. Thanks to RondoBlaz for the
+  request.
+- **Holiday Gifts event**
+  ([#371](https://github.com/loremipsum1077/NSD3Recomp/pull/371), for
+  [#366](https://github.com/loremipsum1077/NSD3Recomp/issues/366)). Mods > World and Events >
+  Holiday gifts brings back the 2022 holiday event (Season 27 on PC). Treasure goblins drop a
+  Holiday Gift 1 time in 15 and Greater Rift Guardians 1 time in 2. Opening one gives crafting
+  and bounty materials plus one prize: a transmog or legendary, a pet, wings, blood shards, an
+  orb or the Sword of Mediocrity. Pets and wings you already have are skipped. The gift and its
+  prizes were already in both the PS4 and the Switch data. Off by default. Thanks to WeaponsLeft
+  for the request.
+- The decomp's dev is now 15af10f (was bf5f0a6): Astra's matching work (decomp PRs 119 to 140).
+  One recomp patch was moved to fit them
+  ([#372](https://github.com/loremipsum1077/NSD3Recomp/pull/372)).
+
+## v0.4.55
 
 Released on 2026-12-13. New since v0.4.54:
 
@@ -1395,7 +1426,7 @@ passes on a clean checkout, not before. Last reviewed 2026-12-05.
 | 5 | In game | Create a hero, enter the first area, move and fight | Done: campaign played into Act V, Adventure Mode and rifts work |
 | 6 | Sound | Music, effects and voice play | Done, with reverb and effects; no voice priorities |
 | 7 | Keeps progress | Saves and settings survive a restart | Done |
-| 8 | Release quality | A full act played without a crash; packaged for players | In progress: releases for every system, installable from RecompLauncher; v0.4.54 released |
+| 8 | Release quality | A full act played without a crash; packaged for players | In progress: releases for every system, installable from RecompLauncher; v0.4.56 released |
 | 9 | More platforms | Linux, then Windows, then phones and tablets | In progress: Windows plays; Linux and the Steam Deck draw in a container, not yet played on real hardware (the Linux setup in v0.4.2 and v0.4.3 was broken, [#27](https://github.com/loremipsum1077/NSD3Recomp/issues/27), fixed in v0.4.4); Android (beta) reaches hero creation in the emulator; iOS (beta, sideload only) runs on an iPhone 18 Pro |
 
 ## 0. Foundations
