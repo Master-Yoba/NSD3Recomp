@@ -37,7 +37,8 @@ extern "C" __attribute__((weak)) int d3_pc_pad(int action);
 
 namespace {
 
-// The rows, in the page's order. A row presses a button, or pushes a stick one way.
+// The rows, in the page's order. A row presses a button, or pushes a stick one way; the last
+// two zoom the camera in and out (button kZoom, sign +1 in; issue #414, src/mods/camera_zoom.cpp).
 enum Stick { NONE, LEFT_X, LEFT_Y, RIGHT_X, RIGHT_Y };
 struct Row
 {
@@ -72,7 +73,10 @@ const Row kRows[] = {
     {"dright", D3_PAD_RIGHT, NONE, 0, {SDL_SCANCODE_RIGHT}},
     {"l3", D3_PAD_STICK_L, NONE, 0, {}},
     {"r3", D3_PAD_STICK_R, NONE, 0, {}},
+    {"zoomin", -2, NONE, 1, {SDL_SCANCODE_EQUALS, SDL_SCANCODE_KP_PLUS}},
+    {"zoomout", -2, NONE, -1, {SDL_SCANCODE_MINUS, SDL_SCANCODE_KP_MINUS}},
 };
+const int kZoom = -2;
 const int kCount = sizeof kRows / sizeof kRows[0];
 // With PC-style controls, these rows have no keys unless the player gives them some.
 // The right stick's rows too: I is the inventory's, and the PC game has no dodge.
@@ -406,6 +410,29 @@ void KeysSample(const Uint8 * down, d3_pad_state & s)
     s.leftY = Axis(down, g_keys, LEFT_Y);
     s.rightX = Axis(down, g_keys, RIGHT_X);
     s.rightY = Axis(down, g_keys, RIGHT_Y);
+}
+
+int KeysZoom(const Uint8 * down)
+{
+    std::lock_guard<std::mutex> lock(g_mutex);
+    Refresh();
+    int zoom = 0;
+    for (int r = 0; r < kCount; r++)
+    {
+        if (kRows[r].button != kZoom)
+        {
+            continue;
+        }
+        for (int k = 0; k < g_keys[r].count; k++)
+        {
+            if (down[g_keys[r].keys[k]])
+            {
+                zoom += kRows[r].sign;
+                break;
+            }
+        }
+    }
+    return zoom;
 }
 
 bool KeysPressed(SDL_Scancode key)

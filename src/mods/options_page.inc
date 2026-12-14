@@ -314,7 +314,7 @@ void sControlsDescription(int32 nRow, CRefString & sText)
 // is used) and a reset. First of all, "PC-style controls and HUD" (setting pc_controls,
 // src/mods/pc_controls.cpp).
 enum {
-    KEYS_KEY = 0, KEYS_KEYS = 24,  // rows 0 to 23: window.h's D3_KEY_ROWS, in its order
+    KEYS_KEY = 0, KEYS_KEYS = 26,  // rows 0 to 25: window.h's D3_KEY_ROWS, in its order
     KEYS_PC_ON = 29, KEYS_MOUSE_ON = 30, KEYS_MOUSE = 31, KEYS_MOUSE_BUTTONS = 5, KEYS_HIDE_CURSOR = 36, KEYS_RESET = 40
 };
 // The mouse rows' buttons, by D3_MOUSE_* (left, middle, right, back, forward).
@@ -330,8 +330,8 @@ int32 sKeysRow(int32 nOptionID)
 }
 
 // A key row's pad button (D3_PAD_*: A, B, X, Y, L3, R3, L, R, ZL, ZR, Plus, Minus, Left, Up,
-// Right, Down), or -1 for a stick's.
-const int32 sgarKeysPad[KEYS_KEYS] = {-1, -1, -1, -1, -1, -1, -1, -1, 0, 1, 2, 3, 6, 7, 8, 9, 10, 11, 13, 15, 12, 14, 4, 5};
+// Right, Down), -1 for a stick's, or -2 for the camera zoom's (in, then out; issue #414).
+const int32 sgarKeysPad[KEYS_KEYS] = {-1, -1, -1, -1, -1, -1, -1, -1, 0, 1, 2, 3, 6, 7, 8, 9, 10, 11, 13, 15, 12, 14, 4, 5, -2, -2};
 
 // A pad button's name (D3_PAD_*), as the prompts name it where the game has a picture of it.
 void sKeysPadName(int32 nPad, CRefString & sText)
@@ -393,7 +393,11 @@ void sKeysLabel(int32 nRow, CRefString & sText)
         return;
     }
     CRefString sName;
-    if (sgarKeysPad[nRow] < 0)
+    if (sgarKeysPad[nRow] == -2)
+    {
+        sName = nRow == KEYS_KEYS - 2 ? "Zoom camera in" : "Zoom camera out";
+    }
+    else if (sgarKeysPad[nRow] < 0)
     {
         sName = kSticks[nRow];
     }
@@ -497,6 +501,12 @@ void sKeysDescription(int32 nRow, CRefString & sText)
         "Pushes the right stick: the hero rolls that way.", "Pushes the right stick: the hero rolls that way."};
     const char * szTail = "Press accept here, then the new key. If another row has that key, the two swap.";
     const int32 nPad = sgarKeysPad[nRow];
+    if (nPad == -2)
+    {
+        sText.Format("Held while playing, moves the camera %s the hero. The mouse wheel zooms too. %s",
+                     nRow == KEYS_KEYS - 2 ? "closer to" : "further from", szTail);
+        return;
+    }
     if (nPad < 0)
     {
         sText.Format("%s %s", kSticks[nRow], szTail);

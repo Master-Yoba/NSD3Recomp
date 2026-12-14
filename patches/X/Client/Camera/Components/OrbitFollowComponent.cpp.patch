@@ -4,10 +4,11 @@
 # camera transform is set, and the moved transform is kept as the camera state. The boss fights'
 # orbit camera (Belial's final phase) eases from last frame's transform, so each frame started
 # from the moved-back view and was moved back again: the camera flew off until nothing was drawn
-# (issue 336, camera_distance 1.25). The mod's move is taken back out of the start first.
+# (issue 336, camera_distance 1.25). The mod's move is taken back out of the start first: the
+# multiple last applied, which the zoom (issue 414, src/mods/camera_zoom.cpp) changes.
 @@ patch mod
 @@ find
     PRTransform tStartTransform = csThisFrame.transform;
 @@ replace
-    PRTransform tStartTransform = csThisFrame.transform; { const float flModK = d3_mod_float("camera_distance", 1.0f); if (flModK > 0.0f && flModK != 1.0f) tStartTransform.wp = csThisFrame.wvLookAt + (tStartTransform.wp - csThisFrame.wvLookAt) * (1.0f / flModK); }
+    PRTransform tStartTransform = csThisFrame.transform; { float D3ModCameraDistanceApplied(); const float flModK = D3ModCameraDistanceApplied(); if (flModK > 0.0f && flModK != 1.0f) tStartTransform.wp = csThisFrame.wvLookAt + (tStartTransform.wp - csThisFrame.wvLookAt) * (1.0f / flModK); }
 @@ end

@@ -91,8 +91,9 @@ int d3_text_take(struct d3_text_event * out, int max);
 // Keyboard remapping (src/host/keys.cpp; the "keys" setting). The keyboard is player one's
 // controller; each of its D3_KEY_ROWS rows presses one button or pushes a stick one way:
 // up, down, left, right (left stick), the same four for the right stick, A, B, X, Y, L, R,
-// ZL, ZR, Plus, Minus, d-pad up, down, left, right, L3, R3. Any thread.
-enum { D3_KEY_ROWS = 24 };
+// ZL, ZR, Plus, Minus, d-pad up, down, left, right, L3, R3; then zoom the camera in and out
+// (issue #414). Any thread.
+enum { D3_KEY_ROWS = 26 };
 // A row's keys as SDL names them, ", " between ("Space, Return"); returns how many.
 int d3_keys_text(int row, char * out, int size);
 // The next key pressed (other than F1-F12) becomes the row's only key; Escape cancels,
@@ -114,6 +115,11 @@ enum { D3_HOTKEY_LEVEL_MAX = 1 << 0, D3_HOTKEY_PARAGON = 1 << 1, D3_HOTKEY_GOLD 
        D3_HOTKEY_MAP_OVERLAY = 1 << 9 };
 int d3_hotkeys_take(void);
 int d3_hotkeys_take_mask(int mask);
+
+// Camera zoom (issue #414, src/mods/camera_zoom.cpp): how far the zoom keys and the
+// controller's zoom (setting zoom_button) are held, -1 (out) to 1 (in), and the wheel's
+// notches while playing since the last call (up, in, positive), then cleared. Any thread.
+float d3_camera_zoom_input(int * wheel);
 
 // Mouse events since the last call, oldest first, with the position as a fraction of the
 // window (0..1; the game's image fills the window). Any thread. Only the Mouse mod
