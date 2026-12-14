@@ -107,18 +107,24 @@ void D3ModLightShadows(RWindow & tRWindow, const IRect2D & rectRender)
     for (int i = 0; i < nLights; i++)
     {
         const float * pfl = s_aflLights + i * 8;
-        const float flRadius = pfl[3];
+        float flRadius = pfl[3];
         const float r = pfl[4], g = pfl[5], b = pfl[6];
         const float flBright = 0.3f * r + 0.59f * g + 0.11f * b;
+        const float flFromHero = pfl[7];
         // A light filling a whole area (an outdoor fill, a huge glow) would shadow everything
-        // it reaches with the same long shadows: left to the sun's.
+        // it reaches with the same long shadows: left to the sun's. At strong and strongest the
+        // hero's own light (wide, dim, carried with the hero) is let in with a shorter reach, so
+        // monsters and things round the hero throw shadows away from it.
+        if (flRadius > 60.0f && sgflStrength > 1.0f && flFromHero >= 0 && flFromHero < 12.0f)
+        {
+            flRadius = 40.0f;
+        }
         if (flRadius < 1.0f || flRadius > 60.0f || flBright < 0.05f)
         {
             continue;
         }
         // Lights well away from the hero (down a stairwell, in the next room) light little of what a
         // fight shows and are often hidden behind the floor the hero stands on.
-        const float flFromHero = pfl[7];
         if (flFromHero > 60.0f)
         {
             continue;
