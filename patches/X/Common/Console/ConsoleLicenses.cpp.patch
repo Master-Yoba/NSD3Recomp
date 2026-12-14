@@ -6,7 +6,7 @@
 # automatic one gives every new PS4 hero the Guise of the Colossi transmog plan (issue 54). Both
 # go on the last entry's line so line numbers stay the original's. With Switch data the two
 # treasure classes don't exist and the game skips them, as it skips the Switch-only entries with
-# PS4 data.
+# PS4 data; with the Console bonus items mod on, their items are given by name instead.
 @@ patch port
 @@ find
     {29, LicenseRevokable, "Console_D4Preorder", RewardToInventory, AllowSeasonal},
@@ -20,4 +20,21 @@
     for (int32 i = 0; i < 11; ++i) {
 @@ replace
     for (int32 i = 0; i < static_cast<int32>(sizeof(s_arConsoleLicenseItems) / sizeof(s_arConsoleLicenseItems[0])); ++i) {
+@@ end
+
+# A treasure class the data lacks: with the Console bonus items mod on, src/mods/bonus_items.cpp
+# gives the other console's items for it by name (D3ModBonusItemsWithoutTreasureClass), once per
+# hero, and keeps the entry's licence bit. Otherwise the game clears the bit and goes on.
+@@ patch mod
+@@ find
+        if (tLootee.snoTreasureClass == -1) {
+@@ replace
+        if (tLootee.snoTreasureClass == -1 && D3ModBonusItemsWithoutTreasureClass(tPlayer, tACDPlayer, tLootee, tLicenseInfo.szTreasureClass, tLicenseInfo.nLicense, tLicenseInfo.eLicenseRequirement == LicenseAutomatic || (uConsoleLicenses & (1U << tLicenseInfo.nLicense)), tLicenseInfo.eRewardDestination == RewardToStash, tLicenseInfo.eRewardSeasonal == ExcludeSeasonal)) continue; if (tLootee.snoTreasureClass == -1) {
+@@ end
+
+@@ patch mod
+@@ find
+void ConsoleUpdateBonusItems(Player& tPlayer, ActorCommonData& tACDPlayer, const uint32 uConsoleLicenses)
+@@ replace
+BOOL D3ModBonusItemsWithoutTreasureClass(Player & tPlayer, ActorCommonData & tACDPlayer, const LooteeInfo & tLootee, const char * szTreasureClass, int32 nLicense, BOOL bLicensed, BOOL bSendToStash, BOOL bExcludeSeasonal); void ConsoleUpdateBonusItems(Player& tPlayer, ActorCommonData& tACDPlayer, const uint32 uConsoleLicenses)
 @@ end
