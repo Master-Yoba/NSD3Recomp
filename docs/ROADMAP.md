@@ -7,7 +7,47 @@ own computer from their Switch copy; iOS is sideload only and will never be on t
 as it is.
 
 
-## Latest release: v0.4.60
+## Latest release: v0.4.61
+
+Released on 2026-12-14. New since v0.4.60:
+
+- **Mod scripts: your own Lua mods**
+  ([#397](https://github.com/loremipsum1077/NSD3Recomp/pull/397), for
+  [#73](https://github.com/loremipsum1077/NSD3Recomp/issues/73)). Every `.lua` file in the new
+  `scripts` folder beside your saves runs while you play, with no rebuild, and a changed file
+  reloads within two seconds. Scripts get game events (kills, level-ups, area changes and more)
+  and `d3.*` functions to read and change heroes, items, gold and attributes. Each script runs in
+  its own sandbox with time and memory limits, so a broken one only stops itself. Turn them on
+  or off on the new Mods > Scripts page or the F10 overlay. Six examples are written to
+  `scripts/examples/` the first time a hero enters a game. Guide: docs/mods/SCRIPTS.md.
+- **PC-style controls and HUD for keyboard and mouse**
+  ([#400](https://github.com/loremipsum1077/NSD3Recomp/pull/400) and
+  [#403](https://github.com/loremipsum1077/NSD3Recomp/pull/403), for
+  [#116](https://github.com/loremipsum1077/NSD3Recomp/issues/116)). New first row on Mods >
+  Keyboard and Mouse. Keys 1-4 for skills, Q potion, T Town Portal, I inventory, Tab map,
+  Escape for the menu; left click attacks, uses or walks, right click uses the sixth skill. The
+  skill bar shows PC order with key names. Inside menus the mouse now clicks slot icons, top tabs
+  (Inventory, Skills, Paragon...) and the hints at the bottom; a left click selects an item and a
+  right click equips, buys or crafts it. Off by default. Known gaps: a left-clicked item has no
+  highlight frame yet, dialogs still show pad buttons, and there's no drag and drop.
+- **Smoother first loads at high frame rates**
+  ([#402](https://github.com/loremipsum1077/NSD3Recomp/pull/402), for
+  [#304](https://github.com/loremipsum1077/NSD3Recomp/issues/304)). Above 60 fps, frames that
+  waited on a file no longer move the world a whole tick each, so the short speed-ups the first
+  time a town, rift or effect loads in a session are gone.
+- **Auto-cast after Save and Exit**
+  ([#398](https://github.com/loremipsum1077/NSD3Recomp/pull/398), for
+  [#313](https://github.com/loremipsum1077/NSD3Recomp/issues/313)). Auto-cast now starts fresh
+  in each game, instead of staying quiet for minutes after you quit to the main menu and continue.
+- **Solo Self-Found cube rolls no longer repeat**
+  (decomp [#275](https://github.com/loremipsum1077/NSDiablo3Decomp/pull/275), for
+  [#401](https://github.com/loremipsum1077/NSD3Recomp/issues/401)). Solo Seasonal heroes now use
+  their own account partition, as in 2.7.7, so Kanai's Cube "Upgrade Rare Item" no longer gives
+  the same legendaries at the start of every session. **Heads up:** existing Solo Seasonal heroes
+  now get their own materials, Kanai's Cube unlock, cube powers and Paragon, starting fresh. What
+  they had before stays with your normal seasonal heroes.
+
+## v0.4.60
 
 Released on 2026-12-13. New since v0.4.59:
 
@@ -1529,7 +1569,7 @@ passes on a clean checkout, not before. Last reviewed 2026-12-05.
 | 5 | In game | Create a hero, enter the first area, move and fight | Done: campaign played into Act V, Adventure Mode and rifts work |
 | 6 | Sound | Music, effects and voice play | Done, with reverb and effects; no voice priorities |
 | 7 | Keeps progress | Saves and settings survive a restart | Done |
-| 8 | Release quality | A full act played without a crash; packaged for players | In progress: releases for every system, installable from RecompLauncher; v0.4.60 released |
+| 8 | Release quality | A full act played without a crash; packaged for players | In progress: releases for every system, installable from RecompLauncher; v0.4.61 released |
 | 9 | More platforms | Linux, then Windows, then phones and tablets | In progress: Windows plays; Linux and the Steam Deck draw in a container, not yet played on real hardware (the Linux setup in v0.4.2 and v0.4.3 was broken, [#27](https://github.com/loremipsum1077/NSD3Recomp/issues/27), fixed in v0.4.4); Android (beta) reaches hero creation in the emulator; iOS (beta, sideload only) runs on an iPhone 18 Pro |
 
 ## 0. Foundations
