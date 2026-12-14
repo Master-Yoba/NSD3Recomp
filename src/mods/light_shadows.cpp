@@ -115,7 +115,11 @@ void D3ModLightShadows(RWindow & tRWindow, const IRect2D & rectRender)
         // it reaches with the same long shadows: left to the sun's. At strong and strongest the
         // hero's own light (wide, dim, carried with the hero) is let in with a shorter reach, so
         // monsters and things round the hero throw shadows away from it.
-        if (flRadius > 60.0f && sgflStrength > 1.0f && flFromHero >= 0 && flFromHero < 12.0f)
+        // Its colour is often a dim night tint, so it gets a fixed, plain strength instead; and
+        // its radius goes to the shader negative, so the hero's own body is never taken to
+        // block it (that would put a black patch round the hero's feet).
+        const bool bHero = sgflStrength > 1.0f && flFromHero >= 0 && flFromHero < 12.0f && flRadius > 25.0f;
+        if (bHero && flRadius > 40.0f)
         {
             flRadius = 40.0f;
         }
@@ -153,10 +157,15 @@ void D3ModLightShadows(RWindow & tRWindow, const IRect2D & rectRender)
         t.color[0] = r * flScale;
         t.color[1] = g * flScale;
         t.color[2] = b * flScale;
+        if (bHero)
+        {
+            t.color[0] = t.color[1] = t.color[2] = 0.6f;
+            t.view[3] = -flRadius;
+        }
         // Bright, wide lights near the hero and the middle of the picture first.
         const float flCentre = 1.0f / (1.0f + flSx * flSx + flSy * flSy);
         const float flNear = flFromHero < 0 ? 1.0f : 1.0f / (1.0f + flFromHero * flFromHero * (1.0f / (30.0f * 30.0f)));
-        t.score = flBright * (flRadius < 25.0f ? flRadius : 25.0f) * flCentre * flNear;
+        t.score = (bHero ? 0.6f : flBright) * (flRadius < 25.0f ? flRadius : 25.0f) * flCentre * flNear;
         int nAt = nPicks < kMost ? nPicks++ : kMost;
         while (nAt > 0 && atPicks[nAt - 1].score < t.score)
         {

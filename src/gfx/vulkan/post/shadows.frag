@@ -7,7 +7,8 @@
 // src/gfx/metal/nvn_metal.mm; keep the two in step.
 // proj: _11, _22, _33 (signed), _43; size: the 3D picture's width and height (in the depth
 // buffer and the colour target alike), strength, light count; reach: how far a shadow reaches,
-// how thick a thing is taken to be (world units), boost (1, or more for a stronger look); light: view position, radius; color: each
+// how thick a thing is taken to be (world units), boost (1, or more for a stronger look); light: view position, radius
+// (negative for the hero's own light, which the hero's body stands under); color: each
 // light's RGB, 0 to 2 in 8 bits each.
 layout(push_constant) uniform Constants { vec4 proj, size, reach; vec4 light[4]; uvec4 color; } p;
 layout(set = 0, binding = 1) uniform sampler2D depthTexture;
@@ -44,7 +45,7 @@ void main()
     bool near = false;
     for (int i = 0; i < n; i++)
     {
-        if (distance(P, p.light[i].xyz) < p.light[i].w) near = true;
+        if (distance(P, p.light[i].xyz) < abs(p.light[i].w)) near = true;
     }
     if (!near) return;
 
@@ -65,7 +66,7 @@ void main()
     {
         vec3 L = p.light[i].xyz - P;
         float len = length(L);
-        float radius = p.light[i].w;
+        float radius = abs(p.light[i].w);
         if (len >= radius || len < 0.25) continue;
         vec3 dir = L / len;
         float facing = dot(N, dir);
@@ -79,9 +80,10 @@ void main()
         if (max(share.r, max(share.g, share.b)) < 0.02) continue;
         // Off the surface a little, so it doesn't shadow itself.
         vec3 start = P + N * (0.02 * P.z + 0.1);
-        // Stopping short of the light: what holds it (the hero round their own light, a hand round
-        // a spell) is not taken to block it, or a hero would darken the ground all round them.
-        float reach = min(len - 3.0, p.reach.x);
+        // Stopping short of the light: what holds it (a hand round a torch, the hero's whole body
+        // under their own light) is not taken to block it, or a hero would darken the ground all
+        // round them.
+        float reach = min(len - (p.light[i].w < 0.0 ? 10.0 : 3.0), p.reach.x);
         if (reach < 0.5) continue;
         float blocked = 0.0;
         for (int s = 0; s < kSteps; s++)
@@ -103,5 +105,6 @@ void main()
         }
         lost += blocked * share;
     }
-    result.rgb = 1.0 - p.size.z * clamp(lost, 0.0, 0.85);
+    // Never more than about two thirds of the light taken: a shadow, not a black hole.
+    result.rgb = 1.0 - p.size.z * clamp(lost, 0.0, 0.65);
 }

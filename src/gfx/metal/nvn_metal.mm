@@ -3680,7 +3680,7 @@ const char * kShadowSource =
     "    float3 P0 = viewpos(p, px, d);\n"
     "    int n = int(p.size.w);\n"
     "    bool near = false;\n"
-    "    for (int i = 0; i < n; i++) if (distance(P0, p.light[i].xyz) < p.light[i].w) near = true;\n"
+    "    for (int i = 0; i < n; i++) if (distance(P0, p.light[i].xyz) < abs(p.light[i].w)) near = true;\n"
     "    if (!near) return c;\n"
     "    float3 r = viewpos(p, px + float2(1, 0), depthat(dt, p, px + float2(1, 0)));\n"
     "    float3 l = viewpos(p, px - float2(1, 0), depthat(dt, p, px - float2(1, 0)));\n"
@@ -3696,7 +3696,7 @@ const char * kShadowSource =
     "    for (int i = 0; i < n; i++) {\n"
     "        float3 L = p.light[i].xyz - P0;\n"
     "        float len = length(L);\n"
-    "        float radius = p.light[i].w;\n"
+    "        float radius = abs(p.light[i].w);\n"
     "        if (len >= radius || len < 0.25) continue;\n"
     "        float3 dir = L / len;\n"
     "        float facing = dot(N, dir);\n"
@@ -3706,7 +3706,7 @@ const char * kShadowSource =
     "        float3 share = p.color[i].rgb * ((boost > 1.0 ? atten : atten * atten) * facing * boost);\n"
     "        if (max(share.r, max(share.g, share.b)) < 0.02) continue;\n"
     "        float3 start = P0 + N * (0.02 * P0.z + 0.1);\n"
-    "        float reach = min(len - 3.0, p.reach.x);\n"   // short of the light: not the hero round their own light
+    "        float reach = min(len - (p.light[i].w < 0.0 ? 10.0 : 3.0), p.reach.x);\n"   // short of the light: not the hand round a torch, nor the hero under their own (negative radius)
     "        if (reach < 0.5) continue;\n"
     "        float blocked = 0.0;\n"
     "        for (int s = 0; s < kSteps; s++) {\n"
@@ -3720,7 +3720,7 @@ const char * kShadowSource =
     "        }\n"
     "        lost += blocked * share;\n"
     "    }\n"
-    "    return float4(1.0 - p.size.z * clamp(lost, 0.0, 0.85), 1.0);\n"
+    "    return float4(1.0 - p.size.z * clamp(lost, 0.0, 0.65), 1.0);\n"
     "}\n"
     // Smooths the shadows over 5x5 pixels at about the same distance; the blend multiplies the
     // result into the scene.
