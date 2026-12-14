@@ -923,6 +923,12 @@ void D3ModMouseItemSelect()
                 UI_SetControllerFocus(tListBox.GetID());
             }
             // The last time always, so the row's highlight is drawn with the list focused.
+            if (Trace())
+            {
+                fprintf(stderr, "mouse: item select %d left, list %016llx index %d -> %d, focus %016llx\n", gnPendingItemUpdates,
+                        (unsigned long long)tListBox.GetID().nIDHash, tListBox.GetSelectedIndex(), gnPendingItemRow,
+                        (unsigned long long)UI_GetControllerFocus().nIDHash);
+            }
             if (tListBox.GetSelectedIndex() != gnPendingItemRow || gnPendingItemUpdates == 1)
             {
                 tListBox.SetSelectedIndex(-1);
@@ -987,6 +993,10 @@ void D3ModMouseUpdate()
     gbClickPending = false;
     if (gnPressAIn > 0 && --gnPressAIn == 0)
     {
+        if (Trace())
+        {
+            fprintf(stderr, "mouse: presses A, focus %016llx\n", (unsigned long long)UI_GetControllerFocus().nIDHash);
+        }
         d3_pad_tap(D3_PAD_A, kTapMilliseconds);
     }
     if (!MouseOn())
