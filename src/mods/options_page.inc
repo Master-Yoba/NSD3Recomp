@@ -41,6 +41,7 @@ extern "C" void d3_request_restart(void);  // src/host/restart.cpp
 // "Mods: Controls": controller button remapping (src/mods/controls.cpp).
 int D3ModControlsActions();
 const char * D3ModControlsActionLabel(int nAction);
+const char * D3ModControlsSkillButton(int nPlayer, int nSkill, const char ** pszIcon);  // src/mods/controls.cpp
 int D3ModControlsButtonCount();
 void D3ModControlsButtonText(int nIndex, CRefString & sText);
 int D3ModControlsButtonIndex(int nPlayer, int nAction);
@@ -645,6 +646,16 @@ bool sAnyWaiting()
 void sLabel(const D3ModRow & tRow, const char * szLabel, CRefString & sText)
 {
     sText.Format("%s%s", szLabel, sWaiting(tRow) ? " *" : "");
+    // Mods: Auto-cast skills: "Skill 2" also shows the button that skill is on, in the
+    // player's prompts (issue #313).
+    int nSkill = 0;
+    const char * szIcon = NULL;
+    const char * szButton = NULL;
+    if (sscanf(tRow.szName, "autocast_%d", &nSkill) == 1 &&
+        (szButton = D3ModControlsSkillButton(0, nSkill, &szIcon)) != NULL)
+    {
+        sText.Format("%s  {icon:%s,1.6} %s%s", szLabel, szIcon, szButton, sWaiting(tRow) ? " *" : "");
+    }
     sTitleCase(sText);
 }
 
