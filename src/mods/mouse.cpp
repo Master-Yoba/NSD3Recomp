@@ -103,7 +103,9 @@ IVector2D gPoint(0, 0);
 IVector2D gClickPoint(0, 0);
 bool gbClickPending = false;
 UIID gidLastPicture((uint64)-1);  // the picture button clicked before, see D3ModMouseUpdate
-UIID gidDeferredButton((uint64)-1);  // GetUIIDNone's value; a picture button clicked last update, see PressButtonAt
+UIID gidDeferredButton((uint64)-1);
+int gnPressAIn = 0;  // updates until a delayed A press, 0 for none
+  // GetUIIDNone's value; a picture button clicked last update, see PressButtonAt
 
 // What each mouse button does in a game (by D3_MOUSE_*): walk, nothing, or hold a pad button.
 enum { kMouseButtons = 5, BIND_SKILL6 = -4, BIND_ATTACK = -3, BIND_WALK = -2, BIND_NONE = -1 };
@@ -857,10 +859,13 @@ void D3ModMouseUpdate()
         {
             // The first click on an item selects it; a second click on the same one does what
             // A does to it (equip, buy, craft), as the console's A on the selected item.
+            // Twice: the game's item takes two clicks to be selected (the first only reaches its
+            // view), so one click selects it.
+            RunClick(static_cast<UIButton &>(tControl));
             RunClick(static_cast<UIButton &>(tControl));
             if (gidDeferredButton == gidLastPicture)
             {
-                d3_pad_tap(D3_PAD_A, kTapMilliseconds);
+                gnPressAIn = 2;
                 gidLastPicture = GetUIIDNone();
             }
             else
@@ -875,6 +880,10 @@ void D3ModMouseUpdate()
     }
     gidDeferredButton = GetUIIDNone();
     gbClickPending = false;
+    if (gnPressAIn > 0 && --gnPressAIn == 0)
+    {
+        d3_pad_tap(D3_PAD_A, kTapMilliseconds);
+    }
     if (!MouseOn())
     {
         return;
@@ -944,8 +953,11 @@ void D3ModMouseUpdate()
                     LPCSTR szPicture = ptPicture ? ptPicture->GetText().GetText() : NULL;
                     if (ptPicture && ptPicture->GetUIAction() == -1 && (!szPicture || !szPicture[0]))
                     {
+                        // The game's item takes two clicks to be selected (the first only reaches
+                        // its view); A is pressed an update later, once the selection has moved.
                         RunClick(*ptPicture);
-                        d3_pad_tap(D3_PAD_A, kTapMilliseconds);
+                        RunClick(*ptPicture);
+                        gnPressAIn = 2;
                         gidLastPicture = GetUIIDNone();
                         if (Trace())
                         {
