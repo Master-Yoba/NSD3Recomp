@@ -321,7 +321,8 @@ corruption and the developer keys.
   and `D3_PVP_TRADE=<n>` talks to him n times. `src/mods/pvp.cpp`; turn it off with
   `-DD3_MOD_PVP=`.
 - `-DD3_MOD_VENDOR=1`: Deckard Cain stands in New Tristram again, just up and to the
-  left of the waypoint, in the story and in adventure mode, and trades. He sells custom
+  left of the waypoint, in the story and in adventure mode, and trades. He can also be
+  placed in the [hideout](../HIDEOUT.md) from the builder's Stations, and trades there too. He sells custom
   legendary gems at their highest rank for 1,000,000 gold each. Each one is a copy of a
   real gem, keeping its look and power, with a new name and one more power: every so
   many kills while it is socketed in something you wear, you get a pylon's buff

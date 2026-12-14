@@ -2579,6 +2579,7 @@ const StationKind kStations[] = {
     {"Mystic", {{"Mystic_Crafting_Backbone_Keep"}, {"PT_Mystic", 4, 2, 0}}},
     {"Merchant", {{"X1_A5_UniqueVendor_Collector"}}},
     {"Kadala", {{"X1_RandomItemNPC"}}},
+    {"Deckard Cain (gems)", {{"Cain"}}},  // sells the Cain mod's gems (src/mods/vendor.cpp) when it is on
     {"Tyrael (bounties)", {{"Tyrael_Heaven"}}},
     {"Followers", {{"Templar"}, {"Scoundrel", -10, 12, 20}, {"Enchantress", 6, -12, 45}}},
 };
