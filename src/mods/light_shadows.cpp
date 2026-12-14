@@ -1,9 +1,10 @@
-// Light shadows (setting light_shadows, 0 to 1, off unless set): the game's lights, such as spell
-// effects, torches and the hero's own light, cast short shadows.
+// Light shadows (setting light_shadows, 0 to 1, off unless set): the game's point lights, such as
+// torches, candles and the hero's own light, cast short shadows. (Spells give off no point lights
+// in the console data: they would need lights of their own to cast shadows.)
 //
 // Diablo III lights each draw with a list of the lights near it, and only the sun casts shadows
 // (one shadow map round the hero, SubObjectGfx.cpp). A light here has no shadow map: the renderer
-// (d3_light_shadows: src/gfx/vulkan/vk_post.cpp LightShadows, src/gfx/metal/nvn_metal.mm) steps
+// (d3_light_shadows: src/gfx/vulkan/vk_post.cpp DrawLightShadows, src/gfx/metal/nvn_metal.mm) steps
 // through the depth buffer from each pixel towards each of the brightest lights on screen, and
 // where something stands in the way takes off roughly the share of the pixel's light that light
 // gave it (worked out from its distance, radius, colour and the surface's facing). Screen-space,

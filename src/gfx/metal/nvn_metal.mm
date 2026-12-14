@@ -3629,10 +3629,11 @@ void SceneFilters(const D3SceneFilters & f)
 
 // ---- light shadows (src/mods/light_shadows.cpp) ----
 // The game calls d3_light_shadows once the solid world is drawn and before anything
-// see-through, with the scene's colour and depth still its targets. The scene is copied and one
-// pass over the 3D picture's part of it takes off, at each pixel, about the share of each light
-// that something in the depth buffer stands in the way of. Vulkan's is
-// src/gfx/vulkan/post/shadows.frag; keep the two in step.
+// see-through, with the scene's colour and depth still its targets. One pass works out, at each
+// pixel of the 3D picture, how much of each light something in the depth buffer stands in the way
+// of (into a texture of its own); a second smooths that and multiplies it into the scene, and
+// into the multisampled scene too while MSAA is on. Vulkan's are src/gfx/vulkan/post/shadows.frag
+// and shadowblend.frag; keep them in step.
 
 // Shared with src/mods/light_shadows.cpp (keep the two in step).
 struct D3LightShadows
@@ -3671,10 +3672,9 @@ const char * kShadowSource =
     "    return float2(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5) * p.size.xy;\n"
     "}\n"
     "float noise(float2 q) { return fract(52.9829189 * fract(dot(q, float2(0.06711056, 0.00583715)))); }\n"
-    "fragment float4 shadow_fragment(V v [[stage_in]], texture2d<float> picture [[texture(0)]], depth2d<float> dt [[texture(1)]],\n"
-    "                                constant P & p [[buffer(0)]]) {\n"
+    "fragment float4 shadow_fragment(V v [[stage_in]], depth2d<float> dt [[texture(1)]], constant P & p [[buffer(0)]]) {\n"
     "    float2 px = floor(v.position.xy) + 0.5;\n"
-    "    float4 c = picture.read(uint2(px));\n"
+    "    float4 c = float4(1.0);\n"
     "    float d = depthat(dt, p, px);\n"
     "    if (d >= 0.99999) return c;\n"
     "    float3 P0 = viewpos(p, px, d);\n"
@@ -3719,27 +3719,102 @@ const char * kShadowSource =
     "        }\n"
     "        lost += blocked * share;\n"
     "    }\n"
-    "    return float4(c.rgb * (1.0 - p.size.z * clamp(lost, 0.0, 0.85)), c.a);\n"
+    "    return float4(1.0 - p.size.z * clamp(lost, 0.0, 0.85), 1.0);\n"
+    "}\n"
+    // Smooths the shadows over 5x5 pixels at about the same distance; the blend multiplies the
+    // result into the scene.
+    "fragment float4 shadowblend_fragment(V v [[stage_in]], texture2d<float> shadow [[texture(0)]], depth2d<float> dt [[texture(1)]],\n"
+    "                                     constant P & p [[buffer(0)]]) {\n"
+    "    int2 ip = int2(v.position.xy);\n"
+    "    int2 last = int2(p.size.xy) - 1;\n"
+    "    float z = dist(p, dt.read(uint2(ip)));\n"
+    "    float tolerance = 0.03 * z + 0.2;\n"
+    "    float3 sum = float3(0.0);\n"
+    "    float total = 0.0;\n"
+    "    for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) {\n"
+    "        uint2 q = uint2(clamp(ip + int2(x, y), int2(0), last));\n"
+    "        float w = (3.0 - abs(float(x)) * 0.5) * (3.0 - abs(float(y)) * 0.5);\n"
+    "        w *= abs(dist(p, dt.read(q)) - z) < tolerance ? 1.0 : 0.0;\n"
+    "        sum += shadow.read(q).rgb * w;\n"
+    "        total += w;\n"
+    "    }\n"
+    "    return float4(sum / total, 1.0);\n"
     "}\n";
 
 id<MTLLibrary> g_shadowLibrary;
-NSMutableDictionary<NSNumber *, id<MTLRenderPipelineState>> * g_shadowPipelines;
+NSMutableDictionary<NSString *, id<MTLRenderPipelineState>> * g_shadowPipelines;
+id<MTLTexture> g_shadowTexture;
+
+// shadow_fragment into g_shadowTexture, or shadowblend_fragment multiplied into a target of this
+// format and sample count.
+id<MTLRenderPipelineState> ShadowPipeline(bool blend, MTLPixelFormat format, NSUInteger samples)
+{
+    if (!g_shadowPipelines)
+    {
+        g_shadowPipelines = [NSMutableDictionary dictionary];
+    }
+    NSString * key = [NSString stringWithFormat:@"%d %lu %lu", blend ? 1 : 0, static_cast<unsigned long>(format), static_cast<unsigned long>(samples)];
+    if (id<MTLRenderPipelineState> known = g_shadowPipelines[key])
+    {
+        return known;
+    }
+    NSError * error = nil;
+    if (!g_shadowLibrary)
+    {
+        g_shadowLibrary = [g_device newLibraryWithSource:@(kShadowSource) options:nil error:&error];
+        if (!g_shadowLibrary)
+        {
+            fprintf(stderr, "light shadows: could not build the shader: %s\n", error.localizedDescription.UTF8String);
+            return nil;
+        }
+    }
+    MTLRenderPipelineDescriptor * p = [MTLRenderPipelineDescriptor new];
+    p.vertexFunction = [g_shadowLibrary newFunctionWithName:@"shadow_vertex"];
+    p.fragmentFunction = [g_shadowLibrary newFunctionWithName:blend ? @"shadowblend_fragment" : @"shadow_fragment"];
+    p.colorAttachments[0].pixelFormat = format;
+    p.rasterSampleCount = samples;
+    if (blend)
+    {
+        MTLRenderPipelineColorAttachmentDescriptor * a = p.colorAttachments[0];
+        a.blendingEnabled = YES;
+        a.sourceRGBBlendFactor = a.sourceAlphaBlendFactor = MTLBlendFactorZero;
+        a.destinationRGBBlendFactor = MTLBlendFactorSourceColor;
+        a.destinationAlphaBlendFactor = MTLBlendFactorOne;
+        a.writeMask = MTLColorWriteMaskRed | MTLColorWriteMaskGreen | MTLColorWriteMaskBlue;
+    }
+    id<MTLRenderPipelineState> state = [g_device newRenderPipelineStateWithDescriptor:p error:&error];
+    if (!state)
+    {
+        fprintf(stderr, "light shadows: could not build the pass: %s\n", error.localizedDescription.UTF8String);
+        return nil;
+    }
+    g_shadowPipelines[key] = state;
+    return state;
+}
+
+void ShadowPass(id<MTLRenderPipelineState> pipeline, id<MTLTexture> target, bool load, NSUInteger w, NSUInteger h, id<MTLTexture> shadow,
+                id<MTLTexture> depth, const void * gpu, NSUInteger size)
+{
+    MTLRenderPassDescriptor * d = [MTLRenderPassDescriptor renderPassDescriptor];
+    d.colorAttachments[0].texture = target;
+    d.colorAttachments[0].loadAction = load ? MTLLoadActionLoad : MTLLoadActionDontCare;
+    d.colorAttachments[0].storeAction = MTLStoreActionStore;
+    id<MTLRenderCommandEncoder> pass = [Commands() renderCommandEncoderWithDescriptor:d];
+    [pass setRenderPipelineState:pipeline];
+    MTLViewport viewport = {0, 0, static_cast<double>(w), static_cast<double>(h), 0, 1};
+    [pass setViewport:viewport];
+    if (shadow)
+    {
+        [pass setFragmentTexture:shadow atIndex:0];
+    }
+    [pass setFragmentTexture:depth atIndex:1];
+    [pass setFragmentBytes:gpu length:size atIndex:0];
+    [pass drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
+    [pass endEncoding];
+}
 
 void LightShadows(const D3LightShadows & s)
 {
-    // Not while the scene is drawn multisampled (MSAA), as in the Vulkan driver: drawing over the
-    // resolved picture left the rest of the frame to one sample, and objects drawn after it came
-    // out broken there.
-    if (g_color && MsaaCurrent(g_color))
-    {
-        static bool s_msaaLogged;
-        if (!s_msaaLogged)
-        {
-            s_msaaLogged = true;
-            fprintf(stderr, "light shadows: not drawn while MSAA is on\n");
-        }
-        return;
-    }
     id<MTLTexture> color = Metal(g_color);
     id<MTLTexture> depth = Metal(g_depth) ? Metal(g_depth) : Metal(g_lastDepth);
     if (!color || !depth || s.count <= 0 || s.strength <= 0)
@@ -3752,43 +3827,32 @@ void LightShadows(const D3LightShadows & s)
     {
         return;
     }
+    // With MSAA the scene is still being drawn multisampled here: the shadows go into the
+    // multisampled picture too, so it stays current and what is drawn next keeps every sample.
+    id<MTLTexture> msaa = MsaaCurrent(g_color) ? (__bridge id<MTLTexture>)g_color->msaa : nil;
     static bool logged;
     if (!logged)
     {
         logged = true;
-        fprintf(stderr, "light shadows: scene %lux%lu format %lu, depth %lux%lu format %lu\n",
+        fprintf(stderr, "light shadows: scene %lux%lu format %lu, depth %lux%lu format %lu%s\n",
                 static_cast<unsigned long>(color.width), static_cast<unsigned long>(color.height),
                 static_cast<unsigned long>(color.pixelFormat), static_cast<unsigned long>(depth.width),
-                static_cast<unsigned long>(depth.height), static_cast<unsigned long>(depth.pixelFormat));
+                static_cast<unsigned long>(depth.height), static_cast<unsigned long>(depth.pixelFormat), msaa ? ", MSAA" : "");
     }
-    if (!g_shadowPipelines)
+    id<MTLRenderPipelineState> make = ShadowPipeline(false, MTLPixelFormatRGBA8Unorm, 1);
+    id<MTLRenderPipelineState> blend = ShadowPipeline(true, color.pixelFormat, 1);
+    id<MTLRenderPipelineState> blendMsaa = msaa ? ShadowPipeline(true, msaa.pixelFormat, msaa.sampleCount) : nil;
+    if (!make || !blend || (msaa && !blendMsaa))
     {
-        g_shadowPipelines = [NSMutableDictionary dictionary];
+        return;
     }
-    id<MTLRenderPipelineState> pipeline = g_shadowPipelines[@(color.pixelFormat)];
-    if (!pipeline)
+    if (!g_shadowTexture || g_shadowTexture.width != color.width || g_shadowTexture.height != color.height)
     {
-        NSError * error = nil;
-        if (!g_shadowLibrary)
-        {
-            g_shadowLibrary = [g_device newLibraryWithSource:@(kShadowSource) options:nil error:&error];
-            if (!g_shadowLibrary)
-            {
-                fprintf(stderr, "light shadows: could not build the shader: %s\n", error.localizedDescription.UTF8String);
-                return;
-            }
-        }
-        MTLRenderPipelineDescriptor * p = [MTLRenderPipelineDescriptor new];
-        p.vertexFunction = [g_shadowLibrary newFunctionWithName:@"shadow_vertex"];
-        p.fragmentFunction = [g_shadowLibrary newFunctionWithName:@"shadow_fragment"];
-        p.colorAttachments[0].pixelFormat = color.pixelFormat;
-        pipeline = [g_device newRenderPipelineStateWithDescriptor:p error:&error];
-        if (!pipeline)
-        {
-            fprintf(stderr, "light shadows: could not build the pass: %s\n", error.localizedDescription.UTF8String);
-            return;
-        }
-        g_shadowPipelines[@(color.pixelFormat)] = pipeline;
+        MTLTextureDescriptor * d = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm width:color.width
+                                                                                    height:color.height mipmapped:NO];
+        d.usage = MTLTextureUsageShaderRead | MTLTextureUsageRenderTarget;
+        d.storageMode = MTLStorageModePrivate;
+        g_shadowTexture = [g_device newTextureWithDescriptor:d];
     }
     struct { float proj[4], size[4], reach[4], light[4][4], color[4][4]; } gpu = {};
     memcpy(gpu.proj, s.proj, sizeof gpu.proj);
@@ -3803,22 +3867,18 @@ void LightShadows(const D3LightShadows & s)
     {
         memcpy(gpu.color[i], s.color[i], sizeof s.color[i]);
     }
-    g_color->msaaFresh = false;     // the scene changes under any multisampled one
-    id<MTLTexture> picture = CopyOfTarget(color);           // ends the game's pass
+    FlushClears();                                          // ends the game's pass (resolving any MSAA)
     id<MTLTexture> depthCopy = CopyOfDepth(depth);
-    MTLRenderPassDescriptor * d = [MTLRenderPassDescriptor renderPassDescriptor];
-    d.colorAttachments[0].texture = color;
-    d.colorAttachments[0].loadAction = MTLLoadActionLoad;
-    d.colorAttachments[0].storeAction = MTLStoreActionStore;
-    id<MTLRenderCommandEncoder> pass = [Commands() renderCommandEncoderWithDescriptor:d];
-    [pass setRenderPipelineState:pipeline];
-    MTLViewport viewport = {0, 0, static_cast<double>(w), static_cast<double>(h), 0, 1};
-    [pass setViewport:viewport];
-    [pass setFragmentTexture:picture atIndex:0];
-    [pass setFragmentTexture:depthCopy atIndex:1];
-    [pass setFragmentBytes:&gpu length:sizeof gpu atIndex:0];
-    [pass drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
-    [pass endEncoding];
+    ShadowPass(make, g_shadowTexture, false, w, h, nil, depthCopy, &gpu, sizeof gpu);
+    if (msaa)
+    {
+        ShadowPass(blendMsaa, msaa, true, w, h, g_shadowTexture, depthCopy, &gpu, sizeof gpu);
+    }
+    ShadowPass(blend, color, true, w, h, g_shadowTexture, depthCopy, &gpu, sizeof gpu);
+    if (!msaa)
+    {
+        g_color->msaaFresh = false;     // the scene changed under any multisampled one
+    }
 }
 
 // MetalFX upscaling (the filters' "upscale"): the game's picture, HUD included, is scaled

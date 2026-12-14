@@ -70,7 +70,9 @@ struct LightShadows
 
 // Lights cast short shadows on the scene's `color` (in the GENERAL layout; `colorAttach` a view
 // to draw into it), worked out from its `depth`: drawn once the solid world is, before anything
-// see-through. False when there was nothing to do.
-bool DrawLightShadows(VkCommandBuffer cb, const Source & color, VkImageView colorAttach, const Source & depth, const LightShadows & s);
+// see-through. With MSAA, `msaaAttach` is the multisampled picture the scene is being drawn into
+// (`msaaSamples` a pixel), darkened the same way. False when there was nothing to do.
+bool DrawLightShadows(VkCommandBuffer cb, const Source & color, VkImageView colorAttach, const Source & depth, const LightShadows & s,
+                      VkImageView msaaAttach = VK_NULL_HANDLE, VkSampleCountFlagBits msaaSamples = VK_SAMPLE_COUNT_1_BIT);
 
 }  // namespace d3post

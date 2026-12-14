@@ -1,15 +1,15 @@
 #version 450
 // Light shadows (src/mods/light_shadows.cpp): for each of up to four lights, steps through the
 // depth buffer from the pixel towards the light; where something stands in the way, takes off
-// about the share of the pixel's light that light gave it. Drawn over the scene's colour once the
-// solid world is drawn, reading a copy of it. Metal's is kShadowSource in
+// about the share of the pixel's light that light gave it. Writes what the pixel keeps (1 where
+// nothing is shadowed) into an image of its own, which shadowblend.frag smooths and multiplies
+// into the scene. Metal's is kShadowSource in
 // src/gfx/metal/nvn_metal.mm; keep the two in step.
 // proj: _11, _22, _33 (signed), _43; size: the 3D picture's width and height (in the depth
 // buffer and the colour target alike), strength, light count; reach: how far a shadow reaches,
 // how thick a thing is taken to be (world units); light: view position, radius; color: each
 // light's RGB, 0 to 2 in 8 bits each.
 layout(push_constant) uniform Constants { vec4 proj, size, reach; vec4 light[4]; uvec4 color; } p;
-layout(set = 0, binding = 0) uniform sampler2D picture;
 layout(set = 0, binding = 1) uniform sampler2D depthTexture;
 layout(location = 0) out vec4 result;
 
@@ -36,8 +36,7 @@ float noise(vec2 q) { return fract(52.9829189 * fract(dot(q, vec2(0.06711056, 0.
 void main()
 {
     vec2 px = floor(gl_FragCoord.xy) + 0.5;
-    vec4 c = texelFetch(picture, ivec2(px), 0);
-    result = c;
+    result = vec4(1.0);
     float d = depthat(px);
     if (d >= 0.99999) return;
     vec3 P = viewpos(px, d);
@@ -102,5 +101,5 @@ void main()
         }
         lost += blocked * share;
     }
-    result.rgb = c.rgb * (1.0 - p.size.z * clamp(lost, 0.0, 0.85));
+    result.rgb = 1.0 - p.size.z * clamp(lost, 0.0, 0.85);
 }

@@ -6146,20 +6146,9 @@ extern "C" void d3_light_shadows(const void * shadows)
     {
         return;
     }
-    // With MSAA the scene is still being drawn multisampled here: drawing over the resolved picture
-    // would leave the rest of the frame (everything see-through) to one sample, and objects drawn
-    // after it, such as one fading out in front of the hero, came out broken. Left out until the
-    // pass can draw into the multisampled picture.
-    if (MsaaCurrent(color))
-    {
-        static bool s_msaaLogged;
-        if (!s_msaaLogged)
-        {
-            s_msaaLogged = true;
-            fprintf(stderr, "light shadows: not drawn while MSAA is on\n");
-        }
-        return;
-    }
+    // With MSAA the scene is still being drawn multisampled here: the shadows go into the
+    // multisampled picture too, so it stays current and what is drawn next keeps every sample.
+    const bool msaa = MsaaCurrent(color) && color->msaa->attachView;
     FlushClears();
     static bool s_logged;
     if (!s_logged)
@@ -6171,7 +6160,10 @@ extern "C" void d3_light_shadows(const void * shadows)
     const d3post::Source scene = {color->image, color->attachView, color->format, color->width, color->height};
     const d3post::Source sceneDepth = {depth->image, depth->view, depth->format, depth->width, depth->height};
     Checkpoint(FrameCmd(), "the light shadows");
-    if (d3post::DrawLightShadows(FrameCmd(), scene, color->attachView, sceneDepth, *static_cast<const d3post::LightShadows *>(shadows)))
+    if (d3post::DrawLightShadows(FrameCmd(), scene, color->attachView, sceneDepth, *static_cast<const d3post::LightShadows *>(shadows),
+                                 msaa ? color->msaa->attachView : VK_NULL_HANDLE,
+                                 msaa ? static_cast<VkSampleCountFlagBits>(color->msaaSamples) : VK_SAMPLE_COUNT_1_BIT) &&
+        !msaa)
     {
         color->msaaFresh = false;       // the game's picture changed under any multisampled one
     }
