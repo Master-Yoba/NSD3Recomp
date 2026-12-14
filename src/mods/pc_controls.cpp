@@ -36,6 +36,7 @@
 
 #include <atomic>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <strings.h>
 
@@ -113,16 +114,20 @@ bool On()
 // the PC's and always false in the console build). For this file and src/mods/mouse.cpp.
 bool D3ModGameScreenOpen()
 {
-    if (UIGame::MenuIsActive() || UIGame::ModalIsActive())
+    const bool bValid = Console::Screens::IsScreenManagerValid() != FALSE;
+    const int nWhy = (UIGame::MenuIsActive() ? 1 : 0) | (UIGame::ModalIsActive() ? 2 : 0) |
+                     (bValid && Console::Screens::IsScreenSetOpen() ? 4 : 0) |
+                     (bValid && Console::Screens::IsModalDialogVisible() ? 8 : 0) |
+                     (UINPC::Console::InteractMenuIsActive() ? 16 : 0);
+    // D3_MOUSE_TRACE: which of them changed (1 menu, 2 modal, 4 screen set, 8 dialog, 16 talk).
+    static const bool s_bTrace = getenv("D3_MOUSE_TRACE") != NULL;
+    static int s_nLastWhy = -1;
+    if (s_bTrace && nWhy != s_nLastWhy)
     {
-        return true;
+        fprintf(stderr, "pc: screen open %d\n", nWhy);
+        s_nLastWhy = nWhy;
     }
-    if (Console::Screens::IsScreenManagerValid() &&
-        (Console::Screens::IsScreenSetOpen() || Console::Screens::IsModalDialogVisible()))
-    {
-        return true;
-    }
-    return UINPC::Console::InteractMenuIsActive() != FALSE;
+    return nWhy != 0;
 }
 
 void D3ModPcControlsUpdate()
@@ -312,9 +317,10 @@ void D3ModPcFitLabel(UIText & tText, const char * szText)
     tText.SetFontSize(nSize);
 }
 
-// The PC game writes a slot's key small under the slot, not on it. With PC-style controls on,
-// the skill bar's and potion's key text (UIConsoleHUD.cpp's patch) is moved to start just under
-// its slot's icon (tIcon), drawn outside its box; without, the game's place comes back.
+// The PC game writes a slot's key small under the slot, not on it. The console's key text box
+// reaches below the icon, where the console draws its button picture in a tab; with PC-style
+// controls on, the skill bar's and potion's key text (UIConsoleHUD.cpp's patch) is put at the
+// bottom of that box, under the icon; without, the game's place comes back.
 void D3ModPcLabelUnder(UIText & tText, const UIWindow & tIcon)
 {
     static struct { const UIText * ptText; UIJustifyVertical eJustify; } s_arGame[16];
@@ -336,20 +342,17 @@ void D3ModPcLabelUnder(UIText & tText, const UIWindow & tIcon)
         nIndex = s_nGame++;
         s_arGame[nIndex].ptText = &tText;
         s_arGame[nIndex].eJustify = tText.m_eTextJustifyVertical;
+        if (getenv("D3_MOUSE_TRACE"))
+        {
+            const Rect2D & r = tText.GetWindowRect();
+            const Rect2D & i = tIcon.GetWindowRect();
+            fprintf(stderr, "pc: label box %.0f,%.0f-%.0f,%.0f icon %.0f,%.0f-%.0f,%.0f justify %d size %d\n",
+                    r.left, r.top, r.right, r.bottom, i.left, i.top, i.right, i.bottom,
+                    (int)tText.m_eTextJustifyVertical, (int)tText.m_nFontSizeOriginal);
+        }
     }
-    if (On())
-    {
-        // Top-justified text, its box moved down so its top meets the icon's bottom.
-        tText.SetJustification(tText.m_eTextJustify, UIJV_TOP);
-        const float flDown = tIcon.GetWindowRect().bottom - tText.GetWindowRect().top;
-        tText.SetScrollOffsetUIC(UITEXT_OFFSET_VERTICAL, flDown > 0.0f ? flDown : 0.0f);
-        tText.SetIgnoresClipping(TRUE);
-    }
-    else
-    {
-        tText.SetJustification(tText.m_eTextJustify, s_arGame[nIndex].eJustify);
-        tText.SetScrollOffsetUIC(UITEXT_OFFSET_VERTICAL, 0.0f);
-    }
+    tText.SetScrollOffsetUIC(UITEXT_OFFSET_VERTICAL, 0.0f);
+    tText.SetJustification(tText.m_eTextJustify, On() ? UIJV_BOTTOM : s_arGame[nIndex].eJustify);
 }
 
 // For the console HUD's skill update (UIConsoleHUD.cpp's UpdateSkills): true while the skill bar
