@@ -118,7 +118,8 @@ bool D3ModGameScreenOpen()
     const int nWhy = (UIGame::MenuIsActive() ? 1 : 0) | (UIGame::ModalIsActive() ? 2 : 0) |
                      (bValid && Console::Screens::IsScreenSetOpen() ? 4 : 0) |
                      (bValid && Console::Screens::IsModalDialogVisible() ? 8 : 0) |
-                     (UINPC::Console::InteractMenuIsActive() ? 16 : 0);
+                     // The talk menu's window only exists in a game (the title screen fails the game's check).
+                     (PlayerGetFirstInGame() != NULL && UINPC::Console::InteractMenuIsActive() ? 16 : 0);
     // D3_MOUSE_TRACE: which of them changed (1 menu, 2 modal, 4 screen set, 8 dialog, 16 talk).
     static const bool s_bTrace = getenv("D3_MOUSE_TRACE") != NULL;
     static int s_nLastWhy = -1;

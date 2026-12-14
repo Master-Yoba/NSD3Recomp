@@ -1159,7 +1159,8 @@ void D3ModMouseUpdate()
                 {
                     fprintf(stderr, "mouse: button %d down at %d,%d held %d does %s (player %d, screen %d, paused %d)\n", e.button,
                             gPoint.x, gPoint.y, gHeld[e.button], kBinds[Binds()[e.button]].szWord, PlayerGetFirstInGame() != NULL,
-                            (int)D3ModGameScreenOpen(), (int)GameIsPaused());
+                            PlayerGetFirstInGame() != NULL && D3ModGameScreenOpen(),
+                            PlayerGetFirstInGame() != NULL && GameIsPaused());
                 }
                 break;
             case D3_MOUSE_UP:
