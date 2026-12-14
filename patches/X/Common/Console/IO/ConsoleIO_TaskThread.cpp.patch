@@ -1,0 +1,25 @@
+# Patches to the decomp's src/X/Common/Console/IO/ConsoleIO_TaskThread.cpp (docs/PATCHES.md).
+
+# Issue 422: the archive reader's thread reads one whole 64 KB sector for each record it is
+# asked for and, whenever its queue runs empty, the next sector as well "in case". The game's
+# own reader hands it one record at a time, so the queue runs empty after almost every record:
+# on arriving in town the thread read about 835 sectors ahead besides the 550 it needed, and
+# only 28 to 44% of those were ever used (17% in Act V), each in front of the next record the
+# arrival waited on. Made for the consoles' storage; on a PC's drive it only adds reads. The
+# read ahead is now off: town arrival 424 -> ~375 ms with nothing cached on the test PC,
+# 3.3 -> 2.35 s on a slow drive (Act II 2.6 -> 1.93 s, Act V 1.0 -> 0.76 s).
+# D3_IO_READ_AHEAD=1 when starting the game turns it back on (src/nn/fs/fs.cpp). On the
+# original's lines.
+@@ patch port
+@@ find
+void IOAccessTaskThread::ThreadProc()
+@@ replace
+extern "C" int d3_io_read_ahead(void); void IOAccessTaskThread::ThreadProc()
+@@ end
+
+@@ patch port
+@@ find
+        if (fShouldReadAhead)
+@@ replace
+        if (fShouldReadAhead && d3_io_read_ahead())
+@@ end

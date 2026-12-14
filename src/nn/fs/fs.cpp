@@ -1252,6 +1252,17 @@ Result ReadDirectory(long * outCount, DirectoryEntry * entries, DirectoryHandle 
 
 }}  // namespace nn::fs
 
+// Whether the game's archive reader reads the next sector ahead after a record (issue 422,
+// patches/X/Common/Console/IO/ConsoleIO_TaskThread.cpp.patch): off unless D3_IO_READ_AHEAD=1.
+extern "C" int d3_io_read_ahead(void)
+{
+    static const int on = [] {
+        const char * env = getenv("D3_IO_READ_AHEAD");
+        return env && *env && atoi(env) != 0 ? 1 : 0;
+    }();
+    return on;
+}
+
 extern "C" void d3_fs_preload(const char * path)
 {
     HString host;
