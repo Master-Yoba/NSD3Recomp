@@ -42,7 +42,7 @@ namespace {
 D3_POST_INSTANCE(D3_POST_DECLARE)
 D3_POST_DEVICE(D3_POST_DECLARE)
 
-enum Program { kEasu, kRcas, kCopy, kAo, kFilter, kPrograms };
+enum Program { kEasu, kRcas, kCopy, kAo, kFilter, kShadows, kPrograms };
 
 bool g_started, g_failed;
 VkDevice g_device;
@@ -69,6 +69,7 @@ struct Owned
 Owned g_scaled;     // EASU's output, before RCAS
 Owned g_picture;    // a copy of the game's picture, which the filter pass reads
 Owned g_ao;         // ambient occlusion, half size
+Owned g_scene;      // a copy of the scene's colour, which the light shadows read
 
 void Drop(Owned & o)
 {
@@ -401,6 +402,7 @@ bool Start(PFN_vkGetInstanceProcAddr getInstanceProcAddr, VkInstance instance, V
     g_fragment[kCopy] = Module(kCopySpirv, sizeof kCopySpirv);
     g_fragment[kAo] = Module(kAoSpirv, sizeof kAoSpirv);
     g_fragment[kFilter] = Module(kFilterSpirv, sizeof kFilterSpirv);
+    g_fragment[kShadows] = Module(kShadowsSpirv, sizeof kShadowsSpirv);
     for (VkShaderModule m : g_fragment)
     {
         if (!m)
@@ -425,7 +427,7 @@ bool Start(PFN_vkGetInstanceProcAddr getInstanceProcAddr, VkInstance instance, V
     {
         return false;
     }
-    VkPushConstantRange range = {VK_SHADER_STAGE_FRAGMENT_BIT, 0, 96};
+    VkPushConstantRange range = {VK_SHADER_STAGE_FRAGMENT_BIT, 0, 128};     // every Vulkan GPU has 128
     VkPipelineLayoutCreateInfo pl = {VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
     pl.setLayoutCount = 1;
     pl.pSetLayouts = &g_setLayout;
@@ -477,6 +479,7 @@ void Stop()
     Drop(g_scaled);
     Drop(g_picture);
     Drop(g_ao);
+    Drop(g_scene);
     for (auto & p : g_pipelines)
     {
         if (p.second) vkDestroyPipeline(g_device, p.second, nullptr);
@@ -654,6 +657,53 @@ bool SceneFilters(VkCommandBuffer cb, const Source & color, VkImageView colorAtt
     }
     return Draw(cb, kFilter, colorAttach, color.format, VK_IMAGE_LAYOUT_GENERAL, 0, 0, color.width, color.height, g_picture.view,
                 depthView, aoView, &gpu, sizeof gpu);
+}
+
+bool DrawLightShadows(VkCommandBuffer cb, const Source & color, VkImageView colorAttach, const Source & depth, const LightShadows & s)
+{
+    if (!g_started || !colorAttach || s.count <= 0 || s.strength <= 0)
+    {
+        return false;
+    }
+    const int w = s.width < color.width ? s.width : color.width;
+    const int h = s.height < color.height ? s.height : color.height;
+    if (w <= 0 || h <= 0 || depth.width < w || depth.height < h)
+    {
+        return false;
+    }
+    struct { float proj[4], size[4], reach[4], light[4][4]; uint32_t color[4]; } gpu = {};
+    static_assert(sizeof gpu == 128, "the push constants every GPU has");
+    memcpy(gpu.proj, s.proj, sizeof gpu.proj);
+    gpu.size[0] = static_cast<float>(w);
+    gpu.size[1] = static_cast<float>(h);
+    gpu.size[2] = s.strength;
+    gpu.size[3] = static_cast<float>(s.count > 4 ? 4 : s.count);
+    gpu.reach[0] = s.length;
+    gpu.reach[1] = s.thickness;
+    memcpy(gpu.light, s.light, sizeof gpu.light);
+    for (int i = 0; i < 4; i++)
+    {
+        uint32_t packed = 0;
+        for (int k = 0; k < 3; k++)
+        {
+            float f = s.color[i][k] * (255.0f / 2.0f) + 0.5f;
+            packed |= static_cast<uint32_t>(f < 0 ? 0 : f > 255 ? 255 : f) << (8 * k);
+        }
+        gpu.color[i] = packed;
+    }
+    if (!Ensure(g_scene, color.format, color.width, color.height, VK_IMAGE_USAGE_TRANSFER_DST_BIT))
+    {
+        return false;
+    }
+    ToGeneral(cb, g_scene);
+    VkImageCopy copy = {};
+    copy.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+    copy.dstSubresource = copy.srcSubresource;
+    copy.extent = {static_cast<uint32_t>(w), static_cast<uint32_t>(h), 1};
+    vkCmdCopyImage(cb, color.image, VK_IMAGE_LAYOUT_GENERAL, g_scene.image, VK_IMAGE_LAYOUT_GENERAL, 1, &copy);
+    Barrier(cb);
+    return Draw(cb, kShadows, colorAttach, color.format, VK_IMAGE_LAYOUT_GENERAL, 0, 0, w, h, g_scene.view, depth.view, g_scene.view,
+                &gpu, sizeof gpu);
 }
 
 }  // namespace d3post

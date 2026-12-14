@@ -3627,6 +3627,186 @@ void SceneFilters(const D3SceneFilters & f)
     [pass endEncoding];
 }
 
+// ---- light shadows (src/mods/light_shadows.cpp) ----
+// The game calls d3_light_shadows once the solid world is drawn and before anything
+// see-through, with the scene's colour and depth still its targets. The scene is copied and one
+// pass over the 3D picture's part of it takes off, at each pixel, about the share of each light
+// that something in the depth buffer stands in the way of. Vulkan's is
+// src/gfx/vulkan/post/shadows.frag; keep the two in step.
+
+// Shared with src/mods/light_shadows.cpp (keep the two in step).
+struct D3LightShadows
+{
+    float proj[4];
+    int width, height;
+    float strength, length, thickness;
+    int count;
+    float light[4][4];
+    float color[4][3];
+};
+
+const char * kShadowSource =
+    "#include <metal_stdlib>\n"
+    "using namespace metal;\n"
+    "struct V { float4 position [[position]]; };\n"
+    "vertex V shadow_vertex(uint id [[vertex_id]]) {\n"
+    "    float2 p = float2((id << 1) & 2, id & 2);\n"
+    "    V v; v.position = float4(p * 2.0 - 1.0, 0.0, 1.0); return v;\n"
+    "}\n"
+    // proj: _11, _22, _33 (signed), _43; size: the 3D picture's width and height, strength, light
+    // count; reach: how far a shadow reaches, how thick a thing is taken to be; light: view
+    // position, radius; color: each light's RGB, 0 to 2.
+    "struct P { float4 proj, size, reach; float4 light[4]; float4 color[4]; };\n"
+    "float dist(constant P & p, float d) { return p.proj.w / (d - p.proj.z); }\n"
+    "float depthat(depth2d<float> dt, constant P & p, float2 px) {\n"
+    "    return dt.read(uint2(clamp(px, float2(0.0), p.size.xy - 1.0)));\n"
+    "}\n"
+    "float3 viewpos(constant P & p, float2 px, float d) {\n"
+    "    float2 uv = px / p.size.xy;\n"
+    "    float t = dist(p, d);\n"
+    "    return float3((uv.x * 2.0 - 1.0) * t / p.proj.x, (1.0 - uv.y * 2.0) * t / p.proj.y, t);\n"
+    "}\n"
+    "float2 topixel(constant P & p, float3 v) {\n"
+    "    float2 ndc = float2(v.x * p.proj.x, v.y * p.proj.y) / v.z;\n"
+    "    return float2(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5) * p.size.xy;\n"
+    "}\n"
+    "float noise(float2 q) { return fract(52.9829189 * fract(dot(q, float2(0.06711056, 0.00583715)))); }\n"
+    "fragment float4 shadow_fragment(V v [[stage_in]], texture2d<float> picture [[texture(0)]], depth2d<float> dt [[texture(1)]],\n"
+    "                                constant P & p [[buffer(0)]]) {\n"
+    "    float2 px = floor(v.position.xy) + 0.5;\n"
+    "    float4 c = picture.read(uint2(px));\n"
+    "    float d = depthat(dt, p, px);\n"
+    "    if (d >= 0.99999) return c;\n"
+    "    float3 P0 = viewpos(p, px, d);\n"
+    "    int n = int(p.size.w);\n"
+    "    bool near = false;\n"
+    "    for (int i = 0; i < n; i++) if (distance(P0, p.light[i].xyz) < p.light[i].w) near = true;\n"
+    "    if (!near) return c;\n"
+    "    float3 r = viewpos(p, px + float2(1, 0), depthat(dt, p, px + float2(1, 0)));\n"
+    "    float3 l = viewpos(p, px - float2(1, 0), depthat(dt, p, px - float2(1, 0)));\n"
+    "    float3 u = viewpos(p, px - float2(0, 1), depthat(dt, p, px - float2(0, 1)));\n"
+    "    float3 dn = viewpos(p, px + float2(0, 1), depthat(dt, p, px + float2(0, 1)));\n"
+    "    float3 dx = abs(r.z - P0.z) < abs(P0.z - l.z) ? r - P0 : P0 - l;\n"
+    "    float3 dy = abs(dn.z - P0.z) < abs(P0.z - u.z) ? dn - P0 : P0 - u;\n"
+    "    float3 N = normalize(cross(dx, dy));\n"
+    "    if (dot(N, -P0) < 0.0) N = -N;\n"
+    "    float jitter = noise(v.position.xy);\n"
+    "    float3 lost = float3(0.0);\n"
+    "    const int kSteps = 12;\n"
+    "    for (int i = 0; i < n; i++) {\n"
+    "        float3 L = p.light[i].xyz - P0;\n"
+    "        float len = length(L);\n"
+    "        float radius = p.light[i].w;\n"
+    "        if (len >= radius || len < 0.25) continue;\n"
+    "        float3 dir = L / len;\n"
+    "        float facing = dot(N, dir);\n"
+    "        if (facing <= 0.05) continue;\n"
+    "        float atten = 1.0 - len / radius;\n"
+    "        float3 share = p.color[i].rgb * (atten * atten * facing);\n"
+    "        if (max(share.r, max(share.g, share.b)) < 0.02) continue;\n"
+    "        float3 start = P0 + N * (0.02 * P0.z + 0.1);\n"
+    "        float reach = min(len - 0.5, p.reach.x);\n"
+    "        float blocked = 0.0;\n"
+    "        for (int s = 0; s < kSteps; s++) {\n"
+    "            float f = (float(s) + jitter) / float(kSteps);\n"
+    "            float3 S = start + dir * (reach * f * f);\n"
+    "            if (S.z <= 0.5) break;\n"
+    "            float2 sp = topixel(p, S);\n"
+    "            if (any(sp < float2(0.0)) || any(sp >= p.size.xy)) break;\n"
+    "            float behind = S.z - dist(p, depthat(dt, p, sp));\n"
+    "            if (behind > 0.01 * S.z + 0.05 && behind < p.reach.y) { blocked = 1.0 - 0.5 * f; break; }\n"
+    "        }\n"
+    "        lost += blocked * share;\n"
+    "    }\n"
+    "    return float4(c.rgb * (1.0 - p.size.z * clamp(lost, 0.0, 0.85)), c.a);\n"
+    "}\n";
+
+id<MTLLibrary> g_shadowLibrary;
+NSMutableDictionary<NSNumber *, id<MTLRenderPipelineState>> * g_shadowPipelines;
+
+void LightShadows(const D3LightShadows & s)
+{
+    id<MTLTexture> color = Metal(g_color);
+    id<MTLTexture> depth = Metal(g_depth) ? Metal(g_depth) : Metal(g_lastDepth);
+    if (!color || !depth || s.count <= 0 || s.strength <= 0)
+    {
+        return;
+    }
+    const NSUInteger w = static_cast<NSUInteger>(s.width) < color.width ? static_cast<NSUInteger>(s.width) : color.width;
+    const NSUInteger h = static_cast<NSUInteger>(s.height) < color.height ? static_cast<NSUInteger>(s.height) : color.height;
+    if (s.width <= 0 || s.height <= 0 || depth.width < w || depth.height < h)
+    {
+        return;
+    }
+    static bool logged;
+    if (!logged)
+    {
+        logged = true;
+        fprintf(stderr, "light shadows: scene %lux%lu format %lu, depth %lux%lu format %lu\n",
+                static_cast<unsigned long>(color.width), static_cast<unsigned long>(color.height),
+                static_cast<unsigned long>(color.pixelFormat), static_cast<unsigned long>(depth.width),
+                static_cast<unsigned long>(depth.height), static_cast<unsigned long>(depth.pixelFormat));
+    }
+    if (!g_shadowPipelines)
+    {
+        g_shadowPipelines = [NSMutableDictionary dictionary];
+    }
+    id<MTLRenderPipelineState> pipeline = g_shadowPipelines[@(color.pixelFormat)];
+    if (!pipeline)
+    {
+        NSError * error = nil;
+        if (!g_shadowLibrary)
+        {
+            g_shadowLibrary = [g_device newLibraryWithSource:@(kShadowSource) options:nil error:&error];
+            if (!g_shadowLibrary)
+            {
+                fprintf(stderr, "light shadows: could not build the shader: %s\n", error.localizedDescription.UTF8String);
+                return;
+            }
+        }
+        MTLRenderPipelineDescriptor * p = [MTLRenderPipelineDescriptor new];
+        p.vertexFunction = [g_shadowLibrary newFunctionWithName:@"shadow_vertex"];
+        p.fragmentFunction = [g_shadowLibrary newFunctionWithName:@"shadow_fragment"];
+        p.colorAttachments[0].pixelFormat = color.pixelFormat;
+        pipeline = [g_device newRenderPipelineStateWithDescriptor:p error:&error];
+        if (!pipeline)
+        {
+            fprintf(stderr, "light shadows: could not build the pass: %s\n", error.localizedDescription.UTF8String);
+            return;
+        }
+        g_shadowPipelines[@(color.pixelFormat)] = pipeline;
+    }
+    struct { float proj[4], size[4], reach[4], light[4][4], color[4][4]; } gpu = {};
+    memcpy(gpu.proj, s.proj, sizeof gpu.proj);
+    gpu.size[0] = static_cast<float>(w);
+    gpu.size[1] = static_cast<float>(h);
+    gpu.size[2] = s.strength;
+    gpu.size[3] = static_cast<float>(s.count > 4 ? 4 : s.count);
+    gpu.reach[0] = s.length;
+    gpu.reach[1] = s.thickness;
+    memcpy(gpu.light, s.light, sizeof gpu.light);
+    for (int i = 0; i < 4; i++)
+    {
+        memcpy(gpu.color[i], s.color[i], sizeof s.color[i]);
+    }
+    g_color->msaaFresh = false;     // the scene changes under any multisampled one
+    id<MTLTexture> picture = CopyOfTarget(color);           // ends the game's pass
+    id<MTLTexture> depthCopy = CopyOfDepth(depth);
+    MTLRenderPassDescriptor * d = [MTLRenderPassDescriptor renderPassDescriptor];
+    d.colorAttachments[0].texture = color;
+    d.colorAttachments[0].loadAction = MTLLoadActionLoad;
+    d.colorAttachments[0].storeAction = MTLStoreActionStore;
+    id<MTLRenderCommandEncoder> pass = [Commands() renderCommandEncoderWithDescriptor:d];
+    [pass setRenderPipelineState:pipeline];
+    MTLViewport viewport = {0, 0, static_cast<double>(w), static_cast<double>(h), 0, 1};
+    [pass setViewport:viewport];
+    [pass setFragmentTexture:picture atIndex:0];
+    [pass setFragmentTexture:depthCopy atIndex:1];
+    [pass setFragmentBytes:&gpu length:sizeof gpu atIndex:0];
+    [pass drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
+    [pass endEncoding];
+}
+
 // MetalFX upscaling (the filters' "upscale"): the game's picture, HUD included, is scaled
 // to the window's size by Apple's spatial upscaler instead of the present pass's bilinear
 // stretch. Only when the window is larger than the picture.
@@ -4675,6 +4855,14 @@ extern "C" void d3_scene_filters(const D3SceneFilters * filters)
     }
 }
 
+extern "C" void d3_light_shadows(const D3LightShadows * shadows)
+{
+    @autoreleasepool
+    {
+        LightShadows(*shadows);
+    }
+}
+
 // No loading screen yet (host/startup.h): the window stays as it is until the first frame.
 extern "C" void d3_loading_frame(double) {}
 
@@ -4685,8 +4873,8 @@ extern "C" void d3_set_upscale(int on)
 
 // The picture filters, Sharpen and MetalFX are this renderer's: the Options menu shows them.
 // 8: temporal upscaling (the fsr3 setting, MetalFX here) where this Mac's MetalFX has it.
-// 32: MSAA.
-extern "C" int d3_renderer_filters(void) { return 1 | 2 | (g_temporalPossible ? 8 : 0) | 16 | 32; }  // 16: d3_gpu_frame_us below
+// 32: MSAA. 64: the light shadows.
+extern "C" int d3_renderer_filters(void) { return 1 | 2 | (g_temporalPossible ? 8 : 0) | 16 | 32 | 64; }  // 16: d3_gpu_frame_us below
 
 // The GPU's time for the last finished frame in microseconds, or -1 before the first: the
 // game's dynamic resolution goes by it (src/mods/dynamic_res.cpp).

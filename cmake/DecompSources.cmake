@@ -355,6 +355,10 @@ d3_patch_source("X/Client/Definitions/PreferencesDefinition.cpp"
 set(D3_MOD_FILTERS "" CACHE STRING "Mod: picture filters (unused: they are chosen in the game's Mods menu)")
 list(APPEND D3_DECOMP_SOURCES "${PROJECT_SOURCE_DIR}/src/mods/filters.cpp")
 
+# light_shadows (setting): lights such as spell effects and torches cast short shadows, drawn by the
+# renderer from the depth buffer before the see-through effects (src/mods/light_shadows.cpp).
+list(APPEND D3_DECOMP_SOURCES "${PROJECT_SOURCE_DIR}/src/mods/light_shadows.cpp")
+
 # D3_MOD_FXAA (setting fxaa, on unless set empty or 0): the game's own anti-aliasing, the
 # console FXAA pass PostFXFSAA runs over the 3D picture every frame. Off, the picture goes to
 # the window texture as drawn: sharper, with jagged edges, as with MSAA (setting msaa, which

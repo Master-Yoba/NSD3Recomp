@@ -1,6 +1,6 @@
 // Tries the Vulkan renderer's picture passes (src/gfx/vulkan/vk_post.cpp) without the game:
 // draws a test picture and a made-up depth buffer, runs plain stretching, FSR 1 with and
-// without RCAS, and the picture filters (ambient occlusion, looks, colour-blind correction) over them, and writes each
+// without RCAS, the picture filters (ambient occlusion, looks, colour-blind correction) and the light shadows over them, and writes each
 // result as a .ppm file into the folder given. Any Vulkan 1.3 driver will do, Mesa's software
 // one (lavapipe) included, so it runs on a machine with no GPU:
 //
@@ -348,6 +348,30 @@ int main(int argc, char ** argv)
         SubmitCb();
         printf("%s: %s\n", k.name, done ? "drawn" : "not drawn");
         Save(src, VK_IMAGE_LAYOUT_GENERAL, out + "/" + k.name + ".ppm");
+    }
+
+    // The light shadows: a warm light low over the floor, in front of the boxes, and a cooler one
+    // to the left (src/mods/light_shadows.cpp passes view positions: x right, y up, z ahead).
+    {
+        d3post::LightShadows ls = {};
+        memcpy(ls.proj, base.proj, sizeof ls.proj);
+        ls.width = sw;
+        ls.height = sh;
+        ls.strength = 1;
+        ls.length = 12;
+        ls.thickness = 2.5f;
+        ls.count = 2;
+        const float lights[2][4] = {{-4.75f, -8.58f, 48.54f, 30.0f}, {4.39f, -3.12f, 37.07f, 24.0f}};
+        const float colors[2][3] = {{2.0f, 1.5f, 0.8f}, {0.8f, 1.0f, 1.6f}};
+        memcpy(ls.light, lights, sizeof lights);
+        memcpy(ls.color, colors, sizeof colors);
+        upload();
+        BeginCb();
+        d3post::Source d = {depth.image, depth.view, depth.format, sw, sh};
+        bool done = d3post::DrawLightShadows(cb, source, src.view, d, ls);
+        SubmitCb();
+        printf("11-light-shadows: %s\n", done ? "drawn" : "not drawn");
+        Save(src, VK_IMAGE_LAYOUT_GENERAL, out + "/11-light-shadows.ppm");
     }
     return 0;
 }
