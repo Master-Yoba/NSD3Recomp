@@ -31,6 +31,7 @@ int D3ModTargetMarker();  // src/mods/target_marker.cpp
 #include <time.h>
 extern "C" CRefString D3ModSkillIconName(const char *);
 void D3ModPcFitLabel(UIText & tText, const char * szText);  // src/mods/pc_controls.cpp
+void D3ModPcLayoutHUD(const UIID & idMain, const UIID * arSlots);  // src/mods/pc_controls.cpp
 SNO RActorGetLevelArea(RActorID idRActor);
 RActorID LocalPlayerRActorGet();
 CRefString LevelAreaGetLocalizedName(SNO snoLevelArea);
@@ -524,4 +525,28 @@ void UpdateForHireling(
         if (UI_TestID(s_idCorner)) UI_GetWindowFromID(s_idCorner).SetActive(FALSE);
         if (UI_TestID(s_idCornerInfo)) UI_GetWindowFromID(s_idCornerInfo).SetActive(FALSE);
     }
+@@ end
+
+# PC-style controls (setting pc_controls, issue 116, src/mods/pc_controls.cpp): with the keys'
+# names showing, the skill bar takes the PC's order and the HUD moves to the bottom middle.
+@@ patch mod
+@@ find
+    if (bPlayNewSkillAnim)
+    {
+
+        tStoryboard.Play(0, 0.0f);
+    }
+}
+@@ replace
+    if (bPlayNewSkillAnim)
+    {
+
+        tStoryboard.Play(0, 0.0f);
+    }
+    {
+        UIID arD3Slots[DisplayInfo::SKILL_BUTTON_COUNT];
+        for (int32 i = 0; i < DisplayInfo::SKILL_BUTTON_COUNT; i++) arD3Slots[i] = tHUD.arSkills[i].idButton;
+        D3ModPcLayoutHUD(tHUD.idMain, arD3Slots);
+    }
+}
 @@ end
