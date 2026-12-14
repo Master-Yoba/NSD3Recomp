@@ -422,14 +422,6 @@ static const char * const kD3ModGameplayRows[][3] = {
      "Armour and jewellery fit any armour or jewellery slot."},
     {"Two of a unique item", "item qol NoUniqueEquip",
      "Wear two of a unique-equipped legendary, such as a ring."},
-    {"Pick up legendaries", "item qol AutoPickup",
-     "Walking over a legendary or set item picks it up, like gold."},
-    {"Pick up everything", "item qol AutoPickupAll",
-     "Walking over any item picks it up, like gold. Items you drop stay on the ground."},
-    {"Auto salvage", "set auto_salvage 0=off|1=grey and white|2=up to blue|3=up to yellow",
-     "Salvages items you pick up at once, as the blacksmith would. Legendary and set items are kept."},
-    {"Salvage filters", "on salvage_filters",
-     "Also salvages what your filters in salvage.txt in the save folder match. See docs/mods/GAMEPLAY.md."},
     {"No achievement banners", "item qol NoAchievementPopups",
      "Hides achievement banners. Achievements are still earned."},
     {"Quiet start", "item qol QuietStart",
@@ -452,8 +444,6 @@ static const char * const kD3ModGameplayRows[][3] = {
      "Items kept for later acts, rifts, hardcore or seasons drop anywhere."},
     {"Kadala sells legendaries", "item loot KadalaLegendaries",
      "Every Kadala purchase is a legendary or set item."},
-    {"Pick up what fits", "on partial_pickup",
-     "When a pickup only partly fits, take what fits and leave the rest on the ground, as on PC."},
     {"Uncapped blood shards", "on uncapped_blood_shards",
      "Carry any number of blood shards, like gold. Turned off, extra shards stay but no more are picked up."},
     {"Challenge rifts", "set challenge -=off|rotate",
@@ -489,6 +479,43 @@ static const char * const kD3ModGameplayRows[][3] = {
     {"Developer keys F5 to F7 and F9", "on dev_tools",
      "F5 front camera, F6 target names, F7 stick, F9 free camera."},
 };
+
+// Loot Filter (issue 404, src/mods/salvage.cpp): what walking over loot does, by rarity, the
+// wishlist (picked in the F10 overlay's Loot Filter page) and the older pickup and salvage rows.
+#define D3_LOOT_ROW "0=leave|1=pick up|2=salvage"
+static const char * const kD3ModLootRows[][3] = {
+    {"Grey items", "set loot_grey " D3_LOOT_ROW,
+     "Pick up: walking over one picks it up. Salvage: picks it up and salvages it, as the blacksmith would."},
+    {"White items", "set loot_white " D3_LOOT_ROW,
+     "Pick up: walking over one picks it up. Salvage: picks it up and salvages it, as the blacksmith would."},
+    {"Blue items", "set loot_blue " D3_LOOT_ROW,
+     "Pick up: walking over one picks it up. Salvage: picks it up and salvages it, as the blacksmith would."},
+    {"Yellow items", "set loot_yellow " D3_LOOT_ROW,
+     "Pick up: walking over one picks it up. Salvage: picks it up and salvages it, as the blacksmith would."},
+    {"Legendary items", "set loot_legendary " D3_LOOT_ROW,
+     "Legendaries that aren't ancient. Salvage turns them into Forgotten Souls. Wishlist items are always kept."},
+    {"Set items", "set loot_set " D3_LOOT_ROW,
+     "Set items that aren't ancient. Salvage turns them into Forgotten Souls. Wishlist items are always kept."},
+    {"Ancient items", "set loot_ancient " D3_LOOT_ROW,
+     "Ancient legendary and set items. Wishlist items are always kept."},
+    {"Primal items", "set loot_primal " D3_LOOT_ROW,
+     "Primal ancient legendary and set items. Wishlist items are always kept."},
+    {"Wishlist", "set loot_wishlist -1=on|0=off",
+     "Wished-for items are picked up and never salvaged. Pick them in the F10 menu's Loot Filter page."},
+    {"Wishlist message", "set loot_wishlist_message -1=on|0=off",
+     "Says so on screen when a wishlist item drops."},
+    {"Pick up legendaries", "item qol AutoPickup",
+     "Walking over a legendary or set item picks it up, like gold."},
+    {"Pick up everything", "item qol AutoPickupAll",
+     "Walking over any item picks it up, like gold. Items you drop stay on the ground."},
+    {"Pick up what fits", "on partial_pickup",
+     "When a pickup only partly fits, take what fits and leave the rest on the ground, as on PC."},
+    {"Auto salvage", "set auto_salvage 0=off|1=grey and white|2=up to blue|3=up to yellow",
+     "Salvages items you pick up at once, as the blacksmith would. Legendary and set items are kept."},
+    {"Salvage filters", "on salvage_filters",
+     "Also salvages what your filters in salvage.txt in the save folder match. See docs/mods/LOOT-FILTER.md."},
+};
+#undef D3_LOOT_ROW
 
 // World and events.
 static const char * const kD3ModWorldRows[][3] = {

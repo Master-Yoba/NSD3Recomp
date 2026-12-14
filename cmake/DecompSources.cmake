@@ -1616,7 +1616,7 @@ d3_patch_source("X/Common/ActorInventory.cpp"
     --replace "                (gbidLinkedPowerOutter != GBID_NONE || gbidLinkedPowerInner != GBID_NONE))"
               "                !${_qol_NoUniqueEquip} && (gbidLinkedPowerOutter != GBID_NONE || gbidLinkedPowerInner != GBID_NONE))"
     --replace "        if (ItemIsAutoPickup(tACDItem))"
-              "        if (ItemIsAutoPickup(tACDItem) || ${_qol_AutoPickupAll} || (${_qol_AutoPickup} && (ItemIsLegendary(tACDItem.hGB.gbid) || ItemIsSetItem(tACDItem.hGB.gbid))))")
+              "        if (ItemIsAutoPickup(tACDItem) || ${_qol_AutoPickupAll} || (${_qol_AutoPickup} && (ItemIsLegendary(tACDItem.hGB.gbid) || ItemIsSetItem(tACDItem.hGB.gbid))) || [&]() { bool D3ModLootAutoPickup(const ActorCommonData &, const ActorCommonData &)$<SEMICOLON> return D3ModLootAutoPickup(tACDWantingToDrop, tACDItem)$<SEMICOLON> }())")
 # Kind: port.
 d3_patch_source("${_ui}/UIConsoleInventoryFilters.cpp"
     --replace "    if (!ACDInventoryItemAllowedInThisSlotType(ptACDItem->hGB.gbid, eSlot)) return FALSE$<SEMICOLON>"
@@ -1624,7 +1624,7 @@ d3_patch_source("${_ui}/UIConsoleInventoryFilters.cpp"
 # Kind: port.
 d3_patch_source("X/Common/ActorCommonData.cpp"
     --replace "            ItemIsAutoPickup(*ptACDItem) &&"
-              "            (ItemIsAutoPickup(*ptACDItem) || (!ptACDItem->AttributesGetInt(ATTRIBUTE_NO_AUTO_PICKUP) && (${_qol_AutoPickupAll} || (${_qol_AutoPickup} && (ItemIsLegendary(ptACDItem->hGB.gbid) || ItemIsSetItem(ptACDItem->hGB.gbid)))))) &&"
+              "            (ItemIsAutoPickup(*ptACDItem) || (!ptACDItem->AttributesGetInt(ATTRIBUTE_NO_AUTO_PICKUP) && (${_qol_AutoPickupAll} || (${_qol_AutoPickup} && (ItemIsLegendary(ptACDItem->hGB.gbid) || ItemIsSetItem(ptACDItem->hGB.gbid))) || [&]() { bool D3ModLootAutoPickup(const ActorCommonData &, const ActorCommonData &)$<SEMICOLON> return !IsPet() && D3ModLootAutoPickup(*this, *ptACDItem)$<SEMICOLON> }()))) &&"
     # AutoPickupAll: standing on common items with a full bag says nothing; legendary, set and
     # the game's own auto-pickup items (gold, globes) still say the bag is full.
     --replace "                if (eResponse != PICKUP_RESPONSE_OK && eResponse != PICKUP_RESPONSE_OWNED_BY_OTHER)"
@@ -1640,6 +1640,12 @@ d3_patch_source_lines("X/Common/ActorCommonData.cpp"
     [=[    return SACDInventoryPickup(ACDGetControllingActor(id), tACDItem.id, ePickupEffect, TRUE, FALSE, NULL, TRUE, FALSE, IsPet(), TRUE);]=]
     [=[    void D3ModAutoSalvageQueue(ACDID, ACDID); PickupResponse eD3Response = SACDInventoryPickup(ACDGetControllingActor(id), tACDItem.id, ePickupEffect, TRUE, FALSE, NULL, TRUE, FALSE, IsPet(), TRUE); if (eD3Response == PICKUP_RESPONSE_OK) D3ModAutoSalvageQueue(ACDGetControllingActor(id), tACDItem.id); else if (eD3Response == PICKUP_RESPONSE_NO_SUITABLE_SLOT_FOUND) { bool D3ModAutoSalvageGround(ACDID, ACDID); if (D3ModAutoSalvageGround(ACDGetControllingActor(id), tACDItem.id)) eD3Response = PICKUP_RESPONSE_OK; } return eD3Response;]=])
 list(APPEND D3_DECOMP_SOURCES "${PROJECT_SOURCE_DIR}/src/mods/salvage.cpp")
+# Loot filter wishlist (issue 404): a message when a wished-for item drops for a player
+# (D3ModLootDropped, src/mods/salvage.cpp).
+# Kind: mod.
+d3_patch_source_lines("X/Server/Flippies.cpp"
+    [=[                    PowerAPI_BuffApplyOnLootDropEffect(ptAssignedPlayer->idPlayerACD, *ptACDItem, eLootContext);]=]
+    [=[                    PowerAPI_BuffApplyOnLootDropEffect(ptAssignedPlayer->idPlayerACD, *ptACDItem, eLootContext); void D3ModLootDropped(ACDID, const ActorCommonData &); D3ModLootDropped(ptAssignedPlayer->idPlayerACD, *ptACDItem);]=])
 
 # D3_MOD_ANCIENTS (setting ancients) changes how legendary and set items roll ancient. All of
 # the game's rolls (drops, Kadala, crafting, the cube) go through LootRollForAncientLegendary:
