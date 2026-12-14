@@ -203,7 +203,7 @@ static const char * const kD3ModVideoRows[][3] = {
      "Smooths the edges of the world's shapes with more samples a pixel. 4x is slowest."},
     {"Ambient occlusion", "set filter_ao 0=off|0.5|1",
      "Soft shading where surfaces meet, worked out from the depth of the picture."},
-    {"Light shadows", "set light_shadows 0=off|0.5|1",
+    {"Light shadows", "set light_shadows 0=off|0.5=subtle|1=normal|2=strong|3=strongest",
      "Torches, candles and your hero's light cast short shadows. Spell effects and ground warnings stay as bright."},
     {"Button prompts", "set* controller_icons Auto|Switch|Xbox|PlayStation",
      "Which controller's buttons are shown. Auto follows your controller; most PC pads, such as 8BitDo's, count as Xbox."},

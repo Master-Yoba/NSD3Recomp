@@ -38,7 +38,8 @@ struct D3LightShadows
 {
     float proj[4];          // the projection's _11, _22, _33 (times _34's sign) and _43, as the picture filters'
     int width, height;      // the part of the depth buffer the 3D picture used
-    float strength;         // 0 to 1
+    float strength;         // 0 to 1, or up to 3 for a stronger look: more of each light taken off,
+                            // falling off more slowly, and shadows half as long again
     float length;           // how far a shadow reaches, in world units
     float thickness;        // how thick something in the depth buffer is taken to be
     int count;              // lights below, 0 to 4
@@ -63,7 +64,7 @@ void sReadSettings()
     }
     sgnSeen = n;
     float fl = d3_mod_float("light_shadows", 0.0f);
-    sgflStrength = fl < 0 ? 0 : fl > 1 ? 1 : fl;
+    sgflStrength = fl < 0 ? 0 : fl > 3 ? 3 : fl;      // above 1: stronger and longer (see D3LightShadows)
     if (const char * sz = getenv("D3_LIGHT_SHADOWS_TUNE"))
     {
         float flLength, flThickness;
@@ -191,7 +192,7 @@ void D3ModLightShadows(RWindow & tRWindow, const IRect2D & rectRender)
     tShadows.width = rectRender.right - rectRender.left;
     tShadows.height = rectRender.bottom - rectRender.top;
     tShadows.strength = sgflStrength;
-    tShadows.length = sgflLength;
+    tShadows.length = sgflStrength > 1 ? sgflLength * 1.5f : sgflLength;
     tShadows.thickness = sgflThickness;
     tShadows.count = nPicks;
     for (int i = 0; i < nPicks; i++)

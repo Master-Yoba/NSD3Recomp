@@ -7,7 +7,7 @@
 // src/gfx/metal/nvn_metal.mm; keep the two in step.
 // proj: _11, _22, _33 (signed), _43; size: the 3D picture's width and height (in the depth
 // buffer and the colour target alike), strength, light count; reach: how far a shadow reaches,
-// how thick a thing is taken to be (world units); light: view position, radius; color: each
+// how thick a thing is taken to be (world units), boost (1, or more for a stronger look); light: view position, radius; color: each
 // light's RGB, 0 to 2 in 8 bits each.
 layout(push_constant) uniform Constants { vec4 proj, size, reach; vec4 light[4]; uvec4 color; } p;
 layout(set = 0, binding = 1) uniform sampler2D depthTexture;
@@ -73,7 +73,9 @@ void main()
         float atten = 1.0 - len / radius;
         uint packed = p.color[i];
         vec3 col = vec3(float(packed & 255u), float((packed >> 8) & 255u), float((packed >> 16) & 255u)) * (2.0 / 255.0);
-        vec3 share = col * (atten * atten * facing);
+        // Stronger settings (boost above 1) fall off more slowly with distance as well.
+        float boost = max(p.reach.z, 1.0);
+        vec3 share = col * ((boost > 1.0 ? atten : atten * atten) * facing * boost);
         if (max(share.r, max(share.g, share.b)) < 0.02) continue;
         // Off the surface a little, so it doesn't shadow itself.
         vec3 start = P + N * (0.02 * P.z + 0.1);

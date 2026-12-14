@@ -691,10 +691,11 @@ bool DrawLightShadows(VkCommandBuffer cb, const Source & color, VkImageView colo
     memcpy(gpu.proj, s.proj, sizeof gpu.proj);
     gpu.size[0] = static_cast<float>(w);
     gpu.size[1] = static_cast<float>(h);
-    gpu.size[2] = s.strength;
+    gpu.size[2] = s.strength < 1 ? s.strength : 1;
     gpu.size[3] = static_cast<float>(s.count > 4 ? 4 : s.count);
     gpu.reach[0] = s.length;
     gpu.reach[1] = s.thickness;
+    gpu.reach[2] = s.strength > 1 ? s.strength : 1;       // stronger: more of each light taken, slower falloff
     memcpy(gpu.light, s.light, sizeof gpu.light);
     for (int i = 0; i < 4; i++)
     {

@@ -108,7 +108,9 @@ upscaling; on Windows and Linux (Vulkan) FSR 1 upscaling and RCAS sharpening.
     Switch's textures, and phones and tablets, always keep the Switch's amount.
   - `fxaa` (on by default, every renderer): the game's own FXAA pass. Turning it off gives
     a sharper picture, which suits MSAA or a big render size.
-  - `light_shadows` (Light shadows, 0 to 1, off unless set): the game's point lights, such as
+  - `light_shadows` (Light shadows, 0 to 3, off unless set; 0.5 subtle, 1 normal, 2 strong, 3
+    strongest; above 1 more of each light is taken off, it fades more slowly with distance and
+    shadows reach half as far again): the game's point lights, such as
     torches, candles, lanterns and the hero's own light, cast short shadows; only the sun casts
     any in the original. (Spells give off no point lights in the console data, so they cast
     none yet.) For each of the four brightest lights on screen the renderer steps through
