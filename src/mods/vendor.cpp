@@ -135,12 +135,48 @@ SNO CainSNO()
 }
 
 // New Tristram in the story, and the same town in adventure mode.
-bool InTown(const ActorCommonData & tACD)
+bool InNewTristram(const ActorCommonData & tACD)
 {
     static SNO snoStory = SNOFileLookupGUID(gptGroupDefLevelArea->GetGroup(), "A1_trOUT_NewTristram");
     static SNO snoAdventure = SNOFileLookupGUID(gptGroupDefLevelArea->GetGroup(), "A1_Tristram_Adventure_Mode_Hub");
     SNO snoArea = ACDGetLevelArea(tACD);
     return snoArea == snoStory || snoArea == snoAdventure;
+}
+
+// The hideout (src/mods/hideout.cpp, issue 409), where the builder can put Cain down as a
+// station. Its level area is added to the game's files as it starts, in builds with Loose
+// Files, so this asks by name each time until it is there.
+bool InHideout(const ActorCommonData & tACD)
+{
+    static SNO snoHideout = SNO_NONE;
+    if (snoHideout == SNO_NONE)
+    {
+        snoHideout = SNOFileLookupGUID(gptGroupDefLevelArea->GetGroup(), "A1_D3Mod_Hideout");
+    }
+    SNO snoArea = ACDGetLevelArea(tACD);
+    return snoHideout != SNO_NONE && snoArea == snoHideout;
+}
+
+// Where Cain trades: New Tristram, or the hideout when he has been placed there.
+bool InTown(const ActorCommonData & tACD)
+{
+    return InNewTristram(tACD) || InHideout(tACD);
+}
+
+// A Cain in this world who stands where he trades: in New Tristram the story's own Cain can
+// be in the same world but elsewhere (his house), and he is not the one.
+ActorCommonData * FindCain(SWorldID idWorld)
+{
+    ACDIterator tIt;
+    while (ActorCommonDataIterate(tIt))
+    {
+        ActorCommonData * ptACD = tIt.ptElement;
+        if (ptACD && ptACD->snoActor == CainSNO() && ptACD->tLocation.tWorldLocation.idSWorld == idWorld && InTown(*ptACD))
+        {
+            return ptACD;
+        }
+    }
+    return NULL;
 }
 
 // Where Cain stands, from the town's waypoint, in world units: -y is up and to the left on
@@ -169,11 +205,13 @@ ACDID Spawn(SNO snoActor, const ActorCommonData & tACDNear, float flDX, float fl
     return idActor != ACTORID_INVALID ? ACDFindByActor(idActor) : ACDID_INVALID;
 }
 
-// Cain stands near New Tristram's waypoint whenever a hero is in town.
+// Cain stands near New Tristram's waypoint whenever a hero is in town, and trades in the
+// hideout too when the builder has put him there.
 ActorCommonData * Cain(ActorCommonData & tACDHero)
 {
+    SWorldID idWorld = tACDHero.tLocation.tWorldLocation.idSWorld;
     ActorCommonData * ptCain = ACDTryToGet(gCain);
-    if (ptCain && ptCain->snoActor == CainSNO())
+    if (ptCain && ptCain->snoActor == CainSNO() && ptCain->tLocation.tWorldLocation.idSWorld == idWorld)
     {
         return ptCain;
     }
@@ -182,13 +220,12 @@ ActorCommonData * Cain(ActorCommonData & tACDHero)
     {
         return NULL;
     }
-    SWorldID idWorld = tACDHero.tLocation.tWorldLocation.idSWorld;
     SNO snoCain = CainSNO();
-    if (ActorCommonData * ptExisting = FindInWorld(snoCain, idWorld))
+    if (ActorCommonData * ptExisting = FindCain(idWorld))
     {
         gCain = ptExisting->id;
     }
-    else
+    else if (InNewTristram(tACDHero))
     {
         ActorCommonData * ptWaypoint = FindInWorld(SNOFileLookupGUID(ACTOR_SNO, "Waypoint_Town"), idWorld);
         if (!ptWaypoint)

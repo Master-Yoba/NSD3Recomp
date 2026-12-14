@@ -79,6 +79,10 @@ The first layout has all of these. Each can be moved or taken away in the builde
 Tyrael was added after the first trial. If you made a layout before that, place him from the
 builder's **Stations**.
 
+**Deckard Cain (gems)** is not in the first layout: place him from the builder's **Stations**.
+With **Deckard Cain's gems** on (Mods: Gameplay) he sells the mod's gems there, as he does
+in New Tristram. With it off he only stands there.
+
 ## The builder
 
 Use the burning machine in the middle of the court, labelled **Hideout Builder**. **Hideout
