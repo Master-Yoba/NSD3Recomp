@@ -84,6 +84,10 @@ bool D3ModPcControlsOn();            // src/mods/pc_controls.cpp
 bool D3ModHideoutBuilderMouse(int nType, int nButton, int nWheel, int nX, int nY) __attribute__((weak));  // src/mods/hideout_builder.cpp
 
 bool D3ModGameScreenOpen();  // src/mods/pc_controls.cpp
+int D3ModScreenTabs(int * pnCurrent);  // ConsoleScreenManager.cpp's patch
+namespace Console { namespace Screens {  // X/Client/UserInterface/Console/ConsoleScreenManager.cpp
+void OpenNextScreen(int32 nControllerOpening, BOOL fSkipTransition);
+void OpenPreviousScreen(int32 nControllerOpening, BOOL fSkipTransition); } }
 
 namespace {
 
@@ -290,6 +294,69 @@ struct ButtonClick : UIButton {
     static void (UIButton::*Function())(UIAttributeType, const BOOL) { return &ButtonClick::sRunOnClickFunction; }
 };
 
+// The tabs at the top of a screen set (INVENTORY, SKILLS, ...) are buttons with names and no
+// action of their own; the controller steps through them with the shoulder buttons. A click on
+// one goes to its screen: the tab's place in its row (the buttons of the same height and line,
+// left to right) is the place of the screen among the set's enabled screens. Returns whether
+// the button was such a tab.
+bool ClickTab(UIButton & tTab)
+{
+    LPCSTR szText = tTab.GetText().GetText();
+    if (!szText || !szText[0] || strchr(szText, '{'))
+    {
+        return false;
+    }
+    int nCurrent = -1;
+    const int nScreens = D3ModScreenTabs(&nCurrent);
+    if (nScreens < 2 || nCurrent < 0)
+    {
+        return false;
+    }
+    const Rect2D & rTab = tTab.GetWindowRect();
+    int nCount = 0, nPlace = 0;
+    POS pos = UIGet().pmapElements->GetStartAssoc();
+    while (pos)
+    {
+        uint64 nID;
+        UIControl * pControl;
+        UIGet().pmapElements->GetNextAssoc(pos, nID, pControl);
+        if (pControl == NULL || !pControl->IsType(UIT_BUTTON) || !pControl->IsActive())
+        {
+            continue;
+        }
+        UIButton & tButton = static_cast<UIButton &>(*pControl);
+        const Rect2D & r = tButton.GetWindowRect();
+        LPCSTR szOther = tButton.GetText().GetText();
+        if (fabsf(r.top - rTab.top) > 2.0f || fabsf(r.bottom - rTab.bottom) > 2.0f || !szOther || !szOther[0] ||
+            strchr(szOther, '{') || tButton.GetUIAction() != -1)
+        {
+            continue;
+        }
+        nCount++;
+        if (r.left < rTab.left)
+        {
+            nPlace++;
+        }
+    }
+    if (Trace())
+    {
+        fprintf(stderr, "mouse: tab \"%s\" %d of %d, screen %d of %d\n", szText, nPlace, nCount, nCurrent, nScreens);
+    }
+    if (nCount != nScreens)
+    {
+        return false;
+    }
+    for (int i = nCurrent; i < nPlace; i++)
+    {
+        Console::Screens::OpenNextScreen(0, TRUE);
+    }
+    for (int i = nCurrent; i > nPlace; i--)
+    {
+        Console::Screens::OpenPreviousScreen(0, TRUE);
+    }
+    return true;
+}
+
 // Presses a button the way the controller would. Returns whether it was a button.
 bool PressButtonAt(const IVector2D & point)
 {
@@ -301,6 +368,10 @@ bool PressButtonAt(const IVector2D & point)
     if (Trace())
     {
         fprintf(stderr, "mouse: button \"%s\" action %d\n", ptButton->GetText().GetText(), ptButton->GetUIAction());
+    }
+    if (ptButton->GetUIAction() == -1 && ClickTab(*ptButton))
+    {
+        return true;
     }
     if (ptButton->GetUIAction() == -1)
     {
@@ -694,15 +765,26 @@ const char * D3ModMouseBindWord(int nButton)
 }
 
 // For the console screens' patches (RingWrapper.cpp's): whether the left button was clicked
-// on the control id in the last update. True once per click.
-bool D3ModMouseClickIn(const UIID & id)
+// on the control id in the last update. True once per click (D3ModMouseClickOver: without
+// using the click up).
+static bool ClickOver(const UIID & id)
 {
     if (!gbClickPending || id == GetUIIDNone() || !UI_TestID(id))
     {
         return false;
     }
     UIControl & tControl = UI_GetControlFromID(id);
-    if (!tControl.IsType(UIT_WINDOW) || !tControl.IsActive() || !static_cast<UIWindow &>(tControl).IsInside(gClickPoint))
+    return tControl.IsType(UIT_WINDOW) && tControl.IsActive() && static_cast<UIWindow &>(tControl).IsInside(gClickPoint);
+}
+
+bool D3ModMouseClickOver(const UIID & id)
+{
+    return ClickOver(id);
+}
+
+bool D3ModMouseClickIn(const UIID & id)
+{
+    if (!ClickOver(id))
     {
         return false;
     }

@@ -62,3 +62,36 @@ extern "C" void D3ModCornerRefresh();
     Console::Screens::ShowButtonLegend( FALSE );
     D3ModCornerRefresh();
 @@ end
+
+# Mouse (src/mods/mouse.cpp, issue 116): a click on a tab at the top of a screen set (Inventory,
+# Skills, ...) goes to that screen. IsScreenEnabled is declared in the header but has no body in
+# the decomp; D3ModScreenTabs gives the enabled screens' count and the current one's place.
+@@ patch mod
+@@ find
+ConsoleScreenManagerData * gptScreenManagerData;
+@@ replace
+ConsoleScreenManagerData * gptScreenManagerData;
+
+BOOL Console::ScreenSet::IsScreenEnabled(const int32 nScreenIndex) const
+{
+    return nScreenIndex >= 0 && nScreenIndex < GetNumScreens() && m_arScreens[nScreenIndex].bEnabled;
+}
+
+int D3ModScreenTabs(int * pnCurrent)
+{
+    *pnCurrent = -1;
+    if (gptScreenManagerData == NULL || gptScreenManagerData->m_ptCurrentScreenSet == NULL)
+        return 0;
+    const Console::ScreenSet & tSet = *gptScreenManagerData->m_ptCurrentScreenSet;
+    int nCount = 0;
+    for (int32 i = 0; i < tSet.GetNumScreens(); i++)
+    {
+        if (!tSet.IsScreenEnabled(i))
+            continue;
+        if (i == tSet.GetCurrentScreen())
+            *pnCurrent = nCount;
+        nCount++;
+    }
+    return nCount;
+}
+@@ end
