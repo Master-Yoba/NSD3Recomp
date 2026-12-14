@@ -82,7 +82,7 @@ corruption and the developer keys.
   distance. Keys: hold **=** (or keypad +) to zoom in and **-** (or keypad -) to zoom out;
   Mods > Keyboard and Mouse changes them. The mouse wheel zooms too. On a controller, hold
   **L3** (the left stick pressed in) and push the right stick up to zoom in, down to zoom out;
-  the **Zoom With Controller** row (setting `zoom_button`) picks L3 with the right stick, R3
+  the **Zoom with Controller** row (setting `zoom_button`) picks L3 with the right stick, R3
   with the left stick, or off. The zoom is kept for the next start (setting `camera_zoom`);
   choosing a **Camera Distance** puts it back to that distance. The chase camera follows it.
 - `-DD3_MOD_CHASE_CAMERA=1`: F4 switches to a chase camera behind and above the hero (a

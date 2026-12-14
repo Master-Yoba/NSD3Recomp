@@ -395,7 +395,7 @@ void sKeysLabel(int32 nRow, CRefString & sText)
     CRefString sName;
     if (sgarKeysPad[nRow] == -2)
     {
-        sName = nRow == KEYS_KEYS - 2 ? "Zoom camera in" : "Zoom camera out";
+        sName = nRow == KEYS_KEYS - 2 ? "Move camera closer" : "Move camera further";
     }
     else if (sgarKeysPad[nRow] < 0)
     {

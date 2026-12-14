@@ -390,7 +390,7 @@ static const char * const kD3ModGameplayRows[][3] = {
      "Switch cheat codes from cheats/codes.txt or cheats/codes/ in the save folder. See codes-status.txt."},
     {"Camera distance", "set camera_distance 1|1.25|1.5|2",
      "Moves the camera further from the hero, to see more. Zooming while playing starts from it again."},
-    {"Zoom with controller", "set zoom_button -1=hold L3, right stick|2=hold R3, left stick|0=off",
+    {"Zoom with controller", "set zoom_button -1=L3 + right stick|2=R3 + left stick|0=off",
      "While playing, hold the stick press and push the other stick up to zoom in, down to zoom out. Keys: = and -, or the mouse wheel."},
     {"Chase camera on F4", "on chase_camera",
      "F4 switches to a camera behind and above the hero, and back."},

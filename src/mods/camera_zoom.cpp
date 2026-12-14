@@ -28,7 +28,7 @@ namespace {
 
 const float kMin = 0.5f;           // the closest, times the game's own distance
 const float kMax = 2.5f;           // the furthest: past it the fog and unloaded edges show
-const float kRate = 0.9f;          // held: the distance changes by e^(this) a second
+const float kRate = 0.6f;          // held: the distance changes by e^(this) a second
 const float kWheelStep = 1.1f;     // a wheel notch: this many times further or closer
 const double kSaveAfter = 1.0;     // seconds without a change before camera_zoom is saved
 
