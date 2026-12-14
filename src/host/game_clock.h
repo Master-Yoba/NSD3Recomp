@@ -12,6 +12,9 @@ unsigned long long d3_game_clock(unsigned long long now, unsigned long long smoo
 // From sClientCheckClock (X/Client/CGame.cpp): the predicted server time is <error> ticks off
 // after <ticks> client ticks.
 void d3_game_clock_check(float error, unsigned ticks);
+// With the frame log on, a "clock: burst" line for each half second or more in which the world
+// moved more than 1.2 times as fast as time (game_clock.cpp). frame_log.cpp turns it on and off.
+void d3_game_clock_log(int on);
 // The <error> of the last d3_game_clock_check. Main thread.
 float d3_game_clock_gap(void);
 // The frame log's "clock:" line for the frames since the last call, without a newline; 0 when
