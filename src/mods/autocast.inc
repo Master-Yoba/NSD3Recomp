@@ -60,6 +60,19 @@ D3AutoState sgtD3Auto[kD3AutoPlayers][kD3AutoSlots];
 uint32 sgdwD3AutoRecallUntil[kD3AutoPlayers];
 BOOL sgbD3AutoRecallSeen[kD3AutoPlayers];
 
+// The client tick seen last. The client's ticks start again from 0 in every game, so after
+// leaving to the main menu (to reset bounties, say) the next game's ticks are behind the
+// waits saved in the last one: without a reset, auto-cast stays quiet until the new game
+// catches up, which can be many minutes (issue #313).
+uint32 sgdwD3AutoLastTick;
+
+void sD3AutoReset()
+{
+    memset(sgtD3Auto, 0, sizeof sgtD3Auto);
+    memset(sgdwD3AutoRecallUntil, 0, sizeof sgdwD3AutoRecallUntil);
+    memset(sgbD3AutoRecallSeen, 0, sizeof sgbD3AutoRecallSeen);
+}
+
 struct D3AutoSettings
 {
     unsigned nGeneration;
@@ -100,7 +113,7 @@ const D3AutoSettings & sD3AutoSettings()
         tSettings.dwEveryTicks = (uint32)(flEvery * 60.0f + 0.5f);
         tSettings.bTown = d3_mod_on("autocast_town");
         // A changed setting gives every slot a fresh start (and a buff-less skill another go).
-        memset(sgtD3Auto, 0, sizeof sgtD3Auto);
+        sD3AutoReset();
     }
     return tSettings;
 }
@@ -141,6 +154,11 @@ uint32 sD3AutoBuffLeft(SNO snoPower, const Player * ptPlayer, const ActorCommonD
 void sD3ModAutoCast(Player * ptPlayer)
 {
     const D3AutoSettings & tSettings = sD3AutoSettings();
+    // A new game (its ticks went back): drop every wait and timer saved in the last one.
+    const uint32 dwTick = CGameGetClientTicks();
+    if (dwTick < sgdwD3AutoLastTick)
+        sD3AutoReset();
+    sgdwD3AutoLastTick = dwTick;
     if (!tSettings.bAny || !ptPlayer)
         return;
     const int32 nPlayer = ptPlayer->nPlayerIndex;
@@ -160,7 +178,7 @@ void sD3ModAutoCast(Player * ptPlayer)
     // Channelling (Whirlwind, Strafe): asked for as a held button asks, and the game decides.
     const BOOL bChannelling = ptPlayer->tClientInfo.snoCurrentChannelledPower != SNO_NONE;
 
-    const uint32 dwNow = CGameGetClientTicks();
+    const uint32 dwNow = dwTick;
     const SNO snoRecall = GlobalSNOGet(GLOBALSNO_POWERS_USE_STONE_OF_RECALL);
     const BOOL bRecall = ptPlayer->tClientInfo.snoCurrentPower == snoRecall || ptPlayer->tClientInfo.snoCurrentAnimPower == snoRecall;
     if (bRecall && !sgbD3AutoRecallSeen[nPlayer])
