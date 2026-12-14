@@ -100,6 +100,7 @@ IVector2D gPoint(0, 0);
 // and lists); cleared at the next update.
 IVector2D gClickPoint(0, 0);
 bool gbClickPending = false;
+UIID gidLastPicture((uint64)-1);  // the picture button clicked before, see D3ModMouseUpdate
 UIID gidDeferredButton((uint64)-1);  // GetUIIDNone's value; a picture button clicked last update, see PressButtonAt
 
 // What each mouse button does in a game (by D3_MOUSE_*): walk, nothing, or hold a pad button.
@@ -839,7 +840,18 @@ void D3ModMouseUpdate()
         UIControl & tControl = UI_GetControlFromID(gidDeferredButton);
         if (tControl.IsType(UIT_BUTTON) && tControl.IsActive())
         {
+            // The first click on an item selects it; a second click on the same one does what
+            // A does to it (equip, buy, craft), as the console's A on the selected item.
             RunClick(static_cast<UIButton &>(tControl));
+            if (gidDeferredButton == gidLastPicture)
+            {
+                d3_pad_tap(D3_PAD_A, kTapMilliseconds);
+                gidLastPicture = GetUIIDNone();
+            }
+            else
+            {
+                gidLastPicture = gidDeferredButton;
+            }
         }
     }
     if (Trace() && gidDeferredButton != GetUIIDNone())
@@ -907,6 +919,24 @@ void D3ModMouseUpdate()
                     if (Trace())
                     {
                         TraceControlsAt(gPoint);
+                    }
+                }
+                // The right button on a screen's item (a picture button) selects it and does what
+                // A does to it at once, as the PC's right click equips or buys.
+                if (e.button == D3_MOUSE_RIGHT && !InWorld())
+                {
+                    UIButton * ptPicture = ButtonAt(gPoint);
+                    LPCSTR szPicture = ptPicture ? ptPicture->GetText().GetText() : NULL;
+                    if (ptPicture && ptPicture->GetUIAction() == -1 && (!szPicture || !szPicture[0]))
+                    {
+                        RunClick(*ptPicture);
+                        d3_pad_tap(D3_PAD_A, kTapMilliseconds);
+                        gidLastPicture = GetUIIDNone();
+                        if (Trace())
+                        {
+                            fprintf(stderr, "mouse: right click on a picture button presses A\n");
+                        }
+                        break;
                     }
                 }
                 // The left button clicks menus first; the others leave the HUD's buttons alone.
