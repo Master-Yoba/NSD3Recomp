@@ -83,7 +83,7 @@ void main()
         // Stopping short of the light: what holds it (a hand round a torch, the hero's whole body
         // under their own light) is not taken to block it, or a hero would darken the ground all
         // round them.
-        float reach = min(len - (p.light[i].w < 0.0 ? 10.0 : 3.0), p.reach.x);
+        float reach = min(len - (p.light[i].w < 0.0 ? 5.0 : 3.0), p.reach.x);
         if (reach < 0.5) continue;
         float blocked = 0.0;
         for (int s = 0; s < kSteps; s++)

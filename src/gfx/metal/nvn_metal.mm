@@ -3706,7 +3706,7 @@ const char * kShadowSource =
     "        float3 share = p.color[i].rgb * ((boost > 1.0 ? atten : atten * atten) * facing * boost);\n"
     "        if (max(share.r, max(share.g, share.b)) < 0.02) continue;\n"
     "        float3 start = P0 + N * (0.02 * P0.z + 0.1);\n"
-    "        float reach = min(len - (p.light[i].w < 0.0 ? 10.0 : 3.0), p.reach.x);\n"   // short of the light: not the hand round a torch, nor the hero under their own (negative radius)
+    "        float reach = min(len - (p.light[i].w < 0.0 ? 5.0 : 3.0), p.reach.x);\n"   // short of the light: not the hand round a torch, nor the hero under their own (negative radius)
     "        if (reach < 0.5) continue;\n"
     "        float blocked = 0.0;\n"
     "        for (int s = 0; s < kSteps; s++) {\n"
