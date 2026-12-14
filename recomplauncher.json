@@ -196,6 +196,14 @@
       "defaults": { "mouse": "0" }
     },
     {
+      "id": "hide_cursor", "label": "Hide mouse pointer", "group": "Controls", "help": "Hides the mouse pointer while you play with a controller. It comes back when the mouse moves.",
+      "choices": [
+        { "label": "Off", "set": { "hide_cursor": "0" } },
+        { "label": "On", "set": { "hide_cursor": "1" } }
+      ],
+      "defaults": { "hide_cursor": "0" }
+    },
+    {
       "id": "stick_dead", "label": "Stick dead zone", "group": "Controls", "help": "How far a controller's stick must move before it counts, as a share of full tilt. Off leaves it to the controller.",
       "choices": [
         { "label": "Off", "set": { "stick_dead": "0" } },

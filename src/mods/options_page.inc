@@ -308,11 +308,13 @@ void sControlsDescription(int32 nRow, CRefString & sText)
 // "Mods: Keyboard and mouse". The keyboard is player 1's controller: a row for each way it
 // pushes a stick and each button it presses, showing its keys; A on one waits for the next
 // key pressed, which becomes its key (src/host/keys.cpp). Then "Use the mouse" (the Mouse
-// setting, as on Mods: Gameplay), what each mouse button does in a game, and a reset. First of
-// all, "PC-style controls and HUD" (setting pc_controls, src/mods/pc_controls.cpp).
+// setting, as on Mods: Gameplay), what each mouse button does in a game, "Hide mouse pointer"
+// (setting hide_cursor, issue #399: src/host/window.cpp hides the pointer once a controller
+// is used) and a reset. First of all, "PC-style controls and HUD" (setting pc_controls,
+// src/mods/pc_controls.cpp).
 enum {
     KEYS_KEY = 0, KEYS_KEYS = 24,  // rows 0 to 23: window.h's D3_KEY_ROWS, in its order
-    KEYS_PC_ON = 29, KEYS_MOUSE_ON = 30, KEYS_MOUSE = 31, KEYS_MOUSE_BUTTONS = 5, KEYS_RESET = 40
+    KEYS_PC_ON = 29, KEYS_MOUSE_ON = 30, KEYS_MOUSE = 31, KEYS_MOUSE_BUTTONS = 5, KEYS_HIDE_CURSOR = 36, KEYS_RESET = 40
 };
 // The mouse rows' buttons, by D3_MOUSE_* (left, middle, right, back, forward).
 const int32 sgarKeysMouseButton[KEYS_MOUSE_BUTTONS] = {0, 2, 1, 3, 4};
@@ -323,7 +325,7 @@ time_t sgtKeysReset;  // when the reset row was pressed once
 int32 sKeysRow(int32 nOptionID)
 {
     const int32 n = nOptionID - MOD_ROW - PAGE_KEYS * 100;
-    return (n >= KEYS_KEY && n < KEYS_KEYS) || n == KEYS_PC_ON || n == KEYS_MOUSE_ON || (n >= KEYS_MOUSE && n < KEYS_MOUSE + KEYS_MOUSE_BUTTONS) || n == KEYS_RESET ? n : -1;
+    return (n >= KEYS_KEY && n < KEYS_KEYS) || n == KEYS_PC_ON || n == KEYS_MOUSE_ON || (n >= KEYS_MOUSE && n < KEYS_MOUSE + KEYS_MOUSE_BUTTONS) || n == KEYS_HIDE_CURSOR || n == KEYS_RESET ? n : -1;
 }
 
 // A key row's pad button (D3_PAD_*: A, B, X, Y, L3, R3, L, R, ZL, ZR, Plus, Minus, Left, Up,
@@ -377,6 +379,11 @@ void sKeysLabel(int32 nRow, CRefString & sText)
     if (nRow >= KEYS_MOUSE && nRow < KEYS_MOUSE + KEYS_MOUSE_BUTTONS)
     {
         sText = sgarKeysMouseLabel[nRow - KEYS_MOUSE];
+        return;
+    }
+    if (nRow == KEYS_HIDE_CURSOR)
+    {
+        sText = "Hide mouse pointer";
         return;
     }
     if (nRow == KEYS_RESET)
@@ -462,6 +469,11 @@ void sKeysDescription(int32 nRow, CRefString & sText)
         {
             sText.Format("%sWhat holding it does in a game: walk to the pointer, nothing, or a controller button.", szOff);
         }
+        return;
+    }
+    if (nRow == KEYS_HIDE_CURSOR)
+    {
+        sText = "Hides the mouse pointer while you play with a controller. It comes back as soon as the mouse moves or clicks.";
         return;
     }
     if (nRow == KEYS_RESET)
@@ -735,10 +747,11 @@ void sFillList(int32 nPage)
             }
             const bool bMouse = i >= KEYS_MOUSE && i < KEYS_MOUSE + KEYS_MOUSE_BUTTONS;
             Selection tSelection;
-            tSelection.Initialize(i == KEYS_MOUSE_ON ? CHECKBOX : bMouse ? SELECTOR : TEXT, "", "", (OptionID)(MOD_ROW + nPage * 100 + i));
+            const bool bCheckbox = i == KEYS_MOUSE_ON || i == KEYS_HIDE_CURSOR;
+            tSelection.Initialize(bCheckbox ? CHECKBOX : bMouse ? SELECTOR : TEXT, "", "", (OptionID)(MOD_ROW + nPage * 100 + i));
             sKeysLabel(i, tSelection.m_sDisplayText);
             sTitleCase(tSelection.m_sDisplayText);
-            tSelection.m_bChecked = i == KEYS_MOUSE_ON && d3_mod_on("mouse");
+            tSelection.m_bChecked = (i == KEYS_MOUSE_ON && d3_mod_on("mouse")) || (i == KEYS_HIDE_CURSOR && d3_mod_on("hide_cursor"));
             tList.push_back(tSelection);
         }
         return;
@@ -1198,6 +1211,14 @@ void D3ModOptionsToggled(Selection & tSelection, UICheckBox & tCheckbox)
         const bool bOn = tCheckbox.IsChecked() != FALSE;
         d3_mod_set("mouse", bOn ? "1" : "0");
         fprintf(stderr, "options: mouse %s\n", bOn ? "on" : "off");
+        sRefresh(tSelection);
+        return;
+    }
+    if (sKeysRow(tSelection.m_eOptionID) == KEYS_HIDE_CURSOR)
+    {
+        const bool bOn = tCheckbox.IsChecked() != FALSE;
+        d3_mod_set("hide_cursor", bOn ? "1" : "0");
+        fprintf(stderr, "options: hide_cursor %s\n", bOn ? "on" : "off");
         sRefresh(tSelection);
         return;
     }
