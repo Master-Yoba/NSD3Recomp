@@ -7,7 +7,67 @@ own computer from their Switch copy; iOS is sideload only and will never be on t
 as it is.
 
 
-## Latest release: v0.4.61
+## Latest release: v0.4.62
+
+Released on 2026-12-14. New since v0.4.61:
+
+- **Fix: Switch data crashed in Chinese, Japanese or Korean**
+  ([#413](https://github.com/loremipsum1077/NSD3Recomp/pull/413), for
+  [#412](https://github.com/loremipsum1077/NSD3Recomp/issues/412)). With the text language set to
+  Simplified or Traditional Chinese, Japanese or Korean, the game crashed about 14 seconds after
+  start (since v0.4.56). The game now waits for its fonts before it builds its menus.
+- **Fix: setup stopped with "Access is denied" on Windows**
+  ([#408](https://github.com/loremipsum1077/NSD3Recomp/pull/408), for
+  [#406](https://github.com/loremipsum1077/NSD3Recomp/issues/406)). When an old `d3.exe` was
+  still running or stuck closing, setup couldn't delete it and stopped. It now moves the file
+  aside and clears it at the next setup.
+- **Loot Filter page and legendary wishlist**
+  ([#411](https://github.com/loremipsum1077/NSD3Recomp/pull/411), for
+  [#404](https://github.com/loremipsum1077/NSD3Recomp/issues/404)). New Mods > Loot Filter page
+  (also on the F10 overlay): for each rarity, from grey to primal, choose Leave, Pick Up or
+  Salvage. On the F10 overlay you can wishlist any legendary or set item, optionally ancient or
+  primal only and with the stats you want; wished-for items are always kept and a message shows
+  when one drops. The pick-up and auto salvage rows moved here from Gameplay. Guide:
+  docs/mods/LOOT-FILTER.md.
+- **Camera zoom while playing**
+  ([#419](https://github.com/loremipsum1077/NSD3Recomp/pull/419), for
+  [#414](https://github.com/loremipsum1077/NSD3Recomp/issues/414)). Hold `=` / `-` (rebindable),
+  turn the mouse wheel, or hold L3 and push the right stick up or down. The zoom goes from 0.5x
+  to 2.5x and is kept between starts. Choose the controller buttons with Zoom with Controller on
+  Mods > Gameplay.
+- **Hide Mouse Pointer**
+  ([#407](https://github.com/loremipsum1077/NSD3Recomp/pull/407), for
+  [#399](https://github.com/loremipsum1077/NSD3Recomp/issues/399)). On by default: the pointer
+  hides as soon as you use a controller and comes back when the mouse moves. Row on Mods >
+  Keyboard and Mouse.
+- **PC controls: keys in dialogs, scrolling and mouse pictures**
+  ([#410](https://github.com/loremipsum1077/NSD3Recomp/pull/410) and
+  [#420](https://github.com/loremipsum1077/NSD3Recomp/pull/420), for
+  [#116](https://github.com/loremipsum1077/NSD3Recomp/issues/116)). A left-clicked item now
+  shows its highlight frame. Dialogs and pop-ups show keys such as [Enter] and [Esc] instead of
+  pad buttons. The mouse wheel and the scroll arrows scroll long lists, so the game menu's last
+  entries can be reached. The skill bar shows mouse pictures under its last two slots. Still
+  open: a few hints for buttons with no key, and no drag and drop.
+- **Auto-cast Skills rows show each skill's button**
+  ([#415](https://github.com/loremipsum1077/NSD3Recomp/pull/415), for
+  [#313](https://github.com/loremipsum1077/NSD3Recomp/issues/313)), such as "Skill 2 R1",
+  following your button prompts and Controls remaps.
+- **Deckard Cain in the hideout**
+  ([#417](https://github.com/loremipsum1077/NSD3Recomp/pull/417), for
+  [#409](https://github.com/loremipsum1077/NSD3Recomp/issues/409)). The hideout builder's
+  Stations list has Deckard Cain (gems); with Deckard Cain's gems on, he sells them there too.
+- **Console bonus items from the other console**
+  ([#418](https://github.com/loremipsum1077/NSD3Recomp/pull/418), for
+  [#54](https://github.com/loremipsum1077/NSD3Recomp/issues/54)). With Console bonus items on,
+  PS4 data also gives the Switch bonus items (Cucco, wings, Triforce frame, Ganondorf plan, promo
+  amulet; the amiibo Portal Device only once setup added the Switch extras), and Switch data
+  gives the PlayStation items (Infernal Helm, wings, the PS3 promo items, Guise of the Colossi
+  plan). Each hero gets them once.
+- **Decomp:** 49 more matched functions and fixes (decomp PRs
+  [#232](https://github.com/loremipsum1077/NSDiablo3Decomp/pull/232) to
+  [#283](https://github.com/loremipsum1077/NSDiablo3Decomp/pull/283)).
+
+## v0.4.61
 
 Released on 2026-12-14. New since v0.4.60:
 
@@ -1569,7 +1629,7 @@ passes on a clean checkout, not before. Last reviewed 2026-12-05.
 | 5 | In game | Create a hero, enter the first area, move and fight | Done: campaign played into Act V, Adventure Mode and rifts work |
 | 6 | Sound | Music, effects and voice play | Done, with reverb and effects; no voice priorities |
 | 7 | Keeps progress | Saves and settings survive a restart | Done |
-| 8 | Release quality | A full act played without a crash; packaged for players | In progress: releases for every system, installable from RecompLauncher; v0.4.61 released |
+| 8 | Release quality | A full act played without a crash; packaged for players | In progress: releases for every system, installable from RecompLauncher; v0.4.62 released |
 | 9 | More platforms | Linux, then Windows, then phones and tablets | In progress: Windows plays; Linux and the Steam Deck draw in a container, not yet played on real hardware (the Linux setup in v0.4.2 and v0.4.3 was broken, [#27](https://github.com/loremipsum1077/NSD3Recomp/issues/27), fixed in v0.4.4); Android (beta) reaches hero creation in the emulator; iOS (beta, sideload only) runs on an iPhone 18 Pro |
 
 ## 0. Foundations
