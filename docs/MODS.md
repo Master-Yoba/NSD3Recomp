@@ -89,7 +89,7 @@ Every row explains itself in the box below the list while it is chosen (issue #5
 | [World and Events](mods/WORLD-AND-EVENTS.md) | Seasons offline and their rotation, events, the world boss, season themes, the Mystic in story order |
 | [Classes](mods/CLASSES.md) | One page per class with mods of its own: [Crusader](mods/classes/CRUSADER.md) |
 | [Controls](mods/CONTROLS.md) | Controller button layout for each player |
-| [Keyboard and Mouse](mods/KEYBOARD-AND-MOUSE.md) | Keys and mouse buttons |
+| [Keyboard and Mouse](mods/KEYBOARD-AND-MOUSE.md) | Keys and mouse buttons, hiding the mouse pointer |
 | [Accessibility](mods/ACCESSIBILITY.md) | No hit flash, the colour-blind filter |
 | [User Interface](mods/USER-INTERFACE.md) | Buff countdown, status, item labels, map overlay, menu wrap and the other HUD and menu rows |
 | [Auto-cast Skills](mods/AUTO-CAST-SKILLS.md) | Skills that cast by themselves |

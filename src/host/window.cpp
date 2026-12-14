@@ -90,6 +90,9 @@ d3_pad_state g_state;
 // What player one last played with: 1 the keyboard or mouse, 0 a controller, -1 nothing yet
 // (d3_input_last_keyboard). The PC controls mod shows key names on the HUD while it is 1.
 std::atomic<int> g_lastKeyboard{-1};
+// A controller was used since the mouse last moved or clicked: the Hide mouse pointer mod
+// (setting hide_cursor, issue #399; on by default) hides the pointer while it is set (FollowCursorHiding).
+std::atomic<bool> g_padSinceMouse{false};
 d3_pad_state g_others[kPlayers];  // players 2-4 (index 1-3), under g_lock
 char g_padKeys[kPlayers][80];     // each player's controller, d3_input_player_key; under g_lock
 int g_hotkeys;  // under g_lock
@@ -689,6 +692,7 @@ void Sample()
         if (padUsed)
         {
             g_lastKeyboard = 0;
+            g_padSinceMouse = true;
         }
         s.buttons |= c.buttons;
         s.leftX = Clamp(s.leftX + c.leftX);
@@ -715,6 +719,11 @@ void Sample()
         if (g_controllers[p])
         {
             AddController(g_controllers[p], others[p]);
+            const d3_pad_state & o = others[p];
+            if (o.buttons || abs(o.leftX) > 12000 || abs(o.leftY) > 12000 || abs(o.rightX) > 12000 || abs(o.rightY) > 12000)
+            {
+                g_padSinceMouse = true;
+            }
         }
     }
 
@@ -1053,6 +1062,37 @@ void FollowWindowedSetting()
     }
 }
 
+// The Hide mouse pointer mod (setting hide_cursor, issue #399): while it is on, the pointer
+// is hidden over the game's window once a controller is used, and shows again as soon as the
+// mouse moves or clicks. The F10 overlay menu always shows it. Once a frame, on the thread
+// that owns the window.
+void FollowCursorHiding()
+{
+#if TARGET_OS_IPHONE || defined(__ANDROID__)
+    return;   // no pointer
+#endif
+    static unsigned s_generation;
+    static bool s_looked, s_on;
+    const unsigned generation = d3_mod_generation();
+    if (!s_looked || generation != s_generation)
+    {
+        s_looked = true;
+        s_generation = generation;
+        s_on = d3_mod_on("hide_cursor") != 0;
+    }
+    static int s_hidden = -1;
+    const int hide = s_on && g_padSinceMouse.load() && !d3_overlay_is_open() ? 1 : 0;
+    if (hide != s_hidden)
+    {
+        // Only a change: the first frame with the mod off leaves the pointer as it is.
+        if (s_hidden >= 0 || hide)
+        {
+            SDL_ShowCursor(hide ? SDL_DISABLE : SDL_ENABLE);
+        }
+        s_hidden = hide;
+    }
+}
+
 #ifdef _WIN32
 // Something outside the game (a window tool, a script) resized the full-screen window: it
 // is put back to cover its display. Windows can otherwise leave a full-screen window at a
@@ -1261,6 +1301,7 @@ int d3_window_pump(void)
     if (g_window)
     {
         FollowWindowedSetting();
+        FollowCursorHiding();
     }
     SDL_Event e;
     while (SDL_PollEvent(&e))
@@ -1354,10 +1395,12 @@ int d3_window_pump(void)
             if (abs(e.motion.xrel) + abs(e.motion.yrel) > 3)
             {
                 g_lastKeyboard = 1;
+                g_padSinceMouse = false;
             }
             break;
         case SDL_MOUSEBUTTONDOWN:
         case SDL_MOUSEBUTTONUP:
+            g_padSinceMouse = false;
             if (d3_overlay_is_open())
             {
                 OverlayMouseMove(e.button.x, e.button.y);
