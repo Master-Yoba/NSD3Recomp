@@ -4,7 +4,7 @@
 @@ find
 csThis.transform.Set(csThis.wvLookFrom, csThis.wvLookAt, cgwvZAxis)
 @@ replace
-{ const float flModK = d3_mod_float("camera_distance", 1.0f); Vector3D wvModFrom = csThis.wvLookFrom; wvModFrom.x = csThis.wvLookAt.x + (csThis.wvLookFrom.x - csThis.wvLookAt.x) * flModK; wvModFrom.y = csThis.wvLookAt.y + (csThis.wvLookFrom.y - csThis.wvLookAt.y) * flModK; wvModFrom.z = csThis.wvLookAt.z + (csThis.wvLookFrom.z - csThis.wvLookAt.z) * flModK; csThis.transform.Set(wvModFrom, csThis.wvLookAt, cgwvZAxis); }
+{ float D3ModCameraDistance(); const float flModK = D3ModCameraDistance(); Vector3D wvModFrom = csThis.wvLookFrom; wvModFrom.x = csThis.wvLookAt.x + (csThis.wvLookFrom.x - csThis.wvLookAt.x) * flModK; wvModFrom.y = csThis.wvLookAt.y + (csThis.wvLookFrom.y - csThis.wvLookAt.y) * flModK; wvModFrom.z = csThis.wvLookAt.z + (csThis.wvLookFrom.z - csThis.wvLookAt.z) * flModK; csThis.transform.Set(wvModFrom, csThis.wvLookAt, cgwvZAxis); }
 @@ end
 
 @@ patch mod

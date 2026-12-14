@@ -30,6 +30,7 @@
 
 extern "C" int d3_hotkeys_take_mask(int mask);  // src/host/window.h
 Angle ACDGetYaw(ACDID idACD);                   // X/Common/ActorCommonData.cpp
+float D3ModCameraZoom();                         // src/mods/camera_zoom.cpp
 
 namespace {
 
@@ -128,7 +129,8 @@ void D3ModChaseCamera(CameraState & csThis)
     }
 
     const float flX = cosf(sgflYaw), flY = sinf(sgflYaw);
-    const Vector3D wvFrom(wpHero.x - flX * kBehind, wpHero.y - flY * kBehind, wpHero.z + kAbove);
+    const float flZoom = D3ModCameraZoom();  // zooming in and out (issue #414) moves it too
+    const Vector3D wvFrom(wpHero.x - flX * kBehind * flZoom, wpHero.y - flY * kBehind * flZoom, wpHero.z + kLookHeight + (kAbove - kLookHeight) * flZoom);
     const Vector3D wvAt(wpHero.x + flX * kLookAhead, wpHero.y + flY * kLookAhead, wpHero.z + kLookHeight);
     csThis.transform.Set(wvFrom, wvAt, cgwvZAxis);
 }

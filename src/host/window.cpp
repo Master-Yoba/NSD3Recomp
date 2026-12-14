@@ -50,6 +50,7 @@ extern "C" const char * d3_save_dir(void);  // src/nn/fs/fs.cpp
 extern "C" __attribute__((weak)) void d3_present_size(int * width, int * height);  // the renderer's
 // src/mods/map_overlay.cpp; weak, so programs built without the game's code link too.
 extern "C" __attribute__((weak)) int d3_map_overlay_in_play(void);
+extern "C" __attribute__((weak)) int d3_hud_in_play(void);
 
 // Where a picture of one size goes in a window of another: as large as fits with its shape
 // kept, in the middle (letterboxed or pillarboxed). A picture of no size fills the window.
@@ -102,6 +103,14 @@ bool MapOverlayInPlay()
 {
     return d3_map_overlay_in_play && d3_map_overlay_in_play();
 }
+
+// Camera zoom (issue #414, src/mods/camera_zoom.cpp reads it with d3_camera_zoom_input): the
+// zoom keys and the controller's zoom held, in thousandths (in positive), and wheel notches.
+std::atomic<int> g_zoomHeld{0};
+std::atomic<int> g_zoomWheel{0};
+// The controller's zoom moved while its stick click was held: the click is not the map
+// overlay's toggle then.
+bool g_zoomUsedClick;
 // d3_text_capture: typing goes to the game's text field, not the controller. Main thread.
 bool g_typing;
 std::vector<d3_text_event> g_typed;
@@ -673,9 +682,11 @@ void Sample()
     {
         waitForRelease = std::find(keys, keys + SDL_NUM_SCANCODES, 1) != keys + SDL_NUM_SCANCODES;
     }
+    int keyZoom = 0;
     if (!waitForRelease)
     {
         KeysSample(keys, s);
+        keyZoom = KeysZoom(keys);
     }
     if (std::find(keys, keys + SDL_NUM_SCANCODES, 1) != keys + SDL_NUM_SCANCODES)
     {
@@ -778,6 +789,42 @@ void Sample()
     s.rightX = Clamp(s.rightX + g_scriptRStickX);
     s.rightY = Clamp(s.rightY + g_scriptRStickY);
 
+    // The controller's camera zoom (setting zoom_button, issue #414): while a game is being
+    // played, holding the chosen stick click (1 or -1 L3, the default; 2 R3; 0 none) and pushing the other
+    // stick up or down zooms in or out, and the game doesn't see that stick meanwhile. Once
+    // it zoomed, the click is not the map overlay's toggle when let go. Both clicks together
+    // stay the Mods menu.
+    float padZoom = 0.0f;
+    {
+        static bool s_zooming;
+        int which = d3_mod_int("zoom_button", 1);
+        which = which == -1 ? 1 : which;  // the row's default choice (unset is the same)
+        const uint64_t sticks = (1ull << D3_PAD_STICK_L) | (1ull << D3_PAD_STICK_R);
+        const uint64_t hold = 1ull << (which == 2 ? D3_PAD_STICK_R : D3_PAD_STICK_L);
+        const bool held = (which == 1 || which == 2) && (s.buttons & sticks) == hold;
+        if (!held)
+        {
+            s_zooming = false;
+            g_zoomUsedClick = false;
+        }
+        else if (s_zooming || (d3_hud_in_play && d3_hud_in_play()))
+        {
+            int & y = which == 2 ? s.leftY : s.rightY;
+            int & x = which == 2 ? s.leftX : s.rightX;
+            if (abs(y) > 9000)
+            {
+                s_zooming = true;
+                g_zoomUsedClick = true;
+                padZoom = (abs(y) - 9000) / (32767.0f - 9000.0f) * (y > 0 ? 1.0f : -1.0f);
+            }
+            if (s_zooming)
+            {
+                x = y = 0;
+            }
+        }
+    }
+    g_zoomHeld = static_cast<int>(std::max(-1.0f, std::min(1.0f, keyZoom + padZoom)) * 1000.0f);
+
     // The map overlay's stick click (setting map_overlay_button: 1 L3, 2 R3; issue #293).
     // While a game is being played (not in a menu, where L3 and R3 have their own uses) the
     // game doesn't see that stick's click: it shows or hides the overlay when let go, unless
@@ -794,7 +841,7 @@ void Sample()
             {
                 s_spoiled = false;
             }
-            if (down && (s.buttons & other))
+            if (down && ((s.buttons & other) || g_zoomUsedClick))
             {
                 s_spoiled = true;
             }
@@ -1429,6 +1476,11 @@ int d3_window_pump(void)
                 int x = 0, y = 0;
                 SDL_GetMouseState(&x, &y);
                 QueueMouse(D3_MOUSE_WHEEL, 0, e.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -e.wheel.y : e.wheel.y, x, y);
+                // The camera zoom too (issue #414), while a game is being played.
+                if (d3_hud_in_play && d3_hud_in_play())
+                {
+                    g_zoomWheel += e.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -e.wheel.y : e.wheel.y;
+                }
             }
             break;
         case SDL_WINDOWEVENT:
@@ -1520,6 +1572,15 @@ int d3_hotkeys_take_mask(int mask)
 int d3_hotkeys_take(void)
 {
     return d3_hotkeys_take_mask(D3_HOTKEY_LEVEL_MAX | D3_HOTKEY_PARAGON | D3_HOTKEY_GOLD);
+}
+
+float d3_camera_zoom_input(int * wheel)
+{
+    if (wheel)
+    {
+        *wheel = g_zoomWheel.exchange(0);
+    }
+    return g_zoomHeld.load() / 1000.0f;
 }
 
 void d3_text_capture(int on)

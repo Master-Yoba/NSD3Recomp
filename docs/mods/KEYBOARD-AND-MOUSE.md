@@ -9,14 +9,16 @@ How settings are saved, restarts and `mods.txt`: [How mods work](SETTINGS.md).
 buttons. A row for each way the keys push the sticks and each controller button they press
 shows its keys; press accept on it, then the new key (Escape cancels, except on the B
 button's row; F1 to F12 stay hotkeys). A key another row had moves to the changed row's
-old key. **Use the mouse** is the Mouse setting; then the left, right, middle and two side
+old key. The last two rows, **Move Camera Closer** (= and keypad +) and **Move Camera Further** (- and
+keypad -), zoom the camera closer to or further from the hero while held (issue #414); the
+mouse wheel zooms too while playing, with or without Use the mouse. **Use the mouse** is the Mouse setting; then the left, right, middle and two side
 buttons each walk toward the pointer, do nothing, or hold a controller button in a game (a
 left click on a menu still clicks it). **Hide Mouse Pointer** (setting `hide_cursor`, issue
 #399; on by default) hides the mouse pointer over the game's window once you press a button or move a
 stick on a controller, and shows it again as soon as the mouse moves or clicks (the F10
 overlay menu always shows it); it works with or without Use the mouse.
 **Reset keys and mouse** (pressed twice) puts them
-back. Settings `keys` (the rows that differ, such as `a=f,b=escape+q,l3=none`, keys by
+back. Settings `keys` (the rows that differ, such as `a=f,b=escape+q,l3=none,zoomin=page_up`, keys by
 SDL's names in lower case with `_` for a space) and `mouse_buttons` (such as
 `left=walk,right=a,middle=x,back=none,forward=zr`). `src/host/keys.cpp`,
 `src/mods/mouse.cpp`.

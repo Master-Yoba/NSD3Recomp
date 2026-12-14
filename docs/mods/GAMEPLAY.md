@@ -77,6 +77,14 @@ corruption and the developer keys.
 
 - `-DD3_MOD_CAMERA_DISTANCE=1.5`: move the in-game camera to that multiple of its
   normal distance from the hero. Turn it off with `-DD3_MOD_CAMERA_DISTANCE=`.
+- Camera zoom (issue #414, `src/mods/camera_zoom.cpp`): while playing, the camera moves
+  closer to the hero or further away, from half to two and a half times the game's own
+  distance. Keys: hold **=** (or keypad +) to zoom in and **-** (or keypad -) to zoom out;
+  Mods > Keyboard and Mouse changes them. The mouse wheel zooms too. On a controller, hold
+  **L3** (the left stick pressed in) and push the right stick up to zoom in, down to zoom out;
+  the **Zoom with Controller** row (setting `zoom_button`) picks L3 with the right stick, R3
+  with the left stick, or off. The zoom is kept for the next start (setting `camera_zoom`);
+  choosing a **Camera Distance** puts it back to that distance. The chase camera follows it.
 - `-DD3_MOD_CHASE_CAMERA=1`: F4 switches to a chase camera behind and above the hero (a
   third-person view) and back; `D3_CHASE_CAMERA=1` starts with it on. It swings round
   behind the hero while they walk; the left stick already works through the screen, so up
