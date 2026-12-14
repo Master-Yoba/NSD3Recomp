@@ -46,6 +46,8 @@ namespace UIMap { BOOL IsOpen(); }                              // X/Client/User
 namespace Console { namespace Screens {                         // X/Client/UserInterface/Console/ConsoleScreenManager.cpp
 BOOL IsScreenManagerValid(); BOOL IsScreenSetOpen(); BOOL IsModalDialogVisible(); } }
 namespace UINPC { namespace Console { BOOL InteractMenuIsActive(); } }  // UIConsoleNPC.cpp
+namespace Controller {                                          // X/Client/Definitions/ControllerSchemeDefinition.cpp
+int32 GetButtonFromSlot(int32 nSlot, const Player * ptPlayer); int32 GetPotionButton(const Player * ptPlayer); }
 
 namespace {
 
@@ -176,35 +178,9 @@ bool D3ModPcControlsOn()
     return On();
 }
 
-// For D3ModSkillIconName (src/mods/controller_icons.cpp): with PC-style controls on, the text the skill bar shows for a binding the game names as
-// a picture ("{icon:button3}", "{icon:r1}"): the key or mouse button that presses it. False
-// leaves the picture.
-bool D3ModPcKeyLabel(const char * szIcon, CRefString & sLabel)
+// The key or mouse button that presses a pad button (PAD_*), as the HUD shows it.
+static bool PadLabel(int nPad, CRefString & sLabel)
 {
-    if (!szIcon || !On())
-    {
-        return false;
-    }
-    // The game's picture names, named the Xbox way, as its InputButton numbers.
-    static const struct { const char * szName; int nButton; } kIcons[] = {
-        {"button1", 0}, {"button2", 1}, {"button3", 2}, {"button4", 3},
-        {"l1", 4}, {"r1", 5}, {"l2", 6}, {"r2", 7}, {"right", 11},
-    };
-    const char * szName = strstr(szIcon, "{icon:");
-    if (!szName)
-    {
-        return false;
-    }
-    szName += 6;
-    const size_t nLength = strcspn(szName, ",}");
-    int nPad = -1;
-    for (const auto & t : kIcons)
-    {
-        if (strlen(t.szName) == nLength && strncasecmp(szName, t.szName, nLength) == 0)
-        {
-            nPad = PadOfGameButton(t.nButton);
-        }
-    }
     if (nPad < 0)
     {
         return false;
@@ -244,6 +220,52 @@ bool D3ModPcKeyLabel(const char * szIcon, CRefString & sLabel)
         return true;
     }
     return false;
+}
+
+// For D3ModSkillIconName (src/mods/controller_icons.cpp): with PC-style controls on, the text
+// for a binding the game names as a picture ("{icon:button3}", "{icon:r1}"): the key or mouse button that presses it. False
+// leaves the picture.
+bool D3ModPcKeyLabel(const char * szIcon, CRefString & sLabel)
+{
+    if (!szIcon || !On())
+    {
+        return false;
+    }
+    // The game's picture names, named the Xbox way, as its InputButton numbers.
+    static const struct { const char * szName; int nButton; } kIcons[] = {
+        {"button1", 0}, {"button2", 1}, {"button3", 2}, {"button4", 3},
+        {"l1", 4}, {"r1", 5}, {"l2", 6}, {"r2", 7}, {"right", 11},
+    };
+    const char * szName = strstr(szIcon, "{icon:");
+    if (!szName)
+    {
+        return false;
+    }
+    szName += 6;
+    const size_t nLength = strcspn(szName, ",}");
+    int nPad = -1;
+    for (const auto & t : kIcons)
+    {
+        if (strlen(t.szName) == nLength && strncasecmp(szName, t.szName, nLength) == 0)
+        {
+            nPad = PadOfGameButton(t.nButton);
+        }
+    }
+    return PadLabel(nPad, sLabel);
+}
+
+// For the skill bar and skills screen (UIConsoleHUD.cpp, UISkillsConsole.cpp patches), with
+// PC-style controls on: the key or mouse button for a skill slot's or the potion's button,
+// worked out from the button itself. The game's own name for it can't be used for this: from
+// the Switch's data it is the Switch's letter as text ("B", "ZL"), not a picture name.
+bool D3ModPcSlotLabel(int32 nSlot, const Player * ptPlayer, CRefString & sLabel)
+{
+    return On() && PadLabel(PadOfGameButton(Controller::GetButtonFromSlot(nSlot, ptPlayer)), sLabel);
+}
+
+bool D3ModPcPotionLabel(const Player * ptPlayer, CRefString & sLabel)
+{
+    return On() && PadLabel(PadOfGameButton(Controller::GetPotionButton(ptPlayer)), sLabel);
 }
 
 // The skill bar's and skills screen's binding text is sized for a button picture, and a key's

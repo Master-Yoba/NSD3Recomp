@@ -32,6 +32,9 @@ int D3ModTargetMarker();  // src/mods/target_marker.cpp
 extern "C" CRefString D3ModSkillIconName(const char *);
 void D3ModPcFitLabel(UIText & tText, const char * szText);  // src/mods/pc_controls.cpp
 bool D3ModPcSkillOrder();  // src/mods/pc_controls.cpp
+struct Player;
+bool D3ModPcSlotLabel(int32 nSlot, const Player * ptPlayer, CRefString & sLabel);  // src/mods/pc_controls.cpp
+bool D3ModPcPotionLabel(const Player * ptPlayer, CRefString & sLabel);  // src/mods/pc_controls.cpp
 SNO RActorGetLevelArea(RActorID idRActor);
 RActorID LocalPlayerRActorGet();
 CRefString LevelAreaGetLocalizedName(SNO snoLevelArea);
@@ -194,7 +197,8 @@ BOOL GameIsSoftPaused();
 @@ find
         tBinding.SetText(Controller::GetActionButtonIconName(eSkillButton, ptPlayer, TRUE).str(), FALSE);
 @@ replace
-        { const CRefString sD3Label = D3ModSkillIconName(Controller::GetActionButtonIconName(eSkillButton, ptPlayer, TRUE).str());
+        { CRefString sD3Label;
+          if (!D3ModPcSlotLabel(eSkillButton, ptPlayer, sD3Label)) sD3Label = D3ModSkillIconName(Controller::GetActionButtonIconName(eSkillButton, ptPlayer, TRUE).str());
           D3ModPcFitLabel(tBinding, sD3Label.str()); tBinding.SetText(sD3Label.str(), FALSE); }
 @@ end
 
@@ -202,7 +206,8 @@ BOOL GameIsSoftPaused();
 @@ find
         tPotionButtonText.SetText(sIconName.str(), FALSE);
 @@ replace
-        { const CRefString sD3Label = D3ModSkillIconName(sIconName.str());
+        { CRefString sD3Label;
+          if (!D3ModPcPotionLabel(ptPlayer, sD3Label)) sD3Label = D3ModSkillIconName(sIconName.str());
           D3ModPcFitLabel(tPotionButtonText, sD3Label.str()); tPotionButtonText.SetText(sD3Label.str(), FALSE); }
 @@ end
 
