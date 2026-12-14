@@ -1116,7 +1116,9 @@ void D3ModMouseUpdate()
                 {
                     gClickPoint = gPoint;
                     gbClickPending = true;
-                    if (Trace())
+                    // Only for clicks on a screen: a click on the world has dozens of windows
+                    // under it, and a line each slowed the game with the log on a slow drive.
+                    if (Trace() && !InWorld())
                     {
                         TraceControlsAt(gPoint);
                     }
