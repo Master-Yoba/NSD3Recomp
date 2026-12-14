@@ -105,6 +105,7 @@ bool gbClickPending = false;
 UIID gidLastPicture((uint64)-1);  // the picture button clicked before, see D3ModMouseUpdate
 UIID gidDeferredButton((uint64)-1);
 int gnPressAIn = 0;  // updates until a delayed A press, 0 for none
+UIID gidClickAgain((uint64)-1);  // a picture button to click again next update (see RunClick's callers)
   // GetUIIDNone's value; a picture button clicked last update, see PressButtonAt
 
 // What each mouse button does in a game (by D3_MOUSE_*): walk, nothing, or hold a pad button.
@@ -489,7 +490,7 @@ bool ClickUI()
     }
     if (nLegendPad >= 0)
     {
-        d3_pad_tap(nLegendPad, kTapMilliseconds);
+        d3_pad_tap(nLegendPad, 3 * kTapMilliseconds);
         return true;
     }
     if (PressButtonAt(gPoint))
@@ -852,6 +853,16 @@ bool D3ModMouseClickIn(const UIID & id)
 
 void D3ModMouseUpdate()
 {
+    // The second of an item's two clicks, an update after the first (see above).
+    if (gidClickAgain != GetUIIDNone() && UIReady() && UI_TestID(gidClickAgain))
+    {
+        UIControl & tAgain = UI_GetControlFromID(gidClickAgain);
+        if (tAgain.IsType(UIT_BUTTON) && tAgain.IsActive())
+        {
+            RunClick(static_cast<UIButton &>(tAgain));
+        }
+    }
+    gidClickAgain = GetUIIDNone();
     if (gbClickPending && gidDeferredButton != GetUIIDNone() && UIReady() && UI_TestID(gidDeferredButton))
     {
         UIControl & tControl = UI_GetControlFromID(gidDeferredButton);
@@ -859,13 +870,13 @@ void D3ModMouseUpdate()
         {
             // The first click on an item selects it; a second click on the same one does what
             // A does to it (equip, buy, craft), as the console's A on the selected item.
-            // Twice: the game's item takes two clicks to be selected (the first only reaches its
-            // view), so one click selects it.
+            // Twice, an update apart: the game's item takes two clicks to be selected (the first
+            // only reaches its view), so one click selects it.
             RunClick(static_cast<UIButton &>(tControl));
-            RunClick(static_cast<UIButton &>(tControl));
+            gidClickAgain = gidDeferredButton;
             if (gidDeferredButton == gidLastPicture)
             {
-                gnPressAIn = 2;
+                gnPressAIn = 3;
                 gidLastPicture = GetUIIDNone();
             }
             else
@@ -953,11 +964,11 @@ void D3ModMouseUpdate()
                     LPCSTR szPicture = ptPicture ? ptPicture->GetText().GetText() : NULL;
                     if (ptPicture && ptPicture->GetUIAction() == -1 && (!szPicture || !szPicture[0]))
                     {
-                        // The game's item takes two clicks to be selected (the first only reaches
-                        // its view); A is pressed an update later, once the selection has moved.
+                        // The game's item takes two clicks, an update apart, to be selected (the
+                        // first only reaches its view); A is pressed after, once it has moved.
                         RunClick(*ptPicture);
-                        RunClick(*ptPicture);
-                        gnPressAIn = 2;
+                        gidClickAgain = ptPicture->GetID();
+                        gnPressAIn = 3;
                         gidLastPicture = GetUIIDNone();
                         if (Trace())
                         {

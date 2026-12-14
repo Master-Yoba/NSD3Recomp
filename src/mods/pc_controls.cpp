@@ -45,7 +45,7 @@ int D3ModControlsButton(int nController, int nWhat, int nDefault);  // src/mods/
 const char * D3ModMouseBindWord(int nButton);                   // src/mods/mouse.cpp
 namespace UIMap { BOOL IsOpen(); }                              // X/Client/UserInterface/Interface/UIMap.cpp
 namespace Console { namespace Screens {                         // X/Client/UserInterface/Console/ConsoleScreenManager.cpp
-BOOL IsScreenManagerValid(); BOOL IsScreenSetOpen(); BOOL IsModalDialogVisible(); } }
+BOOL IsScreenManagerValid(); BOOL IsScreenSetOpen(); BOOL IsModalDialogVisible(); void UpdateButtonLegendText(); } }
 namespace UINPC { namespace Console { BOOL InteractMenuIsActive(); } }  // UIConsoleNPC.cpp
 namespace Controller {                                          // X/Client/Definitions/ControllerSchemeDefinition.cpp
 int32 GetButtonFromSlot(int32 nSlot, const Player * ptPlayer); int32 GetPotionButton(const Player * ptPlayer); }
@@ -132,6 +132,16 @@ bool D3ModGameScreenOpen()
 
 void D3ModPcControlsUpdate()
 {
+    // The console button legend names keys while the mod is on: redraw it when that changes.
+    static bool s_bWasOn = false;
+    if (On() != s_bWasOn)
+    {
+        s_bWasOn = On();
+        if (Console::Screens::IsScreenManagerValid())
+        {
+            Console::Screens::UpdateButtonLegendText();
+        }
+    }
     if (!On())
     {
         return;
