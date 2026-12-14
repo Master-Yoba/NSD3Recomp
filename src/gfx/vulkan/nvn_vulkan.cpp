@@ -1219,7 +1219,9 @@ bool Pass()
             da.resolveImageView = depth->attachView;
             da.resolveImageLayout = VK_IMAGE_LAYOUT_GENERAL;
         }
-        if (depth->msaa)
+        // A pass with one sample leaves the depth's multisampled picture current until it
+        // clears the depth or draws with depth or stencil writes (DrawElementsBaseVertex).
+        if (depth->msaa && (multisampled || g_depth->clearDepthPending || (depth->hasStencil && g_depth->clearStencilPending)))
         {
             depth->msaaFresh = multisampled;
         }
@@ -3984,6 +3986,17 @@ Image * CopyOf(Image * src, Image *& copy)
     return copy;
 }
 
+// Whether a draw with `d` on `depth` can change it: depth writes on, or a stencil operation other
+// than keep (StencilOp).
+bool DepthWrites(const DepthDesc & d, const Image * depth)
+{
+    auto changes = [](int op) { return op >= 2 && op <= 8; };
+    return (d.depthTest && d.depthWrite) ||
+           (depth->hasStencil && d.stencilTest &&
+            (changes(d.frontFail) || changes(d.frontDepthFail) || changes(d.frontPass) || changes(d.backFail) ||
+             changes(d.backDepthFail) || changes(d.backPass)));
+}
+
 void DrawElementsBaseVertex(void * cb, int primitive, int indexType, int count, uint64_t indices, int baseVertex)
 {
     (void)cb;
@@ -4257,6 +4270,15 @@ void DrawElementsBaseVertex(void * cb, int primitive, int indexType, int count, 
     {
         g_stats[kNoTarget]++;
         return;
+    }
+    // A pass with one sample on a depth target whose multisampled picture is current, such as
+    // the game's copies of the scene's colour (which keep the depth target set), leaves that
+    // picture current while it only reads the depth (issue 425). Marked stale here, the next
+    // passes on the scene drew with one sample against the depth's first sample: the outline
+    // round a highlighted monster or the hero then broke along the model's triangles.
+    if (g_passSamples == VK_SAMPLE_COUNT_1_BIT && depth && depth->msaa && depth->msaaFresh && DepthWrites(g_draw.depth, depth))
+    {
+        depth->msaaFresh = false;
     }
     VkCommandBuffer cmd = Cur().frameCmd;
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline->pipeline);
