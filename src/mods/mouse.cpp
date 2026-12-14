@@ -91,6 +91,10 @@ const int kTapMilliseconds = 100;
 const float kWalkDeadZonePixels = 24;  // closer to the hero than this, stand still
 
 IVector2D gPoint(0, 0);
+// The last left click, for D3ModMouseClickIn (screens that pick by other means than buttons
+// and lists); cleared at the next update.
+IVector2D gClickPoint(0, 0);
+bool gbClickPending = false;
 
 // What each mouse button does in a game (by D3_MOUSE_*): walk, nothing, or hold a pad button.
 enum { kMouseButtons = 5, BIND_SKILL6 = -4, BIND_ATTACK = -3, BIND_WALK = -2, BIND_NONE = -1 };
@@ -328,6 +332,28 @@ bool PressButtonAt(const IVector2D & point)
         }
     }
     return true;
+}
+
+// D3_MOUSE_TRACE: the active windows under a click, to find what a screen's parts are.
+void TraceControlsAt(const IVector2D & point)
+{
+    POS pos = UIGet().pmapElements->GetStartAssoc();
+    while (pos)
+    {
+        uint64 nID;
+        UIControl * pControl;
+        UIGet().pmapElements->GetNextAssoc(pos, nID, pControl);
+        if (pControl == NULL || !pControl->IsType(UIT_WINDOW) || !pControl->IsActive() ||
+            !static_cast<UIWindow &>(*pControl).IsInside(point))
+        {
+            continue;
+        }
+        const Rect2D & r = static_cast<UIWindow &>(*pControl).GetWindowRect();
+        fprintf(stderr, "mouse: under %d,%d id %016llx %s%s%s rect %.0f,%.0f-%.0f,%.0f\n", point.x, point.y,
+                (unsigned long long)nID, pControl->IsType(UIT_BUTTON) ? "button " : "",
+                pControl->IsType(UIT_CONSOLELISTBOX) ? "list " : "", pControl->CanAcceptControllerFocus() ? "focusable" : "",
+                r.left, r.top, r.right, r.bottom);
+    }
 }
 
 // Moves the selection or focus to what is under the pointer. Returns whether there was
@@ -667,8 +693,26 @@ const char * D3ModMouseBindWord(int nButton)
     return kBinds[Binds()[nButton]].szWord;
 }
 
+// For the console screens' patches (RingWrapper.cpp's): whether the left button was clicked
+// on the control id in the last update. True once per click.
+bool D3ModMouseClickIn(const UIID & id)
+{
+    if (!gbClickPending || id == GetUIIDNone() || !UI_TestID(id))
+    {
+        return false;
+    }
+    UIControl & tControl = UI_GetControlFromID(id);
+    if (!tControl.IsType(UIT_WINDOW) || !tControl.IsActive() || !static_cast<UIWindow &>(tControl).IsInside(gClickPoint))
+    {
+        return false;
+    }
+    gbClickPending = false;
+    return true;
+}
+
 void D3ModMouseUpdate()
 {
+    gbClickPending = false;
     if (!MouseOn())
     {
         return;
@@ -720,6 +764,15 @@ void D3ModMouseUpdate()
                 if (e.button < 0 || e.button >= kMouseButtons)
                 {
                     break;
+                }
+                if (e.button == D3_MOUSE_LEFT)
+                {
+                    gClickPoint = gPoint;
+                    gbClickPending = true;
+                    if (Trace())
+                    {
+                        TraceControlsAt(gPoint);
+                    }
                 }
                 // The left button clicks menus first; the others leave the HUD's buttons alone.
                 if (e.button == D3_MOUSE_LEFT ? !ClickUI() && InWorld() : InWorld() && ButtonAt(gPoint) == NULL)
