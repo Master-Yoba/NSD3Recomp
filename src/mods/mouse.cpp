@@ -110,6 +110,7 @@ int32 gnLastItemRow = -1;
 UIID gidPendingItemList((uint64)-1);  // a row to select next update (the screen focuses its list first)
 int32 gnPendingItemRow = -1;
 bool gbPendingItemAct = false;
+int gnPendingItemUpdates = 0;  // updates left to (re)select it
 UIID gidClickAgain((uint64)-1);  // a picture button to click again next update (see RunClick's callers)
   // GetUIIDNone's value; a picture button clicked last update, see PressButtonAt
 
@@ -506,6 +507,7 @@ bool ClickItemRow(bool bAct)
     gidPendingItemList = ptList->GetID();
     gnPendingItemRow = nRow;
     gbPendingItemAct = bAct || bAgain;
+    gnPendingItemUpdates = 3;
     if (bAct || bAgain)
     {
         gidLastItemList = GetUIIDNone();
@@ -924,14 +926,24 @@ void D3ModMouseUpdate()
             {
                 UI_SetControllerFocus(tListBox.GetID());
             }
-            tListBox.SetSelectedIndex(gnPendingItemRow);
-            if (gbPendingItemAct)
+            // Again on the next updates: a list just given the focus selects its last item in
+            // its own update (OnRequestedUpdate), after this one.
+            // The last time always, so the row's highlight is drawn with the list focused.
+            if (tListBox.GetSelectedIndex() != gnPendingItemRow || gnPendingItemUpdates == 1)
+            {
+                tListBox.SetSelectedIndex(-1);
+                tListBox.SetSelectedIndex(gnPendingItemRow);
+            }
+            if (gbPendingItemAct && gnPendingItemUpdates == 1)
             {
                 gnPressAIn = 3;  // once the list's view has taken the selection
             }
         }
     }
-    gidPendingItemList = GetUIIDNone();
+    if (--gnPendingItemUpdates <= 0)
+    {
+        gidPendingItemList = GetUIIDNone();
+    }
     if (gbClickPending && gidDeferredButton != GetUIIDNone() && UIReady() && UI_TestID(gidDeferredButton))
     {
         UIControl & tControl = UI_GetControlFromID(gidDeferredButton);
