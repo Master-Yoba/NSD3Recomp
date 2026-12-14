@@ -566,6 +566,20 @@ static std::mutex g_preloadLock;
 static std::condition_variable g_preloadWake;      // reading threads: more to read, or room
 static std::condition_variable g_preloadDone;      // waiters: a file was read
 static HMap<Preload> g_preloads;    // by host path
+// Issue 422: the host path of each file read ahead, by the path the mod asked with. The mod
+// asks whether each of up to 64 files is read about every millisecond while the game waits for
+// an area (src/mods/loose_files.cpp), and working the host path out again each time (Resolve:
+// the mounts' lock, a copy, and on Windows and macOS a lower-case copy to look it up in any
+// case) was 20 to 30% of those waits in a player's profile. Looked up here instead, under
+// g_preloadLock. Kept until the mod drops the file.
+static d3::HostStringHashMap<HString> g_preloadHosts;
+
+// The host path the mod's <path> was read ahead as, under g_preloadLock; null when it wasn't.
+static const HString * PreloadHostLocked(const char * path)
+{
+    auto it = g_preloadHosts.find(HString(path));
+    return it == g_preloadHosts.end() ? nullptr : &it->second;
+}
 static d3::HostDeque<HString> g_preloadQueue;
 static long long g_preloadHeld = 0;
 
@@ -1264,6 +1278,7 @@ extern "C" void d3_fs_preload(const char * path)
         }
     });
     std::lock_guard<std::mutex> lock(g_preloadLock);
+    g_preloadHosts[HString(path)] = host;
     if (g_preloads.emplace(host, Preload()).second)
     {
         g_preloadQueue.push_back(host);
@@ -1273,28 +1288,41 @@ extern "C" void d3_fs_preload(const char * path)
 
 extern "C" int d3_fs_preloaded(const char * path)
 {
-    HString host;
-    if (!path || !Resolve(path, &host))
+    if (!path)
     {
         return -1;
     }
     std::lock_guard<std::mutex> lock(g_preloadLock);
-    auto it = g_preloads.find(host);
+    const HString * host = PreloadHostLocked(path);
+    if (!host)
+    {
+        return -1;
+    }
+    auto it = g_preloads.find(*host);
     return it == g_preloads.end() ? -1 : it->second.done ? 1 : 0;
 }
 
 extern "C" void d3_fs_preload_drop(const char * path)
 {
-    HString host;
-    if (!path || !Resolve(path, &host))
+    if (!path)
     {
         return;
     }
     std::lock_guard<std::mutex> lock(g_preloadLock);
-    auto it = g_preloads.find(host);
-    if (it != g_preloads.end() && it->second.done)
+    auto known = g_preloadHosts.find(HString(path));
+    if (known == g_preloadHosts.end())
+    {
+        return;
+    }
+    auto it = g_preloads.find(known->second);
+    if (it == g_preloads.end())
+    {
+        g_preloadHosts.erase(known);     // (already let go of: read by the game's own thread)
+    }
+    else if (it->second.done)
     {
         PreloadForget(it);
+        g_preloadHosts.erase(known);
     }
 }
 
@@ -1327,13 +1355,17 @@ extern "C" void d3_fs_preload_wait(const char * path)
 
 extern "C" int d3_fs_preload_begun(const char * path)
 {
-    HString host;
-    if (!path || !Resolve(path, &host))
+    if (!path)
     {
         return 0;
     }
     std::lock_guard<std::mutex> lock(g_preloadLock);
-    auto it = g_preloads.find(host);
+    const HString * host = PreloadHostLocked(path);
+    if (!host)
+    {
+        return 0;
+    }
+    auto it = g_preloads.find(*host);
     return it != g_preloads.end() && it->second.started && !it->second.done ? 1 : 0;
 }
 
