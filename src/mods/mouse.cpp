@@ -39,6 +39,7 @@
 #include "X/Client/UserInterface/UIAttributes.h"
 #include "X/Client/UserInterface/UIMessage.h"
 #include "X/Client/UserInterface/UITypes.h"
+#include "X/Client/UserInterface/UIUtils.h"
 #include "X/Client/Definitions/ControllerSchemeDefinition.h"
 #include "X/Common/ActorCommonData.h"
 #include "X/Common/Player.h"
@@ -258,6 +259,68 @@ UIConsoleListBox * ListRowAt(const IVector2D & point, int32 & nRow)
         }
     }
     return ptBest;
+}
+
+// A list that has more rows than it shows, near the point: the smallest whose box, a little
+// taller (menus draw their scroll arrows just above and below the rows), holds it. nSide is -1
+// when the point is in the list's top half, 1 in its bottom half.
+UIConsoleListBox * ScrollableListNear(const IVector2D & point, int & nSide)
+{
+    Vector2D vecUIC;
+    ConvertPixelsToUIC(Vector2D((float)point.x, (float)point.y), vecUIC);
+    UIConsoleListBox * ptBest = NULL;
+    POS pos = UIGet().pmapElements->GetStartAssoc();
+    while (pos)
+    {
+        uint64 nID;
+        UIControl * pControl;
+        UIGet().pmapElements->GetNextAssoc(pos, nID, pControl);
+        if (pControl == NULL || !pControl->IsType(UIT_CONSOLELISTBOX) || !pControl->IsActive())
+        {
+            continue;
+        }
+        UIConsoleListBox & tList = static_cast<UIConsoleListBox &>(*pControl);
+        if (tList.GetFirstVisibleItemIndex() < 0 || tList.GetNumItems() <= tList.GetNumVisibleItems())
+        {
+            continue;
+        }
+        const Rect2D & r = tList.GetWindowRect();
+        const float flMargin = 40.0f;
+        if (vecUIC.x < r.left || vecUIC.x > r.right || vecUIC.y < r.top - flMargin || vecUIC.y > r.bottom + flMargin ||
+            (ptBest && Area(r) >= Area(ptBest->GetWindowRect())))
+        {
+            continue;
+        }
+        ptBest = &tList;
+        nSide = vecUIC.y > (r.top + r.bottom) * 0.5f ? 1 : -1;
+    }
+    return ptBest;
+}
+
+// Scrolls a list by whole rows (down for nRows > 0), as the PC's wheel and scroll arrows do.
+void ScrollList(UIConsoleListBox & tList, int nRows)
+{
+    const int32 nVisibleRows = tList.GetNumVisibleRows();
+    const int32 nPerRow = nVisibleRows > 0 ? Math::Max(1, tList.GetNumVisibleItems() / nVisibleRows) : 1;
+    const int32 nLastFirst = Math::Max(0, tList.GetNumItems() - tList.GetNumVisibleItems());
+    int32 nFirst = tList.GetFirstVisibleItemIndex() + nRows * nPerRow;
+    nFirst = Math::Max(0, Math::Min(nFirst, nLastFirst + nPerRow - 1));
+    nFirst -= nFirst % nPerRow;
+    if (Trace())
+    {
+        fprintf(stderr, "mouse: list %016llx scrolls %d rows, first item %d -> %d of %d\n",
+                (unsigned long long)tList.GetID().nIDHash, nRows, tList.GetFirstVisibleItemIndex(), nFirst, tList.GetNumItems());
+    }
+    if (nFirst != tList.GetFirstVisibleItemIndex())
+    {
+        tList.SetFirstVisibleItemIndex(nFirst);
+        // The rows that moved under the pointer: the one there now is the selected one.
+        int32 nRow = -1;
+        if (ListRowAt(gPoint, nRow) == &tList && nRow != tList.GetSelectedIndex())
+        {
+            tList.SetSelectedIndex(nRow);
+        }
+    }
 }
 
 // Any other control that can take controller focus (the smallest one under the point).
@@ -567,6 +630,13 @@ bool ClickUI()
                     (unsigned long long)UI_GetControllerFocus().nIDHash);
         }
         d3_pad_tap(D3_PAD_A, kTapMilliseconds);
+        return true;
+    }
+    // Beside a long list's rows (its scroll arrows): scroll it a row.
+    int nSide = 0;
+    if (UIConsoleListBox * ptList = ScrollableListNear(gPoint, nSide))
+    {
+        ScrollList(*ptList, nSide);
         return true;
     }
     return false;
@@ -1167,6 +1237,17 @@ void D3ModMouseUpdate()
                 break;
             case D3_MOUSE_UP:
                 break;  // handled above
+            case D3_MOUSE_WHEEL:
+                // The wheel scrolls the long list under the pointer, on a screen.
+                if (e.wheel != 0 && !InWorld())
+                {
+                    int nSide = 0;
+                    if (UIConsoleListBox * ptList = ScrollableListNear(gPoint, nSide))
+                    {
+                        ScrollList(*ptList, e.wheel > 0 ? -1 : 1);
+                    }
+                }
+                break;
             }
         }
     }
