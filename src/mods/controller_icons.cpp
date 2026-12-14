@@ -1354,9 +1354,10 @@ bool PaintWorldPrompt(const TextureDefinition * pdef, void * pTexels, uint32 dwS
 // Mouse pictures for PC-style controls (src/mods/pc_controls.cpp, issue 116): no sheet has one,
 // so with that mod on as the sheets load, two pictures no prompt shows then are painted over
 // with a mouse whose left or right button is lit, and the names lmb and rmb ({icon:lmb}, as the
-// PC game's own text names them) are pointed at them. From the PS4's data that is the Xbox One
-// sheet, which only the Xbox scheme uses; from the Switch's, its own sheet's stick-click
-// pictures, which no prompt of the game shows with PC-style controls.
+// PC game's own text names them) are pointed at them: the stick-click pictures (l3, r3) of the
+// sheet the game loads, the PS4's from the PS4's data and the Switch's from the Switch's, which
+// no prompt of the game shows with PC-style controls. (The PS4 data's Xbox One sheet is free
+// too, but it is never loaded unless the Xbox scheme is picked.)
 namespace {
 
 void DrawMouse(Canvas & c, bool bRight)
@@ -1414,7 +1415,7 @@ void PaintMouse(const TextureDefinition * pdef, void * pTexels, uint32 dwSize)
     {
         return;
     }
-    if (s.snoPs4 != SNO_NONE ? sno != s.snoXb1 : (sno == SNO_NONE || ConsoleSheet(sno)))
+    if (s.snoPs4 != SNO_NONE ? sno != s.snoPs4 : (sno == SNO_NONE || ConsoleSheet(sno)))
     {
         return;
     }

@@ -217,10 +217,10 @@ static bool PadLabel(int nPad, CRefString & sLabel)
         if ((bAttack && nPad == sgnPads[PC_PRIMARY]) || (bSkill6 && nPad == sgnPads[PC_SKILL6]))
         {
             // The left and right buttons as pictures where the button sheets got them
-            // (src/mods/controller_icons.cpp), smaller than a pad button's.
+            // (src/mods/controller_icons.cpp); D3ModPcFitLabel sizes them as a key's name.
             if ((m == 0 || m == 2) && D3ModIconsHaveMouse())
             {
-                sLabel = m == 0 ? "{icon:lmb,0.7}" : "{icon:rmb,0.7}";
+                sLabel = m == 0 ? "{icon:lmb}" : "{icon:rmb}";
                 return true;
             }
             sLabel = kMouse[m];
@@ -326,7 +326,14 @@ void D3ModPcFitLabel(UIText & tText, const char * szText)
         }
     }
     int32 nSize = nGameSize;
-    if (On() && szText && szText[0] && szText[0] != '{')
+    // A mouse picture is drawn at the text's size: a little bigger than a key's name, so it sits
+    // under the slot as the keys do rather than at a pad button's size.
+    if (On() && szText && (strncasecmp(szText, "{icon:lmb", 9) == 0 || strncasecmp(szText, "{icon:rmb", 9) == 0))
+    {
+        nSize = (int32)(nGameSize * 0.45f);
+        nSize = nSize < 10 ? 10 : nSize;
+    }
+    else if (On() && szText && szText[0] && szText[0] != '{')
     {
         const size_t nLength = strlen(szText);
         const float flShare = nLength <= 1 ? 0.33f : nLength == 2 ? 0.29f : 0.25f;
