@@ -105,6 +105,8 @@ bool gbClickPending = false;
 UIID gidLastPicture((uint64)-1);  // the picture button clicked before, see D3ModMouseUpdate
 UIID gidDeferredButton((uint64)-1);
 int gnPressAIn = 0;  // updates until a delayed A press, 0 for none
+UIID gidLastItemList((uint64)-1);  // the list and row of the last item clicked, see ClickItemRow
+int32 gnLastItemRow = -1;
 UIID gidClickAgain((uint64)-1);  // a picture button to click again next update (see RunClick's callers)
   // GetUIIDNone's value; a picture button clicked last update, see PressButtonAt
 
@@ -477,6 +479,49 @@ bool Hover()
     return false;
 }
 
+// An item on a console screen (the inventory's, a vendor's or artisan's list): a picture button
+// in a list's row. Its own click does nothing that shows; the row is what the list selects, and A
+// acts on the selected item. A click selects the item's row; a second click on it, or a right
+// click (bAct), then presses A on it, as the PC's click on a selected item or right click would.
+bool ClickItemRow(bool bAct)
+{
+    UIButton * ptButton = ButtonAt(gPoint);
+    LPCSTR szText = ptButton ? ptButton->GetText().GetText() : NULL;
+    if (ptButton == NULL || ptButton->GetUIAction() != -1 || (szText && szText[0]))
+    {
+        return false;
+    }
+    int32 nRow = -1;
+    UIConsoleListBox * ptList = ListRowAt(gPoint, nRow);
+    if (ptList == NULL)
+    {
+        return false;
+    }
+    if (ptList->CanAcceptControllerFocus() && ptList->GetID() != UI_GetControllerFocus())
+    {
+        UI_SetControllerFocus(ptList->GetID());
+    }
+    const bool bAgain = ptList->GetID() == gidLastItemList && nRow == gnLastItemRow;
+    ptList->SetSelectedIndex(nRow);
+    if (bAct || bAgain)
+    {
+        gnPressAIn = 2;  // once the list has moved its selection
+        gidLastItemList = GetUIIDNone();
+        gnLastItemRow = -1;
+    }
+    else
+    {
+        gidLastItemList = ptList->GetID();
+        gnLastItemRow = nRow;
+    }
+    if (Trace())
+    {
+        fprintf(stderr, "mouse: item click list %016llx row %d%s\n", (unsigned long long)ptList->GetID().nIDHash, nRow,
+                bAct || bAgain ? ", then A" : "");
+    }
+    return true;
+}
+
 // A left click on the UI. Returns whether the UI took it.
 bool ClickUI()
 {
@@ -491,6 +536,10 @@ bool ClickUI()
     if (nLegendPad >= 0)
     {
         d3_pad_tap(nLegendPad, 3 * kTapMilliseconds);
+        return true;
+    }
+    if (ClickItemRow(false))
+    {
         return true;
     }
     if (PressButtonAt(gPoint))
@@ -958,6 +1007,10 @@ void D3ModMouseUpdate()
                 }
                 // The right button on a screen's item (a picture button) selects it and does what
                 // A does to it at once, as the PC's right click equips or buys.
+                if (e.button == D3_MOUSE_RIGHT && !InWorld() && UIReady() && ClickItemRow(true))
+                {
+                    break;
+                }
                 if (e.button == D3_MOUSE_RIGHT && !InWorld())
                 {
                     UIButton * ptPicture = ButtonAt(gPoint);
