@@ -357,7 +357,14 @@ void D3ModPcLabelUnder(UIText & tText, const UIWindow & tIcon)
     if (On())
     {
         const Rect2D & rBox = tText.GetWindowRect();
-        flShift = tIcon.GetWindowRect().bottom - 1.0f - (rBox.top + rBox.bottom) * 0.5f;
+        // The slots' bottom edge: the icon's, or for the potion (whose icon is smaller than its
+        // slot) the same line as the skills', a quarter of the box up from its bottom.
+        float flEdge = rBox.bottom - (rBox.bottom - rBox.top) * 0.25f;
+        if (tIcon.GetWindowRect().bottom > flEdge)
+        {
+            flEdge = tIcon.GetWindowRect().bottom;
+        }
+        flShift = flEdge - 1.0f - (rBox.top + rBox.bottom) * 0.5f;
     }
     tText.SetScrollOffsetUIC(UITEXT_OFFSET_VERTICAL, flShift);
 }
