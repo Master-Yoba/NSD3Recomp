@@ -486,8 +486,9 @@ bool Hover()
 
 // An item on a console screen (the inventory's, a vendor's or artisan's list): a picture button
 // in a list's row. Its own click does nothing that shows; the row is what the list selects, and A
-// acts on the selected item. A click selects the item's row; a second click on it, or a right
-// click (bAct), then presses A on it, as the PC's click on a selected item or right click would.
+// acts on the selected item. A left click selects the item's row (to look at it); a right click
+// (bAct) then presses A on it (equip, buy, craft), as the PC's right click does. The legend's
+// actions can be clicked too.
 bool ClickItemRow(bool bAct)
 {
     UIButton * ptButton = ButtonAt(gPoint);
@@ -504,7 +505,7 @@ bool ClickItemRow(bool bAct)
     }
     // Selected at the next update: the screen's patch (UIConsoleInventoryScreen.cpp) first gives
     // the item's list the focus if its slot ring had it, which selects the list's last item.
-    const bool bAgain = ptList->GetID() == gidLastItemList && nRow == gnLastItemRow;
+    const bool bAgain = false;  // a second left click only selects again
     gidPendingItemList = ptList->GetID();
     gnPendingItemRow = nRow;
     gbPendingItemAct = bAct || bAgain;
