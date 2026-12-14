@@ -14,15 +14,15 @@
 //           and uses the primary skill (Skill 1); with a person, object or item under it, walks
 //           there and talks to it, opens it or picks it up. Right button: Skill 6. Clicks on
 //           menus still click them (src/mods/mouse.cpp, binds "attack" and "skill6").
-//   HUD     while the keyboard or mouse was used last (d3_input_last_keyboard), the skill bar,
-//           the potion and the skills screen show the key or mouse button instead of the
-//           controller's: 1 2 3 4, LMB and RMB, Q. A controller press brings its buttons back.
+//   HUD     the skill bar, the potion and the skills screen show the key or mouse button instead
+//           of the controller's: 1 2 3 4, LMB and RMB, Q. The mod is for playing with the
+//           keyboard and mouse, so this stays while it is on, whatever a controller does.
 //           The game's skill-bar labels (UIConsoleHUD.cpp, UISkillsConsole.cpp) go through
 //           D3ModSkillIconName (src/mods/controller_icons.cpp), which asks D3ModPcKeyLabel.
-//   order   with those names showing and one local player, the skill bar's six slots show
+//   order   with one local player, the skill bar's six slots show
 //           the skills in the PC's order, 1 2 3 4 LMB RMB, left to right (D3ModPcSkillOrder:
 //           the HUD's slots are told which button's skill to show, so icons, cooldowns and
-//           names all follow). A controller press puts the console's order back.
+//           names all follow). Turning the mod off puts the console's order back.
 //
 // D3ModPcControlsUpdate runs once per input update on the UI thread (InputNX64.cpp's patch, next
 // to the Mouse mod) and works out, for the host's input thread, whether the hero is being played
@@ -39,11 +39,13 @@
 #include <string.h>
 #include <strings.h>
 
-extern "C" int d3_input_last_keyboard(void);                    // src/host/window.h
 extern "C" int d3_keys_text(int row, char * out, int size);     // src/host/window.h
 int D3ModControlsButton(int nController, int nWhat, int nDefault);  // src/mods/controls.cpp
 const char * D3ModMouseBindWord(int nButton);                   // src/mods/mouse.cpp
 namespace UIMap { BOOL IsOpen(); }                              // X/Client/UserInterface/Interface/UIMap.cpp
+namespace Console { namespace Screens {                         // X/Client/UserInterface/Console/ConsoleScreenManager.cpp
+BOOL IsScreenManagerValid(); BOOL IsScreenSetOpen(); BOOL IsModalDialogVisible(); } }
+namespace UINPC { namespace Console { BOOL InteractMenuIsActive(); } }  // UIConsoleNPC.cpp
 
 namespace {
 
@@ -104,6 +106,23 @@ bool On()
 
 }  // namespace
 
+// True while one of the console game's screens is up over the world: the inventory, a vendor
+// or artisan, the stash, the pause menu, a dialog or an NPC's talk menu (UIGame::MenuIsActive is
+// the PC's and always false in the console build). For this file and src/mods/mouse.cpp.
+bool D3ModGameScreenOpen()
+{
+    if (UIGame::MenuIsActive() || UIGame::ModalIsActive())
+    {
+        return true;
+    }
+    if (Console::Screens::IsScreenManagerValid() &&
+        (Console::Screens::IsScreenSetOpen() || Console::Screens::IsModalDialogVisible()))
+    {
+        return true;
+    }
+    return UINPC::Console::InteractMenuIsActive() != FALSE;
+}
+
 void D3ModPcControlsUpdate()
 {
     if (!On())
@@ -119,7 +138,7 @@ void D3ModPcControlsUpdate()
     const bool bInGame = PlayerGetFirstInGame() != NULL;
     sgbInGame = bInGame;
     // The map is a screen of its own, not a menu to the game: Tab and Escape close it.
-    sgbPlaying = bInGame && !UIGame::MenuIsActive() && !UIGame::ModalIsActive() && !UIMap::IsOpen() && !GameIsPaused();
+    sgbPlaying = bInGame && !D3ModGameScreenOpen() && !UIMap::IsOpen() && !GameIsPaused();
 }
 
 // For src/host/keys.cpp, on the input thread: the pad button (D3_PAD_*) a PC key's action
@@ -157,13 +176,12 @@ bool D3ModPcControlsOn()
     return On();
 }
 
-// For D3ModSkillIconName (src/mods/controller_icons.cpp): with PC-style controls on and the
-// keyboard or mouse used last, the text the skill bar shows for a binding the game names as
+// For D3ModSkillIconName (src/mods/controller_icons.cpp): with PC-style controls on, the text the skill bar shows for a binding the game names as
 // a picture ("{icon:button3}", "{icon:r1}"): the key or mouse button that presses it. False
 // leaves the picture.
 bool D3ModPcKeyLabel(const char * szIcon, CRefString & sLabel)
 {
-    if (!szIcon || !On() || !d3_input_last_keyboard())
+    if (!szIcon || !On())
     {
         return false;
     }
@@ -228,31 +246,53 @@ bool D3ModPcKeyLabel(const char * szIcon, CRefString & sLabel)
     return false;
 }
 
-// The skill bar's and skills screen's binding text is sized for a button picture. Before a key's
-// name is set there (szText not a picture), the font is made to fit the box: one character
-// fills most of its height, LMB a little under half. A picture puts the game's size back.
+// The skill bar's and skills screen's binding text is sized for a button picture, and a key's
+// name at that size is several times too big (it runs off the bottom of the screen). Before a
+// key's name is set there (szText not a picture), the text's size is made to fit the slot: one
+// character a little under half the picture's size, LMB about a third. The game's text shrinks
+// to fit (ShrinkToFit) and puts its original size back on every SetText, so that original is
+// what is changed; the game's own size is kept here and put back for a picture.
 void D3ModPcFitLabel(UIText & tText, const char * szText)
 {
-    if (tText.m_nFontSizeOriginal <= 0)
+    static struct { const UIText * ptText; int32 nGameSize; } s_arSizes[48];
+    static int s_nSizes = 0;
+    int32 nGameSize = 0;
+    for (int i = 0; i < s_nSizes; i++)
     {
-        return;
+        if (s_arSizes[i].ptText == &tText)
+        {
+            nGameSize = s_arSizes[i].nGameSize;
+        }
     }
-    if (!szText || szText[0] == '{' || !szText[0])
+    if (nGameSize == 0)
     {
-        tText.SetFontSize(tText.m_nFontSizeOriginal);
-        return;
+        nGameSize = tText.m_nFontSizeOriginal;
+        if (nGameSize <= 0)
+        {
+            return;
+        }
+        if (s_nSizes < 48)
+        {
+            s_arSizes[s_nSizes].ptText = &tText;
+            s_arSizes[s_nSizes].nGameSize = nGameSize;
+            s_nSizes++;
+        }
     }
-    const float flHeight = tText.GetWindowRect().bottom - tText.GetWindowRect().top;
-    const size_t nLength = strlen(szText);
-    const float flShare = nLength <= 1 ? 0.75f : nLength == 2 ? 0.6f : 0.45f;
-    int32 nSize = (int32)(flHeight * flShare);
-    nSize = nSize < 8 ? 8 : nSize > tText.m_nFontSizeOriginal ? tText.m_nFontSizeOriginal : nSize;
+    int32 nSize = nGameSize;
+    if (szText && szText[0] && szText[0] != '{')
+    {
+        const size_t nLength = strlen(szText);
+        const float flShare = nLength <= 1 ? 0.45f : nLength == 2 ? 0.38f : 0.32f;
+        nSize = (int32)(nGameSize * flShare);
+        nSize = nSize < 8 ? 8 : nSize;
+    }
+    tText.m_nFontSizeOriginal = nSize;
     tText.SetFontSize(nSize);
 }
 
 // For the console HUD's skill update (UIConsoleHUD.cpp's UpdateSkills): true while the skill bar
-// should take the PC's order, 1 2 3 4 LMB RMB (the key names showing, one local player).
+// should take the PC's order, 1 2 3 4 LMB RMB (the mod on, one local player).
 bool D3ModPcSkillOrder()
 {
-    return On() && d3_input_last_keyboard() && PlayerGetLocalPlayerCount() <= 1;
+    return On() && PlayerGetLocalPlayerCount() <= 1;
 }

@@ -83,6 +83,8 @@ int D3ModPcMousePad(bool bSkill6);  // src/mods/pc_controls.cpp
 bool D3ModPcControlsOn();            // src/mods/pc_controls.cpp
 bool D3ModHideoutBuilderMouse(int nType, int nButton, int nWheel, int nX, int nY) __attribute__((weak));  // src/mods/hideout_builder.cpp
 
+bool D3ModGameScreenOpen();  // src/mods/pc_controls.cpp
+
 namespace {
 
 const int kTapMilliseconds = 100;
@@ -370,7 +372,7 @@ bool ClickUI()
 
 bool InWorld()
 {
-    return PlayerGetFirstInGame() != NULL && !UIGame::MenuIsActive() && !UIGame::ModalIsActive() && !GameIsPaused();
+    return PlayerGetFirstInGame() != NULL && !D3ModGameScreenOpen() && !GameIsPaused();
 }
 
 // Tilts the left stick from the hero toward the pointer, full when it is far.
