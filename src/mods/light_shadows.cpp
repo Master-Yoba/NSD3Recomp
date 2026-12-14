@@ -48,11 +48,28 @@ struct D3LightShadows
 };
 extern "C" __attribute__((weak)) void d3_light_shadows(const D3LightShadows * ptShadows);
 
+// Spell glow (setting spell_glow, 0 to 2, off unless set): the light spell effects, fire and other
+// see-through glows give off brightens the ground, walls and monsters round them. Nothing in the
+// game's data says where that light is or what colour (spells have no lights of their own), so it is
+// taken from the picture: the renderer keeps what the see-through layers added to the scene (the
+// picture after them less a copy from before), a quarter size and blurred wide, and the next frame
+// brightens the solid world by it, in its colour, before those layers are drawn again: the effects
+// themselves, ground warnings and the HUD are not changed. Shared with the renderers
+// (src/gfx/vulkan/vk_post.h d3post::SpellGlow, src/gfx/metal/nvn_metal.mm).
+struct D3SpellGlow
+{
+    float proj[4];
+    int width, height;
+    float strength;
+};
+extern "C" __attribute__((weak)) void d3_spell_glow(const D3SpellGlow * ptGlow, int nPhase);
+
 namespace {
 
 const int kMost = 4;
 unsigned sgnSeen = ~0u;
 float sgflStrength;
+float sgflGlow;
 float sgflLength = 12.0f, sgflThickness = 2.5f;
 
 void sReadSettings()
@@ -65,6 +82,8 @@ void sReadSettings()
     sgnSeen = n;
     float fl = d3_mod_float("light_shadows", 0.0f);
     sgflStrength = fl < 0 ? 0 : fl > 3 ? 3 : fl;      // above 1: stronger and longer (see D3LightShadows)
+    fl = d3_mod_float("spell_glow", 0.0f);
+    sgflGlow = fl < 0 ? 0 : fl > 4 ? 4 : fl;
     if (const char * sz = getenv("D3_LIGHT_SHADOWS_TUNE"))
     {
         float flLength, flThickness;
@@ -74,7 +93,8 @@ void sReadSettings()
             sgflThickness = flThickness;
         }
     }
-    fprintf(stderr, "light shadows: %.2f (reach %.1f, thickness %.1f)\n", sgflStrength, sgflLength, sgflThickness);
+    fprintf(stderr, "light shadows: %.2f (reach %.1f, thickness %.1f), spell glow %.2f\n", sgflStrength, sgflLength, sgflThickness,
+            sgflGlow);
 }
 
 struct Pick
@@ -87,10 +107,11 @@ struct Pick
 
 }  // namespace
 
-void D3ModLightShadows(RWindow & tRWindow, const IRect2D & rectRender)
+namespace {
+
+void sShadows(RWindow & tRWindow, const IRect2D & rectRender)
 {
-    sReadSettings();
-    if (sgflStrength <= 0 || !d3_light_shadows || tRWindow.GetRWindowID() != RWindowMainWindow)
+    if (sgflStrength <= 0 || !d3_light_shadows)
     {
         return;
     }
@@ -216,4 +237,51 @@ void D3ModLightShadows(RWindow & tRWindow, const IRect2D & rectRender)
         memcpy(tShadows.color[i], atPicks[i].color, sizeof tShadows.color[i]);
     }
     d3_light_shadows(&tShadows);
+}
+
+// The spell glow's settings for this frame.
+bool sGlow(RWindow & tRWindow, const IRect2D & rectRender, D3SpellGlow & tGlow)
+{
+    if (sgflGlow <= 0 || !d3_spell_glow)
+    {
+        return false;
+    }
+    const Matrix4x4 & m = CameraManagerGetCamera(tRWindow.GetCameraIndex()).mProjection;
+    tGlow = D3SpellGlow{};
+    tGlow.proj[0] = m._11;
+    tGlow.proj[1] = m._22;
+    tGlow.proj[2] = m._34 < 0 ? -m._33 : m._33;
+    tGlow.proj[3] = m._43;
+    tGlow.width = rectRender.right - rectRender.left;
+    tGlow.height = rectRender.bottom - rectRender.top;
+    tGlow.strength = sgflGlow;
+    return true;
+}
+
+}  // namespace
+
+// Called by sSceneDraw (patches/X/Client/CGame.cpp.patch) once the solid world and the sky are drawn.
+void D3ModLightShadows(RWindow & tRWindow, const IRect2D & rectRender)
+{
+    sReadSettings();
+    if (tRWindow.GetRWindowID() != RWindowMainWindow)
+    {
+        return;
+    }
+    sShadows(tRWindow, rectRender);
+    D3SpellGlow tGlow;
+    if (sGlow(tRWindow, rectRender, tGlow))
+    {
+        d3_spell_glow(&tGlow, 0);
+    }
+}
+
+// Called by sSceneDraw once the see-through layers (spell effects, fire, glows) are drawn.
+void D3ModSpellGlowCapture(RWindow & tRWindow, const IRect2D & rectRender)
+{
+    D3SpellGlow tGlow;
+    if (tRWindow.GetRWindowID() == RWindowMainWindow && sGlow(tRWindow, rectRender, tGlow))
+    {
+        d3_spell_glow(&tGlow, 1);
+    }
 }

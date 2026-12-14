@@ -6168,11 +6168,44 @@ extern "C" void d3_light_shadows(const void * shadows)
         color->msaaFresh = false;       // the game's picture changed under any multisampled one
     }
 }
+// The spell glow (src/mods/light_shadows.cpp): `phase` 0 once the solid world is drawn (the glow
+// from last frame goes on, then the scene is copied), 1 once the see-through layers are (what they
+// added is kept for the next frame). Drawn by vk_post.cpp on the scene's targets, still bound.
+extern "C" void d3_spell_glow(const void * glow, int phase)
+{
+    std::lock_guard<std::recursive_mutex> lock(g_lock);
+    Image * color = ImageOf(g_color);
+    Image * depth = ImageOf(g_depth) && ImageOf(g_depth)->isDepth ? ImageOf(g_depth) : g_lastDepth;
+    if (!g_post || !glow || !color || !color->attachView || color->isDepth || !depth || !depth->view)
+    {
+        return;
+    }
+    const bool msaa = MsaaCurrent(color) && color->msaa->attachView;
+    FlushClears();
+    const d3post::Source scene = {color->image, color->attachView, color->format, color->width, color->height};
+    const d3post::Source sceneDepth = {depth->image, depth->view, depth->format, depth->width, depth->height};
+    const d3post::SpellGlow & g = *static_cast<const d3post::SpellGlow *>(glow);
+    if (phase == 0)
+    {
+        Checkpoint(FrameCmd(), "the spell glow");
+        if (d3post::SpellGlowApply(FrameCmd(), scene, color->attachView, sceneDepth, g, msaa ? color->msaa->attachView : VK_NULL_HANDLE,
+                                   msaa ? static_cast<VkSampleCountFlagBits>(color->msaaSamples) : VK_SAMPLE_COUNT_1_BIT) &&
+            !msaa)
+        {
+            color->msaaFresh = false;
+        }
+    }
+    else
+    {
+        Checkpoint(FrameCmd(), "the spell glow's capture");
+        d3post::SpellGlowCapture(FrameCmd(), scene, sceneDepth, g);
+    }
+}
 extern "C" void d3_set_upscale(int) {}      // MetalFX's setting; FSR 1 has its own (fsr)
 // What the Options menu offers with this renderer (src/mods/mod_rows.h): the picture filters
 // (1) and the Vulkan passes, FSR 1, RCAS and MSAA (4); not MetalFX or the Metal sharpen (2).
 // 8: FSR 3 (src/mods/fsr3.cpp draws the 3D picture smaller and calls d3_fsr3_upscale).
-extern "C" int d3_renderer_filters(void) { return (g_post ? 1 | 4 | 64 : 0) | (g_fsr3 ? 8 : 0) | 16; }  // 16: d3_gpu_frame_us; 64: d3_light_shadows
+extern "C" int d3_renderer_filters(void) { return (g_post ? 1 | 4 | 64 | 128 : 0) | (g_fsr3 ? 8 : 0) | 16; }  // 16: d3_gpu_frame_us; 64: d3_light_shadows; 128: d3_spell_glow
 
 // The GPU's time for the last finished frame in microseconds (from the frame's timestamp
 // queries), or -1 before the first or where the GPU has no timestamps: the game's dynamic

@@ -19,7 +19,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FOLDER = os.path.join(ROOT, "src", "gfx", "vulkan", "post")
 SHADERS = (("post.vert", "kPostVertexSpirv"), ("easu.frag", "kEasuSpirv"), ("rcas.frag", "kRcasSpirv"),
            ("copy.frag", "kCopySpirv"), ("ao.frag", "kAoSpirv"), ("filter.frag", "kFilterSpirv"), ("shadows.frag", "kShadowsSpirv"),
-           ("shadowblend.frag", "kShadowBlendSpirv"))
+           ("shadowblend.frag", "kShadowBlendSpirv"),
+           ("emit.frag", "kEmitSpirv"), ("blur.frag", "kBlurSpirv"), ("glow.frag", "kGlowSpirv"))
 
 
 def find_compiler():

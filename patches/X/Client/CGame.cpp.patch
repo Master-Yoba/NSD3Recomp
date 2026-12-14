@@ -125,3 +125,14 @@ void CGameInitializeGame(const GameParams & tParams) {
     { void D3ModLightShadows(RWindow &, const IRect2D &); D3ModLightShadows(tRWindow, rectRender); }
     sDrawRenderLayer(dispListMain, RENDERLAYER_TRANSPARENT_GROUND, FALSE);
 @@ end
+
+# spell_glow (setting, off unless set): what the see-through layers just drew (spell effects, fire,
+# glows) is kept by the renderer, so next frame the solid world round them is lit in their colour
+# (src/mods/light_shadows.cpp; D3ModLightShadows above puts it on).
+@@ patch mod
+@@ find
+    sDrawRenderLayer(dispListMain, RENDERLAYER_BLOOM, FALSE);
+@@ replace
+    sDrawRenderLayer(dispListMain, RENDERLAYER_BLOOM, FALSE);
+    { void D3ModSpellGlowCapture(RWindow &, const IRect2D &); D3ModSpellGlowCapture(tRWindow, rectRender); }
+@@ end
