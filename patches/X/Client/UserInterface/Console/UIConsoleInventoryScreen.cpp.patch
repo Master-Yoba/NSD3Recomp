@@ -39,6 +39,15 @@
         }
         if (bD3RingClick) D3ModMouseTrace("mouse: slot click, ring %s, selected %llx\n", RingHasFocus() ? "on" : "off", (unsigned long long)m_tRingUI.GetSelectedControlID().nIDHash);
         if (bD3RingClick && !RingHasFocus()) CloseSelectedSlot();
+        // A click on an item in a slot's list while the ring has the focus: the list takes the
+        // focus, as A on the ring gives it; the mouse selects the clicked item next update.
+        UIInventoryView * ptD3Views[2] = {GetPrimaryView(), GetSecondaryView()};
+        for (int i = 0; i < 2 && !bD3RingClick; i++) {
+            if (ptD3Views[i] && RingHasFocus() && D3ModMouseClickOver(ptD3Views[i]->GetRootUIID())) {
+                D3ModMouseTrace("mouse: item click opens the slot\n");
+                OpenSelectedSlot();
+            }
+        }
     }
     if (GetPlayer()) m_tRingUI.UpdateInput(m_nControllerIndex, sIconSelectionChanged, sub_71001f77a0);
     if (bD3RingClick) D3ModMouseTrace("mouse: slot click, now ring %s, selected %llx\n", RingHasFocus() ? "on" : "off", (unsigned long long)m_tRingUI.GetSelectedControlID().nIDHash);

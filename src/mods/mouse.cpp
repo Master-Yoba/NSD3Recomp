@@ -107,6 +107,9 @@ UIID gidDeferredButton((uint64)-1);
 int gnPressAIn = 0;  // updates until a delayed A press, 0 for none
 UIID gidLastItemList((uint64)-1);  // the list and row of the last item clicked, see ClickItemRow
 int32 gnLastItemRow = -1;
+UIID gidPendingItemList((uint64)-1);  // a row to select next update (the screen focuses its list first)
+int32 gnPendingItemRow = -1;
+bool gbPendingItemAct = false;
 UIID gidClickAgain((uint64)-1);  // a picture button to click again next update (see RunClick's callers)
   // GetUIIDNone's value; a picture button clicked last update, see PressButtonAt
 
@@ -497,15 +500,14 @@ bool ClickItemRow(bool bAct)
     {
         return false;
     }
-    if (ptList->CanAcceptControllerFocus() && ptList->GetID() != UI_GetControllerFocus())
-    {
-        UI_SetControllerFocus(ptList->GetID());
-    }
+    // Selected at the next update: the screen's patch (UIConsoleInventoryScreen.cpp) first gives
+    // the item's list the focus if its slot ring had it, which selects the list's last item.
     const bool bAgain = ptList->GetID() == gidLastItemList && nRow == gnLastItemRow;
-    ptList->SetSelectedIndex(nRow);
+    gidPendingItemList = ptList->GetID();
+    gnPendingItemRow = nRow;
+    gbPendingItemAct = bAct || bAgain;
     if (bAct || bAgain)
     {
-        gnPressAIn = 2;  // once the list has moved its selection
         gidLastItemList = GetUIIDNone();
         gnLastItemRow = -1;
     }
@@ -912,6 +914,24 @@ void D3ModMouseUpdate()
         }
     }
     gidClickAgain = GetUIIDNone();
+    if (gidPendingItemList != GetUIIDNone() && UIReady() && UI_TestID(gidPendingItemList))
+    {
+        UIControl & tList = UI_GetControlFromID(gidPendingItemList);
+        if (tList.IsType(UIT_CONSOLELISTBOX) && tList.IsActive())
+        {
+            UIConsoleListBox & tListBox = static_cast<UIConsoleListBox &>(tList);
+            if (tListBox.CanAcceptControllerFocus() && tListBox.GetID() != UI_GetControllerFocus())
+            {
+                UI_SetControllerFocus(tListBox.GetID());
+            }
+            tListBox.SetSelectedIndex(gnPendingItemRow);
+            if (gbPendingItemAct)
+            {
+                gnPressAIn = 3;  // once the list's view has taken the selection
+            }
+        }
+    }
+    gidPendingItemList = GetUIIDNone();
     if (gbClickPending && gidDeferredButton != GetUIIDNone() && UIReady() && UI_TestID(gidDeferredButton))
     {
         UIControl & tControl = UI_GetControlFromID(gidDeferredButton);
