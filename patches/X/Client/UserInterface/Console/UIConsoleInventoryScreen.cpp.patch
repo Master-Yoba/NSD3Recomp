@@ -37,9 +37,11 @@
         for (size_t i = 0; i < aridD3Icons.size() && !bD3RingClick; i++) {
             bD3RingClick = D3ModMouseClickOver(aridD3Icons[i]);
         }
+        if (bD3RingClick) D3ModMouseTrace("mouse: slot click, ring %s, selected %llx\n", RingHasFocus() ? "on" : "off", (unsigned long long)m_tRingUI.GetSelectedControlID().nIDHash);
         if (bD3RingClick && !RingHasFocus()) CloseSelectedSlot();
     }
     if (GetPlayer()) m_tRingUI.UpdateInput(m_nControllerIndex, sIconSelectionChanged, sub_71001f77a0);
+    if (bD3RingClick) D3ModMouseTrace("mouse: slot click, now ring %s, selected %llx\n", RingHasFocus() ? "on" : "off", (unsigned long long)m_tRingUI.GetSelectedControlID().nIDHash);
     if (bD3RingClick && RingHasFocus() && m_tRingUI.GetSelectedControlID() != GetUIIDNone()) OpenSelectedSlot();
 @@ end
 
@@ -49,4 +51,5 @@ BOOL GameIsOpenWorld();
 @@ replace
 BOOL GameIsOpenWorld();
 bool D3ModMouseClickOver(const UIID & id);  // src/mods/mouse.cpp
+void D3ModMouseTrace(const char * szFormat, ...);  // src/mods/mouse.cpp
 @@ end

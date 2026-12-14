@@ -48,6 +48,7 @@
 #include "X/Sigma/Math/Ray.h"
 
 #include <math.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -99,6 +100,7 @@ IVector2D gPoint(0, 0);
 // and lists); cleared at the next update.
 IVector2D gClickPoint(0, 0);
 bool gbClickPending = false;
+UIID gidDeferredButton((uint64)-1);  // GetUIIDNone's value; a picture button clicked last update, see PressButtonAt
 
 // What each mouse button does in a game (by D3_MOUSE_*): walk, nothing, or hold a pad button.
 enum { kMouseButtons = 5, BIND_SKILL6 = -4, BIND_ATTACK = -3, BIND_WALK = -2, BIND_NONE = -1 };
@@ -342,7 +344,9 @@ bool ClickTab(UIButton & tTab)
     {
         fprintf(stderr, "mouse: tab \"%s\" %d of %d, screen %d of %d\n", szText, nPlace, nCount, nCurrent, nScreens);
     }
-    if (nCount != nScreens)
+    // A screen can be enabled without a tab of its own (the inventory's set has 6 enabled
+    // screens and 5 tabs); such screens are taken to come after the tabbed ones.
+    if (nCount < 2 || nCount > nScreens || nPlace >= nCount)
     {
         return false;
     }
@@ -355,6 +359,14 @@ bool ClickTab(UIButton & tTab)
         Console::Screens::OpenPreviousScreen(0, TRUE);
     }
     return true;
+}
+
+void RunClick(UIButton & tButton)
+{
+    if (tButton.IsEnabled() && (tButton.m_pfnClickPredicate == NULL || tButton.m_pfnClickPredicate(tButton.GetID())))
+    {
+        (tButton.*ButtonClick::Function())(ATT_ONCLICK, FALSE);
+    }
 }
 
 // Presses a button the way the controller would. Returns whether it was a button.
@@ -384,9 +396,16 @@ bool PressButtonAt(const IVector2D & point)
         {
             d3_pad_tap(D3_PAD_A + (szIcon[12] - '1'), kTapMilliseconds);
         }
-        else if (ptButton->IsEnabled() && (ptButton->m_pfnClickPredicate == NULL || ptButton->m_pfnClickPredicate(ptButton->GetID())))
+        else if (!szText || !szText[0])
         {
-            (ptButton->*ButtonClick::Function())(ATT_ONCLICK, FALSE);
+            // A picture button (a slot icon on an inventory's ring): a screen's patch may take
+            // the click this frame (D3ModMouseClickIn); if none does, its click function runs
+            // at the next update.
+            gidDeferredButton = ptButton->GetID();
+        }
+        else
+        {
+            RunClick(*ptButton);
         }
         return true;
     }
@@ -461,6 +480,14 @@ bool ClickUI()
     }
     if (Hover())
     {
+        if (Trace())
+        {
+            int32 nRow = -1;
+            UIConsoleListBox * ptList = ListRowAt(gPoint, nRow);
+            fprintf(stderr, "mouse: click selects %s %016llx row %d, focus %016llx, presses A\n", ptList ? "list" : "control",
+                    ptList ? (unsigned long long)ptList->GetID().nIDHash : 0ull, nRow,
+                    (unsigned long long)UI_GetControllerFocus().nIDHash);
+        }
         d3_pad_tap(D3_PAD_A, kTapMilliseconds);
         return true;
     }
@@ -777,6 +804,19 @@ static bool ClickOver(const UIID & id)
     return tControl.IsType(UIT_WINDOW) && tControl.IsActive() && static_cast<UIWindow &>(tControl).IsInside(gClickPoint);
 }
 
+// D3_MOUSE_TRACE lines from the screens' patches.
+void D3ModMouseTrace(const char * szFormat, ...)
+{
+    if (!Trace())
+    {
+        return;
+    }
+    va_list args;
+    va_start(args, szFormat);
+    vfprintf(stderr, szFormat, args);
+    va_end(args);
+}
+
 bool D3ModMouseClickOver(const UIID & id)
 {
     return ClickOver(id);
@@ -794,6 +834,19 @@ bool D3ModMouseClickIn(const UIID & id)
 
 void D3ModMouseUpdate()
 {
+    if (gbClickPending && gidDeferredButton != GetUIIDNone() && UIReady() && UI_TestID(gidDeferredButton))
+    {
+        UIControl & tControl = UI_GetControlFromID(gidDeferredButton);
+        if (tControl.IsType(UIT_BUTTON) && tControl.IsActive())
+        {
+            RunClick(static_cast<UIButton &>(tControl));
+        }
+    }
+    if (Trace() && gidDeferredButton != GetUIIDNone())
+    {
+        fprintf(stderr, "mouse: picture button %s\n", gbClickPending ? "clicked" : "taken by its screen");
+    }
+    gidDeferredButton = GetUIIDNone();
     gbClickPending = false;
     if (!MouseOn())
     {
