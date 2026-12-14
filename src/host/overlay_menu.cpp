@@ -42,6 +42,7 @@ extern "C" void d3_request_restart(void);   // src/host/restart.cpp
 // The game's (absent from builds without it, such as the dedicated probe).
 __attribute__((weak)) void D3ModCheatsQueue(const char * szLine);   // src/mods/cheats.cpp
 __attribute__((weak)) void D3ModThemeRequest(const char * szRequest);  // src/mods/theme.cpp
+__attribute__((weak)) const char * D3ModControlsSkillButton(int nPlayer, int nSkill, const char ** pszIcon);  // src/mods/controls.cpp
 __attribute__((weak)) std::string D3ModScriptsFolder();                         // src/mods/scripts.cpp
 __attribute__((weak)) void D3ModScriptsList(std::vector<D3ModScripts::Listed> & listed);  // likewise
 
@@ -613,7 +614,19 @@ void DrawSetting(const Row & row, int index)
         char value[64], label[64];
         sSetValue(tRow.szArg, chosen, value, label, sizeof value);
         ImGui::AlignTextToFramePadding();
-        ImGui::TextUnformatted(row.label.c_str());
+        // Auto-cast skills: "Skill 2 (RB)", the button the skill is on in the player's prompts
+        // (issue #313).
+        int skill = 0;
+        const char * button = nullptr;
+        if (D3ModControlsSkillButton && sscanf(tRow.szName, "autocast_%d", &skill) == 1 &&
+            (button = D3ModControlsSkillButton(0, skill, nullptr)) != nullptr)
+        {
+            ImGui::Text("%s (%s)", row.label.c_str(), button);
+        }
+        else
+        {
+            ImGui::TextUnformatted(row.label.c_str());
+        }
         HelpFor(row);
         ImGui::SameLine(ImGui::GetContentRegionAvail().x * 0.55f);
         ImGui::SetNextItemWidth(-1);

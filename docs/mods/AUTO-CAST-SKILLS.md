@@ -6,7 +6,8 @@ These rows are on **Mods > Auto-cast Skills** in the game. Every mod is off unti
 How settings are saved, restarts and `mods.txt`: [How mods work](SETTINGS.md).
 
 - **Auto-cast Skills** (issue #313): each skill slot can cast by itself, like the PC's
-  num-lock trick. **Skill 1** to **Skill 6** (numbered as on **Controls**) are each **Off**,
+  num-lock trick. **Skill 1** to **Skill 6** (numbered as on **Controls**; each row also shows the button that skill is on, with your
+  button prompts' picture and name, such as RB, R1 or R) are each **Off**,
   **When Ready** (whenever the cooldown is done and you can pay for it), **Before Buff Ends** (when
   the buff the skill button shows a timer for is gone, or **Recast Before Buff Ends** seconds from
   running out, 1 s by default, so stacks such as Sweeping Wind's are kept) or **Every Few Seconds**

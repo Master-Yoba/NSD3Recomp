@@ -304,6 +304,32 @@ const char * D3ModControlsLayoutString(int nController, int nButton)
     return NULL;
 }
 
+// The button skill N (1-6, as numbered on Mods: Controls) is on for a player, named as the
+// prompts name it ("RB", "R1", "R"), or NULL. pszIcon, if given, gets the game's picture for
+// {icon:...}. For the Auto-cast page's rows (issue #313).
+const char * D3ModControlsSkillButton(int nPlayer, int nSkill, const char ** pszIcon)
+{
+    int nButton = -1;
+    if (nSkill == 1)
+    {
+        nButton = 0;  // the primary skill keeps the confirm button
+    }
+    else if (nSkill >= 2 && nSkill <= 6)
+    {
+        nButton = Buttons(nPlayer)[SKILL2 + nSkill - 2];
+    }
+    const ButtonName * ptName = nButton >= 0 ? NameOf(nButton) : NULL;
+    if (!ptName)
+    {
+        return NULL;
+    }
+    if (pszIcon)
+    {
+        *pszIcon = ptName->szIcon;
+    }
+    return SchemeName(*ptName);
+}
+
 // For the Options page (src/mods/options_page.inc).
 int D3ModControlsActions()
 {
