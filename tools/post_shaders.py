@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Compiles the Vulkan renderer's picture passes (src/gfx/vulkan/post/*.vert, *.frag: FSR 1,
-RCAS, ambient occlusion and the picture filters) to SPIR-V and writes them as C arrays into
+RCAS, ambient occlusion, the picture filters and the light shadows) to SPIR-V and writes them as C arrays into
 src/gfx/vulkan/post/post_spirv.inc, which is kept in the repository so that building needs no
 shader compiler. Run it after changing a shader:
 
@@ -18,7 +18,8 @@ import tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FOLDER = os.path.join(ROOT, "src", "gfx", "vulkan", "post")
 SHADERS = (("post.vert", "kPostVertexSpirv"), ("easu.frag", "kEasuSpirv"), ("rcas.frag", "kRcasSpirv"),
-           ("copy.frag", "kCopySpirv"), ("ao.frag", "kAoSpirv"), ("filter.frag", "kFilterSpirv"))
+           ("copy.frag", "kCopySpirv"), ("ao.frag", "kAoSpirv"), ("filter.frag", "kFilterSpirv"), ("shadows.frag", "kShadowsSpirv"),
+           ("shadowblend.frag", "kShadowBlendSpirv"))
 
 
 def find_compiler():

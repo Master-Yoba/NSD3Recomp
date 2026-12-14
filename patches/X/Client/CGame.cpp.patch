@@ -112,3 +112,16 @@ void CGameInitializeGame(const GameParams & tParams) {
 @@ replace
         { double fD3Why = dwClientUpdateCount > 1 ? d3_why_begin() : 0; sUpdateSimulation(dwClientUpdateCount, dwClientClockUpdateCount, flClientDeltaTime); d3_why_end_part(D3_WHY_CATCHUP, fD3Why, dwClientUpdateCount - 1, dwClientUpdateCount); }
 @@ end
+
+# light_shadows (setting, off unless set): lights such as spell effects and torches cast short
+# shadows. src/mods/light_shadows.cpp has the renderer darken what each nearby light can't reach,
+# found by stepping through the depth buffer towards it. It runs once the solid world and the sky
+# are drawn and before anything see-through: spell effects, ground warnings, auras and the HUD are
+# drawn over it as they are, so fights read the same.
+@@ patch mod
+@@ find
+    sDrawRenderLayer(dispListMain, RENDERLAYER_TRANSPARENT_GROUND, FALSE);
+@@ replace
+    { void D3ModLightShadows(RWindow &, const IRect2D &); D3ModLightShadows(tRWindow, rectRender); }
+    sDrawRenderLayer(dispListMain, RENDERLAYER_TRANSPARENT_GROUND, FALSE);
+@@ end

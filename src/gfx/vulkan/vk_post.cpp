@@ -42,7 +42,7 @@ namespace {
 D3_POST_INSTANCE(D3_POST_DECLARE)
 D3_POST_DEVICE(D3_POST_DECLARE)
 
-enum Program { kEasu, kRcas, kCopy, kAo, kFilter, kPrograms };
+enum Program { kEasu, kRcas, kCopy, kAo, kFilter, kShadows, kShadowBlend, kPrograms };
 
 bool g_started, g_failed;
 VkDevice g_device;
@@ -53,7 +53,7 @@ VkPipelineLayout g_layout;
 VkDescriptorPool g_pools[kSlots];
 VkDescriptorPool g_pool;                // the slot being recorded's (FrameDone)
 VkSampler g_linear, g_nearest;
-std::map<std::pair<int, VkFormat>, VkPipeline> g_pipelines;
+std::map<std::pair<int, VkFormat>, VkPipeline> g_pipelines;   // by program, samples (<< 8) and multiply (<< 16)
 std::map<VkImage, VkImageView> g_targetViews;     // views for drawing into the window's images
 
 // An image of the passes' own.
@@ -69,6 +69,7 @@ struct Owned
 Owned g_scaled;     // EASU's output, before RCAS
 Owned g_picture;    // a copy of the game's picture, which the filter pass reads
 Owned g_ao;         // ambient occlusion, half size
+Owned g_shadow;     // what the light shadows leave of each pixel's light, before smoothing
 
 void Drop(Owned & o)
 {
@@ -194,9 +195,12 @@ VkShaderModule Module(const uint32_t * code, size_t bytes)
     return vkCreateShaderModule(g_device, &ci, nullptr, &m) == VK_SUCCESS ? m : VK_NULL_HANDLE;
 }
 
-VkPipeline PipelineFor(int program, VkFormat format)
+// `samples`: the target's (a multisampled picture's for the light shadows); `multiply`: the pass's
+// colour is multiplied into the target's instead of replacing it.
+VkPipeline PipelineFor(int program, VkFormat format, VkSampleCountFlagBits samples = VK_SAMPLE_COUNT_1_BIT, bool multiply = false)
 {
-    auto known = g_pipelines.find({program, format});
+    const int key = program | (static_cast<int>(samples) << 8) | (multiply ? 1 << 16 : 0);
+    auto known = g_pipelines.find({key, format});
     if (known != g_pipelines.end())
     {
         return known->second;
@@ -219,10 +223,19 @@ VkPipeline PipelineFor(int program, VkFormat format)
     rs.cullMode = VK_CULL_MODE_NONE;
     rs.lineWidth = 1.0f;
     VkPipelineMultisampleStateCreateInfo ms = {VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO};
-    ms.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+    ms.rasterizationSamples = samples;
     VkPipelineDepthStencilStateCreateInfo ds = {VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO};
     VkPipelineColorBlendAttachmentState ba = {};
     ba.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
+    if (multiply)
+    {
+        ba.blendEnable = VK_TRUE;
+        ba.srcColorBlendFactor = ba.srcAlphaBlendFactor = VK_BLEND_FACTOR_ZERO;
+        ba.dstColorBlendFactor = VK_BLEND_FACTOR_SRC_COLOR;
+        ba.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+        ba.colorBlendOp = ba.alphaBlendOp = VK_BLEND_OP_ADD;
+        ba.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT;
+    }
     VkPipelineColorBlendStateCreateInfo cbs = {VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
     cbs.attachmentCount = 1;
     cbs.pAttachments = &ba;
@@ -252,16 +265,17 @@ VkPipeline PipelineFor(int program, VkFormat format)
         fprintf(stderr, "post: could not make pass %d for format %d\n", program, static_cast<int>(format));
         p = VK_NULL_HANDLE;
     }
-    g_pipelines[{program, format}] = p;
+    g_pipelines[{key, format}] = p;
     return p;
 }
 
 // One full-screen pass of `program` into `target` (drawn at x, y, w, h; a window image is in
 // COLOR_ATTACHMENT_OPTIMAL by then, anything else in GENERAL), reading up to three images.
 bool Draw(VkCommandBuffer cb, int program, VkImageView target, VkFormat format, VkImageLayout layout, int x, int y, int w, int h,
-          VkImageView t0, VkImageView t1, VkImageView t2, const void * constants, uint32_t size)
+          VkImageView t0, VkImageView t1, VkImageView t2, const void * constants, uint32_t size,
+          VkSampleCountFlagBits samples = VK_SAMPLE_COUNT_1_BIT, bool multiply = false)
 {
-    VkPipeline pipeline = PipelineFor(program, format);
+    VkPipeline pipeline = PipelineFor(program, format, samples, multiply);
     if (!pipeline)
     {
         return false;
@@ -401,6 +415,8 @@ bool Start(PFN_vkGetInstanceProcAddr getInstanceProcAddr, VkInstance instance, V
     g_fragment[kCopy] = Module(kCopySpirv, sizeof kCopySpirv);
     g_fragment[kAo] = Module(kAoSpirv, sizeof kAoSpirv);
     g_fragment[kFilter] = Module(kFilterSpirv, sizeof kFilterSpirv);
+    g_fragment[kShadows] = Module(kShadowsSpirv, sizeof kShadowsSpirv);
+    g_fragment[kShadowBlend] = Module(kShadowBlendSpirv, sizeof kShadowBlendSpirv);
     for (VkShaderModule m : g_fragment)
     {
         if (!m)
@@ -425,7 +441,7 @@ bool Start(PFN_vkGetInstanceProcAddr getInstanceProcAddr, VkInstance instance, V
     {
         return false;
     }
-    VkPushConstantRange range = {VK_SHADER_STAGE_FRAGMENT_BIT, 0, 96};
+    VkPushConstantRange range = {VK_SHADER_STAGE_FRAGMENT_BIT, 0, 128};     // every Vulkan GPU has 128
     VkPipelineLayoutCreateInfo pl = {VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
     pl.setLayoutCount = 1;
     pl.pSetLayouts = &g_setLayout;
@@ -477,6 +493,7 @@ void Stop()
     Drop(g_scaled);
     Drop(g_picture);
     Drop(g_ao);
+    Drop(g_shadow);
     for (auto & p : g_pipelines)
     {
         if (p.second) vkDestroyPipeline(g_device, p.second, nullptr);
@@ -654,6 +671,62 @@ bool SceneFilters(VkCommandBuffer cb, const Source & color, VkImageView colorAtt
     }
     return Draw(cb, kFilter, colorAttach, color.format, VK_IMAGE_LAYOUT_GENERAL, 0, 0, color.width, color.height, g_picture.view,
                 depthView, aoView, &gpu, sizeof gpu);
+}
+
+bool DrawLightShadows(VkCommandBuffer cb, const Source & color, VkImageView colorAttach, const Source & depth, const LightShadows & s,
+                      VkImageView msaaAttach, VkSampleCountFlagBits msaaSamples)
+{
+    if (!g_started || !colorAttach || s.count <= 0 || s.strength <= 0)
+    {
+        return false;
+    }
+    const int w = s.width < color.width ? s.width : color.width;
+    const int h = s.height < color.height ? s.height : color.height;
+    if (w <= 0 || h <= 0 || depth.width < w || depth.height < h)
+    {
+        return false;
+    }
+    struct { float proj[4], size[4], reach[4], light[4][4]; uint32_t color[4]; } gpu = {};
+    static_assert(sizeof gpu == 128, "the push constants every GPU has");
+    memcpy(gpu.proj, s.proj, sizeof gpu.proj);
+    gpu.size[0] = static_cast<float>(w);
+    gpu.size[1] = static_cast<float>(h);
+    gpu.size[2] = s.strength < 1 ? s.strength : 1;
+    gpu.size[3] = static_cast<float>(s.count > 4 ? 4 : s.count);
+    gpu.reach[0] = s.length;
+    gpu.reach[1] = s.thickness;
+    gpu.reach[2] = s.strength > 1 ? s.strength : 1;       // stronger: more of each light taken, slower falloff
+    memcpy(gpu.light, s.light, sizeof gpu.light);
+    for (int i = 0; i < 4; i++)
+    {
+        uint32_t packed = 0;
+        for (int k = 0; k < 3; k++)
+        {
+            float f = s.color[i][k] * (255.0f / 2.0f) + 0.5f;
+            packed |= static_cast<uint32_t>(f < 0 ? 0 : f > 255 ? 255 : f) << (8 * k);
+        }
+        gpu.color[i] = packed;
+    }
+    if (!Ensure(g_shadow, VK_FORMAT_R8G8B8A8_UNORM, color.width, color.height, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT))
+    {
+        return false;
+    }
+    ToGeneral(cb, g_shadow);
+    if (!Draw(cb, kShadows, g_shadow.view, g_shadow.format, VK_IMAGE_LAYOUT_GENERAL, 0, 0, w, h, color.view, depth.view, color.view, &gpu,
+              sizeof gpu))
+    {
+        return false;
+    }
+    // Into the multisampled picture the scene is still being drawn into (MSAA), so what is drawn
+    // next keeps every sample, and into the game's own, which holds the scene as far as it is
+    // resolved, so whatever reads it before the next resolve has the shadows too.
+    if (msaaAttach && !Draw(cb, kShadowBlend, msaaAttach, color.format, VK_IMAGE_LAYOUT_GENERAL, 0, 0, w, h, g_shadow.view, depth.view,
+                            g_shadow.view, &gpu, sizeof gpu, msaaSamples, true))
+    {
+        return false;
+    }
+    return Draw(cb, kShadowBlend, colorAttach, color.format, VK_IMAGE_LAYOUT_GENERAL, 0, 0, w, h, g_shadow.view, depth.view, g_shadow.view,
+                &gpu, sizeof gpu, VK_SAMPLE_COUNT_1_BIT, true);
 }
 
 }  // namespace d3post

@@ -10,7 +10,7 @@ How settings are saved, restarts and `mods.txt`: [How mods work](SETTINGS.md).
 **Video** (the game's own page, after its rows): render size, frame cap, dynamic resolution
 (the Switch's own, drawing the world smaller in busy fights to hold the frame cap), vsync, the frame
 counter, the frame pacing log, anisotropic filtering, sharper textures and shadows, reflections, the game's FXAA,
-ambient occlusion, the controller's button prompts, MSAA and temporal upscaling (AMD FSR 3 on
+ambient occlusion, light shadows, the controller's button prompts, MSAA and temporal upscaling (AMD FSR 3 on
 Windows and Linux, Apple MetalFX on a Mac); on the Mac's Metal renderer Sharpen and MetalFX
 upscaling; on Windows and Linux (Vulkan) FSR 1 upscaling and RCAS sharpening.
 
@@ -108,6 +108,25 @@ upscaling; on Windows and Linux (Vulkan) FSR 1 upscaling and RCAS sharpening.
     Switch's textures, and phones and tablets, always keep the Switch's amount.
   - `fxaa` (on by default, every renderer): the game's own FXAA pass. Turning it off gives
     a sharper picture, which suits MSAA or a big render size.
+  - `light_shadows` (Light shadows, 0 to 3, off unless set; 1 subtle, 2 medium, 3 strong, the
+    one to try first; above 1 more of each light is taken off, it fades more slowly with distance and
+    shadows reach half as far again, and the hero's own wide light joins in with a reach of 40 and a
+    fixed strength, so monsters round the hero throw shadows away from it; the hero's own body
+    only shadows the ground right round the hero's feet, and no spot loses more than about two thirds of its light): the game's point lights, such as
+    torches, candles, lanterns and the hero's own light, cast short shadows; only the sun casts
+    any in the original. (Spells give off no point lights in the console data, so they cast
+    none yet.) For each of the four brightest lights on screen the renderer steps through
+    the depth buffer from each pixel towards the light, and where something stands in the way
+    takes off about the share of light it gave that pixel (`src/mods/light_shadows.cpp`,
+    `src/gfx/vulkan/post/shadows.frag`); a second pass smooths that over 5x5 pixels at about the
+    same distance and multiplies it into the scene (`shadowblend.frag`), into the multisampled
+    picture too when MSAA is on. It runs once the solid world is drawn and before
+    anything see-through, so spell effects, ground warnings, auras and the HUD are never
+    darkened. Being worked out from the picture, a shadow is short (12 world units at most)
+    and only something on screen casts one. The lights within 60 of the hero are used, the
+    nearest first. `D3_LIGHT_SHADOWS_LOG=1` writes the lights chosen
+    to d3.log every 2 seconds; `D3_LIGHT_SHADOWS_TUNE="12 2.5"` changes the reach and how
+    thick things are taken to be.
   `tools/vk_post_test.cpp` tries the FSR, RCAS and filter passes without the game, on Linux
   or WSL with any Vulkan 1.3 driver (Mesa's software one included). After changing a shader in
   `src/gfx/vulkan/post/`, run `python tools/post_shaders.py` to remake `post_spirv.inc`.

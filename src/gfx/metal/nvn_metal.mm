@@ -3627,6 +3627,262 @@ void SceneFilters(const D3SceneFilters & f)
     [pass endEncoding];
 }
 
+// ---- light shadows (src/mods/light_shadows.cpp) ----
+// The game calls d3_light_shadows once the solid world is drawn and before anything
+// see-through, with the scene's colour and depth still its targets. One pass works out, at each
+// pixel of the 3D picture, how much of each light something in the depth buffer stands in the way
+// of (into a texture of its own); a second smooths that and multiplies it into the scene, and
+// into the multisampled scene too while MSAA is on. Vulkan's are src/gfx/vulkan/post/shadows.frag
+// and shadowblend.frag; keep them in step.
+
+// Shared with src/mods/light_shadows.cpp (keep the two in step).
+struct D3LightShadows
+{
+    float proj[4];
+    int width, height;
+    float strength, length, thickness;
+    int count;
+    float light[4][4];
+    float color[4][3];
+};
+
+const char * kShadowSource =
+    "#include <metal_stdlib>\n"
+    "using namespace metal;\n"
+    "struct V { float4 position [[position]]; };\n"
+    "vertex V shadow_vertex(uint id [[vertex_id]]) {\n"
+    "    float2 p = float2((id << 1) & 2, id & 2);\n"
+    "    V v; v.position = float4(p * 2.0 - 1.0, 0.0, 1.0); return v;\n"
+    "}\n"
+    // proj: _11, _22, _33 (signed), _43; size: the 3D picture's width and height, strength, light
+    // count; reach: how far a shadow reaches, how thick a thing is taken to be; light: view
+    // position, radius; color: each light's RGB, 0 to 2.
+    "struct P { float4 proj, size, reach; float4 light[4]; float4 color[4]; };\n"
+    "float dist(constant P & p, float d) { return p.proj.w / (d - p.proj.z); }\n"
+    "float depthat(depth2d<float> dt, constant P & p, float2 px) {\n"
+    "    return dt.read(uint2(clamp(px, float2(0.0), p.size.xy - 1.0)));\n"
+    "}\n"
+    "float3 viewpos(constant P & p, float2 px, float d) {\n"
+    "    float2 uv = px / p.size.xy;\n"
+    "    float t = dist(p, d);\n"
+    "    return float3((uv.x * 2.0 - 1.0) * t / p.proj.x, (1.0 - uv.y * 2.0) * t / p.proj.y, t);\n"
+    "}\n"
+    "float2 topixel(constant P & p, float3 v) {\n"
+    "    float2 ndc = float2(v.x * p.proj.x, v.y * p.proj.y) / v.z;\n"
+    "    return float2(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5) * p.size.xy;\n"
+    "}\n"
+    "float noise(float2 q) { return fract(52.9829189 * fract(dot(q, float2(0.06711056, 0.00583715)))); }\n"
+    "fragment float4 shadow_fragment(V v [[stage_in]], depth2d<float> dt [[texture(1)]], constant P & p [[buffer(0)]]) {\n"
+    "    float2 px = floor(v.position.xy) + 0.5;\n"
+    "    float4 c = float4(1.0);\n"
+    "    float d = depthat(dt, p, px);\n"
+    "    if (d >= 0.99999) return c;\n"
+    "    float3 P0 = viewpos(p, px, d);\n"
+    "    int n = int(p.size.w);\n"
+    "    bool near = false;\n"
+    "    for (int i = 0; i < n; i++) if (distance(P0, p.light[i].xyz) < abs(p.light[i].w)) near = true;\n"
+    "    if (!near) return c;\n"
+    "    float3 r = viewpos(p, px + float2(1, 0), depthat(dt, p, px + float2(1, 0)));\n"
+    "    float3 l = viewpos(p, px - float2(1, 0), depthat(dt, p, px - float2(1, 0)));\n"
+    "    float3 u = viewpos(p, px - float2(0, 1), depthat(dt, p, px - float2(0, 1)));\n"
+    "    float3 dn = viewpos(p, px + float2(0, 1), depthat(dt, p, px + float2(0, 1)));\n"
+    "    float3 dx = abs(r.z - P0.z) < abs(P0.z - l.z) ? r - P0 : P0 - l;\n"
+    "    float3 dy = abs(dn.z - P0.z) < abs(P0.z - u.z) ? dn - P0 : P0 - u;\n"
+    "    float3 N = normalize(cross(dx, dy));\n"
+    "    if (dot(N, -P0) < 0.0) N = -N;\n"
+    "    float jitter = noise(v.position.xy);\n"
+    "    float3 lost = float3(0.0);\n"
+    "    const int kSteps = 12;\n"
+    "    for (int i = 0; i < n; i++) {\n"
+    "        float3 L = p.light[i].xyz - P0;\n"
+    "        float len = length(L);\n"
+    "        float radius = abs(p.light[i].w);\n"
+    "        if (len >= radius || len < 0.25) continue;\n"
+    "        float3 dir = L / len;\n"
+    "        float facing = dot(N, dir);\n"
+    "        if (facing <= 0.05) continue;\n"
+    "        float atten = 1.0 - len / radius;\n"
+    "        float boost = max(p.reach.z, 1.0);\n"
+    "        float3 share = p.color[i].rgb * ((boost > 1.0 ? atten : atten * atten) * facing * boost);\n"
+    "        if (max(share.r, max(share.g, share.b)) < 0.02) continue;\n"
+    "        float3 start = P0 + N * (0.02 * P0.z + 0.1);\n"
+    "        float reach = min(len - (p.light[i].w < 0.0 ? 5.0 : 3.0), p.reach.x);\n"   // short of the light: not the hand round a torch, nor the hero under their own (negative radius)
+    "        if (reach < 0.5) continue;\n"
+    "        float blocked = 0.0;\n"
+    "        for (int s = 0; s < kSteps; s++) {\n"
+    "            float f = (float(s) + jitter) / float(kSteps);\n"
+    "            float3 S = start + dir * (reach * f * f);\n"
+    "            if (S.z <= 0.5) break;\n"
+    "            float2 sp = topixel(p, S);\n"
+    "            if (any(sp < float2(0.0)) || any(sp >= p.size.xy)) break;\n"
+    "            float behind = S.z - dist(p, depthat(dt, p, sp));\n"
+    "            if (behind > 0.01 * S.z + 0.05 && behind < p.reach.y) { blocked = 1.0 - 0.5 * f; break; }\n"
+    "        }\n"
+    "        lost += blocked * share;\n"
+    "    }\n"
+    "    return float4(1.0 - p.size.z * clamp(lost, 0.0, 0.65), 1.0);\n"
+    "}\n"
+    // Smooths the shadows over 5x5 pixels at about the same distance; the blend multiplies the
+    // result into the scene.
+    "fragment float4 shadowblend_fragment(V v [[stage_in]], texture2d<float> shadow [[texture(0)]], depth2d<float> dt [[texture(1)]],\n"
+    "                                     constant P & p [[buffer(0)]]) {\n"
+    "    int2 ip = int2(v.position.xy);\n"
+    "    int2 last = int2(p.size.xy) - 1;\n"
+    "    float z = dist(p, dt.read(uint2(ip)));\n"
+    "    float tolerance = 0.03 * z + 0.2;\n"
+    "    float3 sum = float3(0.0);\n"
+    "    float total = 0.0;\n"
+    "    for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) {\n"
+    "        uint2 q = uint2(clamp(ip + int2(x, y), int2(0), last));\n"
+    "        float w = (3.0 - abs(float(x)) * 0.5) * (3.0 - abs(float(y)) * 0.5);\n"
+    "        w *= abs(dist(p, dt.read(q)) - z) < tolerance ? 1.0 : 0.0;\n"
+    "        sum += shadow.read(q).rgb * w;\n"
+    "        total += w;\n"
+    "    }\n"
+    "    return float4(sum / total, 1.0);\n"
+    "}\n";
+
+id<MTLLibrary> g_shadowLibrary;
+NSMutableDictionary<NSString *, id<MTLRenderPipelineState>> * g_shadowPipelines;
+id<MTLTexture> g_shadowTexture;
+
+// shadow_fragment into g_shadowTexture, or shadowblend_fragment multiplied into a target of this
+// format and sample count.
+id<MTLRenderPipelineState> ShadowPipeline(bool blend, MTLPixelFormat format, NSUInteger samples)
+{
+    if (!g_shadowPipelines)
+    {
+        g_shadowPipelines = [NSMutableDictionary dictionary];
+    }
+    NSString * key = [NSString stringWithFormat:@"%d %lu %lu", blend ? 1 : 0, static_cast<unsigned long>(format), static_cast<unsigned long>(samples)];
+    if (id<MTLRenderPipelineState> known = g_shadowPipelines[key])
+    {
+        return known;
+    }
+    NSError * error = nil;
+    if (!g_shadowLibrary)
+    {
+        g_shadowLibrary = [g_device newLibraryWithSource:@(kShadowSource) options:nil error:&error];
+        if (!g_shadowLibrary)
+        {
+            fprintf(stderr, "light shadows: could not build the shader: %s\n", error.localizedDescription.UTF8String);
+            return nil;
+        }
+    }
+    MTLRenderPipelineDescriptor * p = [MTLRenderPipelineDescriptor new];
+    p.vertexFunction = [g_shadowLibrary newFunctionWithName:@"shadow_vertex"];
+    p.fragmentFunction = [g_shadowLibrary newFunctionWithName:blend ? @"shadowblend_fragment" : @"shadow_fragment"];
+    p.colorAttachments[0].pixelFormat = format;
+    p.rasterSampleCount = samples;
+    if (blend)
+    {
+        MTLRenderPipelineColorAttachmentDescriptor * a = p.colorAttachments[0];
+        a.blendingEnabled = YES;
+        a.sourceRGBBlendFactor = a.sourceAlphaBlendFactor = MTLBlendFactorZero;
+        a.destinationRGBBlendFactor = MTLBlendFactorSourceColor;
+        a.destinationAlphaBlendFactor = MTLBlendFactorOne;
+        a.writeMask = MTLColorWriteMaskRed | MTLColorWriteMaskGreen | MTLColorWriteMaskBlue;
+    }
+    id<MTLRenderPipelineState> state = [g_device newRenderPipelineStateWithDescriptor:p error:&error];
+    if (!state)
+    {
+        fprintf(stderr, "light shadows: could not build the pass: %s\n", error.localizedDescription.UTF8String);
+        return nil;
+    }
+    g_shadowPipelines[key] = state;
+    return state;
+}
+
+void ShadowPass(id<MTLRenderPipelineState> pipeline, id<MTLTexture> target, bool load, NSUInteger w, NSUInteger h, id<MTLTexture> shadow,
+                id<MTLTexture> depth, const void * gpu, NSUInteger size)
+{
+    MTLRenderPassDescriptor * d = [MTLRenderPassDescriptor renderPassDescriptor];
+    d.colorAttachments[0].texture = target;
+    d.colorAttachments[0].loadAction = load ? MTLLoadActionLoad : MTLLoadActionDontCare;
+    d.colorAttachments[0].storeAction = MTLStoreActionStore;
+    id<MTLRenderCommandEncoder> pass = [Commands() renderCommandEncoderWithDescriptor:d];
+    [pass setRenderPipelineState:pipeline];
+    MTLViewport viewport = {0, 0, static_cast<double>(w), static_cast<double>(h), 0, 1};
+    [pass setViewport:viewport];
+    if (shadow)
+    {
+        [pass setFragmentTexture:shadow atIndex:0];
+    }
+    [pass setFragmentTexture:depth atIndex:1];
+    [pass setFragmentBytes:gpu length:size atIndex:0];
+    [pass drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
+    [pass endEncoding];
+}
+
+void LightShadows(const D3LightShadows & s)
+{
+    id<MTLTexture> color = Metal(g_color);
+    id<MTLTexture> depth = Metal(g_depth) ? Metal(g_depth) : Metal(g_lastDepth);
+    if (!color || !depth || s.count <= 0 || s.strength <= 0)
+    {
+        return;
+    }
+    const NSUInteger w = static_cast<NSUInteger>(s.width) < color.width ? static_cast<NSUInteger>(s.width) : color.width;
+    const NSUInteger h = static_cast<NSUInteger>(s.height) < color.height ? static_cast<NSUInteger>(s.height) : color.height;
+    if (s.width <= 0 || s.height <= 0 || depth.width < w || depth.height < h)
+    {
+        return;
+    }
+    // With MSAA the scene is still being drawn multisampled here: the shadows go into the
+    // multisampled picture too, so it stays current and what is drawn next keeps every sample.
+    id<MTLTexture> msaa = MsaaCurrent(g_color) ? (__bridge id<MTLTexture>)g_color->msaa : nil;
+    static bool logged;
+    if (!logged)
+    {
+        logged = true;
+        fprintf(stderr, "light shadows: scene %lux%lu format %lu, depth %lux%lu format %lu%s\n",
+                static_cast<unsigned long>(color.width), static_cast<unsigned long>(color.height),
+                static_cast<unsigned long>(color.pixelFormat), static_cast<unsigned long>(depth.width),
+                static_cast<unsigned long>(depth.height), static_cast<unsigned long>(depth.pixelFormat), msaa ? ", MSAA" : "");
+    }
+    id<MTLRenderPipelineState> make = ShadowPipeline(false, MTLPixelFormatRGBA8Unorm, 1);
+    id<MTLRenderPipelineState> blend = ShadowPipeline(true, color.pixelFormat, 1);
+    id<MTLRenderPipelineState> blendMsaa = msaa ? ShadowPipeline(true, msaa.pixelFormat, msaa.sampleCount) : nil;
+    if (!make || !blend || (msaa && !blendMsaa))
+    {
+        return;
+    }
+    if (!g_shadowTexture || g_shadowTexture.width != color.width || g_shadowTexture.height != color.height)
+    {
+        MTLTextureDescriptor * d = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm width:color.width
+                                                                                    height:color.height mipmapped:NO];
+        d.usage = MTLTextureUsageShaderRead | MTLTextureUsageRenderTarget;
+        d.storageMode = MTLStorageModePrivate;
+        g_shadowTexture = [g_device newTextureWithDescriptor:d];
+    }
+    struct { float proj[4], size[4], reach[4], light[4][4], color[4][4]; } gpu = {};
+    memcpy(gpu.proj, s.proj, sizeof gpu.proj);
+    gpu.size[0] = static_cast<float>(w);
+    gpu.size[1] = static_cast<float>(h);
+    gpu.size[2] = s.strength < 1 ? s.strength : 1;
+    gpu.size[3] = static_cast<float>(s.count > 4 ? 4 : s.count);
+    gpu.reach[0] = s.length;
+    gpu.reach[1] = s.thickness;
+    gpu.reach[2] = s.strength > 1 ? s.strength : 1;       // stronger: more of each light taken, slower falloff
+    memcpy(gpu.light, s.light, sizeof gpu.light);
+    for (int i = 0; i < 4; i++)
+    {
+        memcpy(gpu.color[i], s.color[i], sizeof s.color[i]);
+    }
+    FlushClears();                                          // ends the game's pass (resolving any MSAA)
+    id<MTLTexture> depthCopy = CopyOfDepth(depth);
+    ShadowPass(make, g_shadowTexture, false, w, h, nil, depthCopy, &gpu, sizeof gpu);
+    if (msaa)
+    {
+        ShadowPass(blendMsaa, msaa, true, w, h, g_shadowTexture, depthCopy, &gpu, sizeof gpu);
+    }
+    ShadowPass(blend, color, true, w, h, g_shadowTexture, depthCopy, &gpu, sizeof gpu);
+    if (!msaa)
+    {
+        g_color->msaaFresh = false;     // the scene changed under any multisampled one
+    }
+}
+
 // MetalFX upscaling (the filters' "upscale"): the game's picture, HUD included, is scaled
 // to the window's size by Apple's spatial upscaler instead of the present pass's bilinear
 // stretch. Only when the window is larger than the picture.
@@ -4675,6 +4931,14 @@ extern "C" void d3_scene_filters(const D3SceneFilters * filters)
     }
 }
 
+extern "C" void d3_light_shadows(const D3LightShadows * shadows)
+{
+    @autoreleasepool
+    {
+        LightShadows(*shadows);
+    }
+}
+
 // No loading screen yet (host/startup.h): the window stays as it is until the first frame.
 extern "C" void d3_loading_frame(double) {}
 
@@ -4685,8 +4949,8 @@ extern "C" void d3_set_upscale(int on)
 
 // The picture filters, Sharpen and MetalFX are this renderer's: the Options menu shows them.
 // 8: temporal upscaling (the fsr3 setting, MetalFX here) where this Mac's MetalFX has it.
-// 32: MSAA.
-extern "C" int d3_renderer_filters(void) { return 1 | 2 | (g_temporalPossible ? 8 : 0) | 16 | 32; }  // 16: d3_gpu_frame_us below
+// 32: MSAA. 64: the light shadows.
+extern "C" int d3_renderer_filters(void) { return 1 | 2 | (g_temporalPossible ? 8 : 0) | 16 | 32 | 64; }  // 16: d3_gpu_frame_us below
 
 // The GPU's time for the last finished frame in microseconds, or -1 before the first: the
 // game's dynamic resolution goes by it (src/mods/dynamic_res.cpp).

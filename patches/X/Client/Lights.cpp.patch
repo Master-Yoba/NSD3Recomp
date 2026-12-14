@@ -1,0 +1,8 @@
+# Patches to the decomp's src/X/Client/Lights.cpp (docs/PATCHES.md).
+
+# light_shadows (setting, off unless set): lights cast short shadows. src/mods/light_shadows.cpp
+# picks the lights from the list the game lights its draws with (LightsPrepareRender's copy for the
+# frame being drawn), which only this file knows the layout of (src/mods/light_shadows_lights.inc).
+@@ append mod
+#include "@PROJECT_SOURCE_DIR@/src/mods/light_shadows_lights.inc"
+@@ end
