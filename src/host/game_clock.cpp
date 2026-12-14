@@ -47,6 +47,9 @@ struct Window
     unsigned ticks = 0;         // client ticks
     unsigned catchingUp = 0;    // ticks the predicted server time moved faster than one a tick
     double largestGap = 0;      // ticks between the server's time and the predicted one
+    unsigned long long time = 0; // game clock ticks (3000 a second) the client was given
+    unsigned blocked = 0;       // frames after one that waited on a file
+    unsigned early = 0;         // of those, frames the game would have given a tick too soon
 };
 
 std::mutex & g_lock = *new std::mutex;
@@ -113,6 +116,10 @@ extern "C" unsigned long long d3_game_clock(unsigned long long now, unsigned lon
         w.frames++;
         w.raw += fast;
         w.held += started && out == lastOut;
+        if (started)
+        {
+            w.time += (unsigned)(out - lastOut);
+        }
         const double gap = (double)(int)(unsigned)(smoothed - now) / 3.0;   // ms the smoothing is ahead
         if (gap > 0)
         {
@@ -128,6 +135,31 @@ extern "C" unsigned long long d3_game_clock(unsigned long long now, unsigned lon
     lastNow = now;
     lastOut = out;
     return out;
+}
+
+// Issue 304: sUpdateClientClock (X/Client/CGame.cpp), after a frame that waited on a file
+// (SNOManager::HasBlockedLastFrame), gives the client exactly one game tick (1/60 s) and lets go
+// of the time it had kept back, however long the frame took: so the time spent waiting is not
+// played out afterwards. That is what the consoles' 30 and 60 frames a second need. At 240 a
+// second most frames are a quarter of a tick, and when a new area, monster or effect is loading
+// many frames in a row wait a little: each one moved the world on a whole tick, up to 4 times
+// as fast as time passed, and then the predicted server time had to be pulled back (the
+// speed-ups players saw at the start of a session, while things load for the first time). Now
+// the game's one tick is kept only when more than a tick passed in the frame (it then still
+// leaves out the waiting); a shorter frame moves the client on by the time that passed, as any
+// other frame does. D3_BLOCKED_TICK=1 when starting the game brings back the game's own way.
+extern "C" int d3_game_clock_blocked(unsigned ticks)
+{
+    static const bool always = [] {
+        const char * env = getenv("D3_BLOCKED_TICK");
+        return env && *env && atoi(env) != 0;
+    }();
+    {
+        std::lock_guard<std::mutex> hold(g_lock);
+        g_window.blocked++;
+        g_window.early += ticks == 0;
+    }
+    return always || ticks > 1;
 }
 
 namespace {
@@ -173,8 +205,10 @@ extern "C" int d3_game_clock_line(char * out, unsigned long size)
     }
     snprintf(out, size,
              "clock: %s on %u of %u frames; smoothed clock ahead on %u (up to %.1f ms), behind up to %.1f ms; "
-             "held still %u; %u client ticks, predicted server time catching up on %u (gap up to %.1f ticks)",
+             "held still %u; %u client ticks in %.1f ticks of time, predicted server time catching up on %u (gap up "
+             "to %.1f ticks); %u frames after a wait on a file (%u a tick early%s)",
              Forced() == 1 ? "smoothing (D3_CLOCK_SMOOTH=1)" : "time itself", w.raw, w.frames, w.ahead,
-             w.furthestAhead, w.furthestBehind, w.held, w.ticks, w.catchingUp, w.largestGap);
+             w.furthestAhead, w.furthestBehind, w.held, w.ticks, w.time / 50.0, w.catchingUp, w.largestGap, w.blocked,
+             w.early, getenv("D3_BLOCKED_TICK") && atoi(getenv("D3_BLOCKED_TICK")) ? ", given anyway" : "");
     return 1;
 }

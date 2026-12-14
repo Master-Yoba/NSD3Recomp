@@ -1,5 +1,24 @@
 # Patches to the decomp's src/X/Client/CGame.cpp (docs/PATCHES.md).
 
+# Issue 304: a frame that waited on a file (SNOManager::HasBlockedLastFrame) gives the client
+# exactly one game tick, 1/60 s, however short the frame was. Made for 30 and 60 frames a second;
+# at 240 every frame of a run of such frames (a new area, a shrine's effects the first time) moves
+# the world on 4 times as far as the time that passed: the speed-up. d3_game_clock_blocked
+# (src/host/game_clock.cpp) keeps the game's one tick only when more than a tick passed.
+@@ patch port
+@@ find
+static void sUpdateClientClock(const uint32 dwAppClockTicks,
+@@ replace
+extern "C" int d3_game_clock_blocked(unsigned); static void sUpdateClientClock(const uint32 dwAppClockTicks,
+@@ end
+
+@@ patch port
+@@ find
+    if (SNOManager::HasBlockedLastFrame()) {
+@@ replace
+    if (SNOManager::HasBlockedLastFrame() && d3_game_clock_blocked(dwGameTicksElapsed)) {
+@@ end
+
 @@ patch port
 @@ find
 void sClientCheckClock(uint32 uTicksElapsed) {
