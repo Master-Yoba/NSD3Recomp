@@ -30,7 +30,7 @@ extern "C" void d3_game_clock_check(float, unsigned); extern "C" int d3_game_pau
 @@ find
 void CGameInitializeGame(const GameParams & tParams) {
 @@ replace
-namespace SNOManager { void D3ModDeferWaits(BOOL bDefer); void D3ModWaitDeferred(); }
+namespace SNOManager { void D3ModDeferWaits(BOOL bDefer); void D3ModWaitDeferred(); void D3ModWaitDeferredGroup(SNOGroup snoGroup); }
 void CGameInitializeGame(const GameParams & tParams) {
 @@ end
 
@@ -45,7 +45,7 @@ void CGameInitializeGame(const GameParams & tParams) {
 @@ find
         SubsystemsInitialize(sgtCGameSubsystems, sgnNumCGameSubsystems);
 @@ replace
-        SubsystemsInitialize(sgtCGameSubsystems, sgnNumCGameSubsystems); SNOManager::D3ModDeferWaits(FALSE);
+        SNOManager::D3ModWaitDeferredGroup(FONT_SNO); SubsystemsInitialize(sgtCGameSubsystems, sgnNumCGameSubsystems); SNOManager::D3ModDeferWaits(FALSE);
 @@ end
 
 @@ patch mod
