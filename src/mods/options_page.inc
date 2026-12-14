@@ -894,6 +894,7 @@ void sKeysRefresh()
         if (nRow >= 0)
         {
             sKeysLabel(nRow, tList[i].m_sDisplayText);
+            sTitleCase(tList[i].m_sDisplayText);
         }
     }
     UIConsoleListBox & tListBox = UI_GetConsoleListBoxFromID(tListData.m_idList);

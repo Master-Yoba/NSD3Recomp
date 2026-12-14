@@ -23,6 +23,7 @@
 // D3ModPcControlsUpdate runs once per input update on the UI thread (InputNX64.cpp's patch, next
 // to the Mouse mod) and works out, for the host's input thread, whether the hero is being played
 // and which pad button each action is on.
+#include "X/Client/UserInterface/Controls/UITextControl.h"
 #include "X/Client/UserInterface/Interface/UIGame.h"
 #include "X/Common/Player.h"
 #include "X/Sigma/RefString.h"
@@ -36,6 +37,7 @@ extern "C" int d3_input_last_keyboard(void);                    // src/host/wind
 extern "C" int d3_keys_text(int row, char * out, int size);     // src/host/window.h
 int D3ModControlsButton(int nController, int nWhat, int nDefault);  // src/mods/controls.cpp
 const char * D3ModMouseBindWord(int nButton);                   // src/mods/mouse.cpp
+namespace UIMap { BOOL IsOpen(); }                              // X/Client/UserInterface/Interface/UIMap.cpp
 
 namespace {
 
@@ -110,7 +112,8 @@ void D3ModPcControlsUpdate()
     }
     const bool bInGame = PlayerGetFirstInGame() != NULL;
     sgbInGame = bInGame;
-    sgbPlaying = bInGame && !UIGame::MenuIsActive() && !UIGame::ModalIsActive();
+    // The map is a screen of its own, not a menu to the game: Tab and Escape close it.
+    sgbPlaying = bInGame && !UIGame::MenuIsActive() && !UIGame::ModalIsActive() && !UIMap::IsOpen();
 }
 
 // For src/host/keys.cpp, on the input thread: the pad button (D3_PAD_*) a PC key's action
@@ -217,4 +220,26 @@ bool D3ModPcKeyLabel(const char * szIcon, CRefString & sLabel)
         return true;
     }
     return false;
+}
+
+// The skill bar's and skills screen's binding text is sized for a button picture. Before a key's
+// name is set there (szText not a picture), the font is made to fit the box: one character
+// fills most of its height, LMB a little under half. A picture puts the game's size back.
+void D3ModPcFitLabel(UIText & tText, const char * szText)
+{
+    if (tText.m_nFontSizeOriginal <= 0)
+    {
+        return;
+    }
+    if (!szText || szText[0] == '{' || !szText[0])
+    {
+        tText.SetFontSize(tText.m_nFontSizeOriginal);
+        return;
+    }
+    const float flHeight = tText.GetWindowRect().bottom - tText.GetWindowRect().top;
+    const size_t nLength = strlen(szText);
+    const float flShare = nLength <= 1 ? 0.75f : nLength == 2 ? 0.6f : 0.45f;
+    int32 nSize = (int32)(flHeight * flShare);
+    nSize = nSize < 8 ? 8 : nSize > tText.m_nFontSizeOriginal ? tText.m_nFontSizeOriginal : nSize;
+    tText.SetFontSize(nSize);
 }

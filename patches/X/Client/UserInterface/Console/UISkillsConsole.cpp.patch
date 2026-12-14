@@ -7,13 +7,15 @@
 @@ replace
 #include "../Controls/UITextControl.h"
 extern "C" CRefString D3ModSkillIconName(const char *);
+void D3ModPcFitLabel(UIText & tText, const char * szText);  // src/mods/pc_controls.cpp
 @@ end
 
 @@ patch mod
 @@ find
         tTxtKeybinding.SetText(Controller::GetActionButtonIconName(nSlot, ptPlayer, TRUE), FALSE);
 @@ replace
-        tTxtKeybinding.SetText(D3ModSkillIconName(Controller::GetActionButtonIconName(nSlot, ptPlayer, TRUE).str()).str(), FALSE);
+        { const CRefString sD3Label = D3ModSkillIconName(Controller::GetActionButtonIconName(nSlot, ptPlayer, TRUE).str());
+          D3ModPcFitLabel(tTxtKeybinding, sD3Label.str()); tTxtKeybinding.SetText(sD3Label.str(), FALSE); }
 @@ end
 
 # Classless hero (setting classless; issue #299; src/mods/classless.cpp). The menu's "elective"

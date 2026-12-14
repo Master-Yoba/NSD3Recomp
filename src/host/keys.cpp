@@ -14,8 +14,8 @@
 // in menus and opens the game menu while playing. Those keys are the kPcKeys below, outside the
 // rows: what each presses comes from the mod (d3_pc_pad), which knows which button the game has
 // each action on (Mods: Controls can move them) and whether the hero is being played or a menu
-// is open. The rows that pressed those buttons (B, X, Y, L, R, ZL, ZR, Plus, Minus) start with no
-// key then; any key the player gives a row wins over the PC key.
+// is open. The rows that pressed those buttons (B, X, Y, L, R, ZL, ZR, Plus, Minus) and the right
+// stick's start with no key then; any key the player gives a row wins over the PC key.
 #include "keys.h"
 #include "compat/d3_mod_settings.h"
 
@@ -75,7 +75,8 @@ const Row kRows[] = {
 };
 const int kCount = sizeof kRows / sizeof kRows[0];
 // With PC-style controls, these rows have no keys unless the player gives them some.
-const char * const kPcEmptyRows[] = {"b", "x", "y", "l", "r", "zl", "zr", "plus", "minus"};
+// The right stick's rows too: I is the inventory's, and the PC game has no dodge.
+const char * const kPcEmptyRows[] = {"b", "x", "y", "l", "r", "zl", "zr", "plus", "minus", "rup", "rdown", "rleft", "rright"};
 
 // The PC keys (src/mods/pc_controls.cpp's actions, by number).
 enum PcAction { PC_SKILL2, PC_SKILL3, PC_SKILL4, PC_SKILL5, PC_POTION, PC_PORTAL, PC_LOCK, PC_INVENTORY, PC_MAP, PC_MENU };
