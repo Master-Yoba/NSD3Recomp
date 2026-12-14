@@ -29,6 +29,9 @@ void main()
         }
     }
     e *= 0.25;
+    // Fog, ambient glows and other wide, faint layers lift the whole picture a little: only what
+    // they add strongly (fire, lightning, a spell's core) counts as a light.
+    e *= smoothstep(0.06, 0.18, dot(e, vec3(0.3, 0.59, 0.11)));
     ivec2 ip = ivec2(clamp(uv * p.size.xy, vec2(0.0), p.size.xy - 1.0));
     float z = dist(texelFetch(depthTexture, ip, 0).r);
     float lum = dot(e, vec3(0.3, 0.59, 0.11));

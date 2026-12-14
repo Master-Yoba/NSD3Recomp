@@ -43,7 +43,7 @@ D3_POST_INSTANCE(D3_POST_DECLARE)
 D3_POST_DEVICE(D3_POST_DECLARE)
 
 enum Program { kEasu, kRcas, kCopy, kAo, kFilter, kShadows, kShadowBlend, kEmit, kBlur, kGlow, kPrograms };
-enum Blend { kReplace, kMultiply, kBrighten };     // the colour: replaced; times the pass's; plus itself times the pass's
+enum Blend { kReplace, kMultiply, kBrighten, kAdd };   // the colour: replaced; times the pass's; plus itself times the pass's; plus the pass's
 
 bool g_started, g_failed;
 VkDevice g_device;
@@ -72,7 +72,7 @@ Owned g_picture;    // a copy of the game's picture, which the filter pass reads
 Owned g_ao;         // ambient occlusion, half size
 Owned g_shadow;     // what the light shadows leave of each pixel's light, before smoothing
 Owned g_before;     // the scene before its see-through layers (spell glow)
-Owned g_emit, g_emitBlur;   // the light they gave off, a quarter size, and the same blurred one way
+Owned g_emit, g_emitBlur, g_emitWide;   // the light they gave off, a quarter size; blurred one way; blurred both ways
 bool g_glowReady;   // g_emit holds a frame's light, at the size the scene still has
 
 void Drop(Owned & o)
@@ -234,7 +234,7 @@ VkPipeline PipelineFor(int program, VkFormat format, VkSampleCountFlagBits sampl
     if (blend != kReplace)
     {
         ba.blendEnable = VK_TRUE;
-        ba.srcColorBlendFactor = blend == kMultiply ? VK_BLEND_FACTOR_ZERO : VK_BLEND_FACTOR_DST_COLOR;
+        ba.srcColorBlendFactor = blend == kMultiply ? VK_BLEND_FACTOR_ZERO : blend == kAdd ? VK_BLEND_FACTOR_ONE : VK_BLEND_FACTOR_DST_COLOR;
         ba.srcAlphaBlendFactor = VK_BLEND_FACTOR_ZERO;
         ba.dstColorBlendFactor = blend == kMultiply ? VK_BLEND_FACTOR_SRC_COLOR : VK_BLEND_FACTOR_ONE;
         ba.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
@@ -505,6 +505,7 @@ void Stop()
     Drop(g_before);
     Drop(g_emit);
     Drop(g_emitBlur);
+    Drop(g_emitWide);
     for (auto & p : g_pipelines)
     {
         if (p.second) vkDestroyPipeline(g_device, p.second, nullptr);
@@ -779,16 +780,16 @@ bool SpellGlowApply(VkCommandBuffer cb, const Source & color, VkImageView colorA
     GlowGpu gpu = GlowConstants(color, g, w, h);
     const int ew = static_cast<int>(gpu.size[2]), eh = static_cast<int>(gpu.size[3]);
     bool drawn = false;
-    if (g_glowReady && g_emit.width == ew && g_emit.height == eh)
+    if (g_glowReady && g_emitWide.width == ew && g_emitWide.height == eh)
     {
         // The light last frame's see-through layers gave off, on the solid world drawn this frame.
         if (msaaAttach)
         {
-            Draw(cb, kGlow, msaaAttach, color.format, VK_IMAGE_LAYOUT_GENERAL, 0, 0, w, h, g_emit.view, depth.view, g_emit.view, &gpu,
-                 sizeof gpu, msaaSamples, kBrighten);
+            Draw(cb, kGlow, msaaAttach, color.format, VK_IMAGE_LAYOUT_GENERAL, 0, 0, w, h, g_emitWide.view, depth.view, g_emit.view,
+                 &gpu, sizeof gpu, msaaSamples, kAdd);
         }
-        drawn = Draw(cb, kGlow, colorAttach, color.format, VK_IMAGE_LAYOUT_GENERAL, 0, 0, w, h, g_emit.view, depth.view, g_emit.view,
-                     &gpu, sizeof gpu, VK_SAMPLE_COUNT_1_BIT, kBrighten);
+        drawn = Draw(cb, kGlow, colorAttach, color.format, VK_IMAGE_LAYOUT_GENERAL, 0, 0, w, h, g_emitWide.view, depth.view,
+                     g_emit.view, &gpu, sizeof gpu, VK_SAMPLE_COUNT_1_BIT, kAdd);
     }
     g_glowReady = false;
     // The scene as it is before its see-through layers, for SpellGlowCapture.
@@ -818,12 +819,14 @@ bool SpellGlowCapture(VkCommandBuffer cb, const Source & color, const Source & d
     GlowGpu gpu = GlowConstants(color, g, w, h);
     const int ew = static_cast<int>(gpu.size[2]), eh = static_cast<int>(gpu.size[3]);
     const VkImageUsageFlags use = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
-    if (!Ensure(g_emit, VK_FORMAT_R16G16B16A16_SFLOAT, ew, eh, use) || !Ensure(g_emitBlur, VK_FORMAT_R16G16B16A16_SFLOAT, ew, eh, use))
+    if (!Ensure(g_emit, VK_FORMAT_R16G16B16A16_SFLOAT, ew, eh, use) || !Ensure(g_emitBlur, VK_FORMAT_R16G16B16A16_SFLOAT, ew, eh, use) ||
+        !Ensure(g_emitWide, VK_FORMAT_R16G16B16A16_SFLOAT, ew, eh, use))
     {
         return false;
     }
     ToGeneral(cb, g_emit);
     ToGeneral(cb, g_emitBlur);
+    ToGeneral(cb, g_emitWide);
     if (!Draw(cb, kEmit, g_emit.view, g_emit.format, VK_IMAGE_LAYOUT_GENERAL, 0, 0, ew, eh, color.view, depth.view, g_before.view, &gpu,
               sizeof gpu))
     {
@@ -836,7 +839,7 @@ bool SpellGlowCapture(VkCommandBuffer cb, const Source & color, const Source & d
         return false;
     }
     gpu.scale[2] = 1;
-    if (!Draw(cb, kBlur, g_emit.view, g_emit.format, VK_IMAGE_LAYOUT_GENERAL, 0, 0, ew, eh, g_emitBlur.view, VK_NULL_HANDLE,
+    if (!Draw(cb, kBlur, g_emitWide.view, g_emitWide.format, VK_IMAGE_LAYOUT_GENERAL, 0, 0, ew, eh, g_emitBlur.view, VK_NULL_HANDLE,
               VK_NULL_HANDLE, &gpu, sizeof gpu))
     {
         return false;

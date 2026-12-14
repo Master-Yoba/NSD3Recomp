@@ -130,10 +130,11 @@ upscaling; on Windows and Linux (Vulkan) FSR 1 upscaling and RCAS sharpening.
   - `spell_glow` (Spell glow, 0 to 2, off unless set; Windows and Linux for now): spell effects,
     fire and other glowing effects light up the ground, walls and monsters round them. Spells
     have no lights of their own in the game's data, so the light is taken from the picture: the
-    renderer keeps what the see-through layers added to the scene (the picture after them less a
-    copy made before them), a quarter size and blurred wide (`post/emit.frag`, `post/blur.frag`),
-    and next frame brightens the solid world by it in its colour, kept to surfaces at about the
-    distance it came from (`post/glow.frag`), before those layers are drawn again. The effects
+    renderer keeps what the see-through layers added strongly to the scene (the picture after
+    them less a copy made before them; faint, wide lifts such as fog are left out), a quarter size,
+    as it is and blurred wide (`post/emit.frag`, `post/blur.frag`), and next frame adds both to the
+    solid world in their colour, kept to surfaces at about the distance the light came from
+    (`post/glow.frag`), before those layers are drawn again. The effects
     themselves, ground warnings and the HUD are unchanged. A frame late, which a blur that wide
     hides.
   `tools/vk_post_test.cpp` tries the FSR, RCAS and filter passes without the game, on Linux
