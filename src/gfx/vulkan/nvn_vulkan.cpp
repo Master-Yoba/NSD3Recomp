@@ -6146,6 +6146,20 @@ extern "C" void d3_light_shadows(const void * shadows)
     {
         return;
     }
+    // With MSAA the scene is still being drawn multisampled here: drawing over the resolved picture
+    // would leave the rest of the frame (everything see-through) to one sample, and objects drawn
+    // after it, such as one fading out in front of the hero, came out broken. Left out until the
+    // pass can draw into the multisampled picture.
+    if (MsaaCurrent(color))
+    {
+        static bool s_msaaLogged;
+        if (!s_msaaLogged)
+        {
+            s_msaaLogged = true;
+            fprintf(stderr, "light shadows: not drawn while MSAA is on\n");
+        }
+        return;
+    }
     FlushClears();
     static bool s_logged;
     if (!s_logged)

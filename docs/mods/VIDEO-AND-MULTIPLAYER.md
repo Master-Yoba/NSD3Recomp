@@ -116,7 +116,8 @@ upscaling; on Windows and Linux (Vulkan) FSR 1 upscaling and RCAS sharpening.
     `src/gfx/vulkan/post/shadows.frag`). It runs once the solid world is drawn and before
     anything see-through, so spell effects, ground warnings, auras and the HUD are never
     darkened. Being worked out from the picture, a shadow is short (12 world units at most)
-    and only something on screen casts one. `D3_LIGHT_SHADOWS_LOG=1` writes the lights chosen
+    and only something on screen casts one. The lights within 60 of the hero are used, the
+    nearest first; with MSAA on the shadows are left out (for now). `D3_LIGHT_SHADOWS_LOG=1` writes the lights chosen
     to d3.log every 2 seconds; `D3_LIGHT_SHADOWS_TUNE="12 2.5"` changes the reach and how
     thick things are taken to be.
   `tools/vk_post_test.cpp` tries the FSR, RCAS and filter passes without the game, on Linux

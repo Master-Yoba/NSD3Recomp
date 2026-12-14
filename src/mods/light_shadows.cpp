@@ -79,6 +79,7 @@ struct Pick
 {
     float view[4];
     float color[3];
+    float fromHero;
     float score;
 };
 
@@ -113,8 +114,16 @@ void D3ModLightShadows(RWindow & tRWindow, const IRect2D & rectRender)
         {
             continue;
         }
+        // Lights well away from the hero (down a stairwell, in the next room) light little of what a
+        // fight shows and are often hidden behind the floor the hero stands on.
+        const float flFromHero = pfl[7];
+        if (flFromHero > 60.0f)
+        {
+            continue;
+        }
         const float x = pfl[0], y = pfl[1], z = pfl[2];
         Pick t;
+        t.fromHero = flFromHero;
         t.view[0] = x * v._11 + y * v._21 + z * v._31 + v._41;
         t.view[1] = x * v._12 + y * v._22 + z * v._32 + v._42;
         t.view[2] = (x * v._13 + y * v._23 + z * v._33 + v._43) * flZSign;
@@ -136,9 +145,10 @@ void D3ModLightShadows(RWindow & tRWindow, const IRect2D & rectRender)
         t.color[0] = r * flScale;
         t.color[1] = g * flScale;
         t.color[2] = b * flScale;
-        // Bright, wide lights near the middle of the picture first.
+        // Bright, wide lights near the hero and the middle of the picture first.
         const float flCentre = 1.0f / (1.0f + flSx * flSx + flSy * flSy);
-        t.score = flBright * (flRadius < 25.0f ? flRadius : 25.0f) * flCentre;
+        const float flNear = flFromHero < 0 ? 1.0f : 1.0f / (1.0f + flFromHero * flFromHero * (1.0f / (30.0f * 30.0f)));
+        t.score = flBright * (flRadius < 25.0f ? flRadius : 25.0f) * flCentre * flNear;
         int nAt = nPicks < kMost ? nPicks++ : kMost;
         while (nAt > 0 && atPicks[nAt - 1].score < t.score)
         {
@@ -163,8 +173,8 @@ void D3ModLightShadows(RWindow & tRWindow, const IRect2D & rectRender)
         for (int i = 0; i < nPicks; i++)
         {
             const Pick & t = atPicks[i];
-            fprintf(stderr, "  view %.1f %.1f %.1f radius %.1f colour %.2f %.2f %.2f score %.2f\n", t.view[0], t.view[1], t.view[2],
-                    t.view[3], t.color[0], t.color[1], t.color[2], t.score);
+            fprintf(stderr, "  view %.1f %.1f %.1f radius %.1f colour %.2f %.2f %.2f from hero %.1f score %.2f\n", t.view[0], t.view[1],
+                    t.view[2], t.view[3], t.color[0], t.color[1], t.color[2], t.fromHero, t.score);
         }
     }
     if (!nPicks)

@@ -3705,7 +3705,8 @@ const char * kShadowSource =
     "        float3 share = p.color[i].rgb * (atten * atten * facing);\n"
     "        if (max(share.r, max(share.g, share.b)) < 0.02) continue;\n"
     "        float3 start = P0 + N * (0.02 * P0.z + 0.1);\n"
-    "        float reach = min(len - 0.5, p.reach.x);\n"
+    "        float reach = min(len - 3.0, p.reach.x);\n"   // short of the light: not the hero round their own light
+    "        if (reach < 0.5) continue;\n"
     "        float blocked = 0.0;\n"
     "        for (int s = 0; s < kSteps; s++) {\n"
     "            float f = (float(s) + jitter) / float(kSteps);\n"
@@ -3726,6 +3727,19 @@ NSMutableDictionary<NSNumber *, id<MTLRenderPipelineState>> * g_shadowPipelines;
 
 void LightShadows(const D3LightShadows & s)
 {
+    // Not while the scene is drawn multisampled (MSAA), as in the Vulkan driver: drawing over the
+    // resolved picture left the rest of the frame to one sample, and objects drawn after it came
+    // out broken there.
+    if (g_color && MsaaCurrent(g_color))
+    {
+        static bool s_msaaLogged;
+        if (!s_msaaLogged)
+        {
+            s_msaaLogged = true;
+            fprintf(stderr, "light shadows: not drawn while MSAA is on\n");
+        }
+        return;
+    }
     id<MTLTexture> color = Metal(g_color);
     id<MTLTexture> depth = Metal(g_depth) ? Metal(g_depth) : Metal(g_lastDepth);
     if (!color || !depth || s.count <= 0 || s.strength <= 0)

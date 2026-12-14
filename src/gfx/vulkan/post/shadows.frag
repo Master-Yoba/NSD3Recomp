@@ -78,7 +78,10 @@ void main()
         if (max(share.r, max(share.g, share.b)) < 0.02) continue;
         // Off the surface a little, so it doesn't shadow itself.
         vec3 start = P + N * (0.02 * P.z + 0.1);
-        float reach = min(len - 0.5, p.reach.x);
+        // Stopping short of the light: what holds it (the hero round their own light, a hand round
+        // a spell) is not taken to block it, or a hero would darken the ground all round them.
+        float reach = min(len - 3.0, p.reach.x);
+        if (reach < 0.5) continue;
         float blocked = 0.0;
         for (int s = 0; s < kSteps; s++)
         {
