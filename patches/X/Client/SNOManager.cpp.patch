@@ -7,7 +7,10 @@
 # are now kept for later: the files are asked for at the same point,
 # and the game waits for them just after it counts as set up, redrawing the loading screen
 # meanwhile as it does for the rest of the load. Anything the game needs from them before then
-# is loaded when it is needed, as any file not yet loaded is.
+# is loaded when it is needed, as any file not yet loaded is. Fonts are the exception: the UI
+# measures its text with them as it is made, and a font looked up before it is loaded has no
+# glyphs, so a Chinese, Japanese or Korean string drawn with the fallback font crashed the
+# game (issue 412). D3ModWaitDeferredGroup waits for one group's deferred files now.
 @@ patch mod
 @@ find
 BOOL WaitForSNOs(const SNONameArray & container, SNOName * ptSNONameReason, BOOL fIgnoreExpiredLoadingScreen) {
@@ -18,6 +21,13 @@ void D3ModDeferWaits(BOOL bDefer) { s_bD3DeferWaits = bDefer; }
 void D3ModWaitDeferred()
 {
     if (!s_tD3Deferred.empty()) { SNONameArray tWait; tWait.swap(s_tD3Deferred); s_tImpl.WaitForSNOs(tWait, NULL, TRUE); }
+}
+void D3ModWaitDeferredGroup(SNOGroup snoGroup)
+{
+    SNONameArray tWait, tKeep;
+    for (uint32 i = 0; i < s_tD3Deferred.size(); ++i) (s_tD3Deferred[i].snoGroup == snoGroup ? tWait : tKeep).push_back(s_tD3Deferred[i]);
+    s_tD3Deferred.swap(tKeep);
+    if (!tWait.empty()) s_tImpl.WaitForSNOs(tWait, NULL, TRUE);
 }
 BOOL WaitForSNOs(const SNONameArray & container, SNOName * ptSNONameReason, BOOL fIgnoreExpiredLoadingScreen) {
     if (s_bD3DeferWaits) { for (uint32 i = 0; i < container.size(); ++i) s_tD3Deferred.push_back(container[i]); return FALSE; }
