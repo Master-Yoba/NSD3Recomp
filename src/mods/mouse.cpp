@@ -48,6 +48,7 @@
 #include "X/Sigma/Math/Ray.h"
 
 #include <math.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -84,6 +85,12 @@ bool D3ModPcControlsOn();            // src/mods/pc_controls.cpp
 bool D3ModHideoutBuilderMouse(int nType, int nButton, int nWheel, int nX, int nY) __attribute__((weak));  // src/mods/hideout_builder.cpp
 
 bool D3ModGameScreenOpen();  // src/mods/pc_controls.cpp
+int D3ModScreenTabs(int * pnCurrent);  // ConsoleScreenManager.cpp's patch
+int D3ModLegendInputAt(const IVector2D & ptPixels);  // ConsoleScreenManager.cpp's patch
+int D3ModPadOfControllerInput(int nInput);  // src/mods/pc_controls.cpp
+namespace Console { namespace Screens {  // X/Client/UserInterface/Console/ConsoleScreenManager.cpp
+void OpenNextScreen(int32 nControllerOpening, BOOL fSkipTransition);
+void OpenPreviousScreen(int32 nControllerOpening, BOOL fSkipTransition); } }
 
 namespace {
 
@@ -91,6 +98,22 @@ const int kTapMilliseconds = 100;
 const float kWalkDeadZonePixels = 24;  // closer to the hero than this, stand still
 
 IVector2D gPoint(0, 0);
+// The last left click, for D3ModMouseClickIn (screens that pick by other means than buttons
+// and lists); cleared at the next update.
+IVector2D gClickPoint(0, 0);
+bool gbClickPending = false;
+UIID gidLastPicture((uint64)-1);  // the picture button clicked before, see D3ModMouseUpdate
+UIID gidDeferredButton((uint64)-1);
+int gnPressAIn = 0;  // updates until a delayed A press, 0 for none
+UIID gidLastItemList((uint64)-1);  // the list and row of the last item clicked, see ClickItemRow
+int32 gnLastItemRow = -1;
+UIID gidPendingItemList((uint64)-1);  // a row to select next update (the screen focuses its list first)
+int32 gnPendingItemRow = -1;
+bool gbPendingItemAct = false;
+int gnPendingItemUpdates = 0;  // screen updates left to (re)select it
+int gnPendingItemAge = 0;      // mouse updates since, for screens without the inventory's patch
+UIID gidClickAgain((uint64)-1);  // a picture button to click again next update (see RunClick's callers)
+  // GetUIIDNone's value; a picture button clicked last update, see PressButtonAt
 
 // What each mouse button does in a game (by D3_MOUSE_*): walk, nothing, or hold a pad button.
 enum { kMouseButtons = 5, BIND_SKILL6 = -4, BIND_ATTACK = -3, BIND_WALK = -2, BIND_NONE = -1 };
@@ -286,6 +309,79 @@ struct ButtonClick : UIButton {
     static void (UIButton::*Function())(UIAttributeType, const BOOL) { return &ButtonClick::sRunOnClickFunction; }
 };
 
+// The tabs at the top of a screen set (INVENTORY, SKILLS, ...) are buttons with names and no
+// action of their own; the controller steps through them with the shoulder buttons. A click on
+// one goes to its screen: the tab's place in its row (the buttons of the same height and line,
+// left to right) is the place of the screen among the set's enabled screens. Returns whether
+// the button was such a tab.
+bool ClickTab(UIButton & tTab)
+{
+    LPCSTR szText = tTab.GetText().GetText();
+    if (!szText || !szText[0] || strchr(szText, '{'))
+    {
+        return false;
+    }
+    int nCurrent = -1;
+    const int nScreens = D3ModScreenTabs(&nCurrent);
+    if (nScreens < 2 || nCurrent < 0)
+    {
+        return false;
+    }
+    const Rect2D & rTab = tTab.GetWindowRect();
+    int nCount = 0, nPlace = 0;
+    POS pos = UIGet().pmapElements->GetStartAssoc();
+    while (pos)
+    {
+        uint64 nID;
+        UIControl * pControl;
+        UIGet().pmapElements->GetNextAssoc(pos, nID, pControl);
+        if (pControl == NULL || !pControl->IsType(UIT_BUTTON) || !pControl->IsActive())
+        {
+            continue;
+        }
+        UIButton & tButton = static_cast<UIButton &>(*pControl);
+        const Rect2D & r = tButton.GetWindowRect();
+        LPCSTR szOther = tButton.GetText().GetText();
+        if (fabsf(r.top - rTab.top) > 2.0f || fabsf(r.bottom - rTab.bottom) > 2.0f || !szOther || !szOther[0] ||
+            strchr(szOther, '{') || tButton.GetUIAction() != -1)
+        {
+            continue;
+        }
+        nCount++;
+        if (r.left < rTab.left)
+        {
+            nPlace++;
+        }
+    }
+    if (Trace())
+    {
+        fprintf(stderr, "mouse: tab \"%s\" %d of %d, screen %d of %d\n", szText, nPlace, nCount, nCurrent, nScreens);
+    }
+    // A screen can be enabled without a tab of its own (the inventory's set has 6 enabled
+    // screens and 5 tabs); such screens are taken to come after the tabbed ones.
+    if (nCount < 2 || nCount > nScreens || nPlace >= nCount)
+    {
+        return false;
+    }
+    for (int i = nCurrent; i < nPlace; i++)
+    {
+        Console::Screens::OpenNextScreen(0, TRUE);
+    }
+    for (int i = nCurrent; i > nPlace; i--)
+    {
+        Console::Screens::OpenPreviousScreen(0, TRUE);
+    }
+    return true;
+}
+
+void RunClick(UIButton & tButton)
+{
+    if (tButton.IsEnabled() && (tButton.m_pfnClickPredicate == NULL || tButton.m_pfnClickPredicate(tButton.GetID())))
+    {
+        (tButton.*ButtonClick::Function())(ATT_ONCLICK, FALSE);
+    }
+}
+
 // Presses a button the way the controller would. Returns whether it was a button.
 bool PressButtonAt(const IVector2D & point)
 {
@@ -298,6 +394,10 @@ bool PressButtonAt(const IVector2D & point)
     {
         fprintf(stderr, "mouse: button \"%s\" action %d\n", ptButton->GetText().GetText(), ptButton->GetUIAction());
     }
+    if (ptButton->GetUIAction() == -1 && ClickTab(*ptButton))
+    {
+        return true;
+    }
     if (ptButton->GetUIAction() == -1)
     {
         // No controller action of its own. A dialog's buttons read "{icon:button1} Accept",
@@ -309,9 +409,16 @@ bool PressButtonAt(const IVector2D & point)
         {
             d3_pad_tap(D3_PAD_A + (szIcon[12] - '1'), kTapMilliseconds);
         }
-        else if (ptButton->IsEnabled() && (ptButton->m_pfnClickPredicate == NULL || ptButton->m_pfnClickPredicate(ptButton->GetID())))
+        else if (!szText || !szText[0])
         {
-            (ptButton->*ButtonClick::Function())(ATT_ONCLICK, FALSE);
+            // A picture button (a slot icon on an inventory's ring): a screen's patch may take
+            // the click this frame (D3ModMouseClickIn); if none does, its click function runs
+            // at the next update.
+            gidDeferredButton = ptButton->GetID();
+        }
+        else
+        {
+            RunClick(*ptButton);
         }
         return true;
     }
@@ -328,6 +435,28 @@ bool PressButtonAt(const IVector2D & point)
         }
     }
     return true;
+}
+
+// D3_MOUSE_TRACE: the active windows under a click, to find what a screen's parts are.
+void TraceControlsAt(const IVector2D & point)
+{
+    POS pos = UIGet().pmapElements->GetStartAssoc();
+    while (pos)
+    {
+        uint64 nID;
+        UIControl * pControl;
+        UIGet().pmapElements->GetNextAssoc(pos, nID, pControl);
+        if (pControl == NULL || !pControl->IsType(UIT_WINDOW) || !pControl->IsActive() ||
+            !static_cast<UIWindow &>(*pControl).IsInside(point))
+        {
+            continue;
+        }
+        const Rect2D & r = static_cast<UIWindow &>(*pControl).GetWindowRect();
+        fprintf(stderr, "mouse: under %d,%d id %016llx %s%s%s rect %.0f,%.0f-%.0f,%.0f\n", point.x, point.y,
+                (unsigned long long)nID, pControl->IsType(UIT_BUTTON) ? "button " : "",
+                pControl->IsType(UIT_CONSOLELISTBOX) ? "list " : "", pControl->CanAcceptControllerFocus() ? "focusable" : "",
+                r.left, r.top, r.right, r.bottom);
+    }
 }
 
 // Moves the selection or focus to what is under the pointer. Returns whether there was
@@ -355,15 +484,85 @@ bool Hover()
     return false;
 }
 
+// An item on a console screen (the inventory's, a vendor's or artisan's list): a picture button
+// in a list's row. Its own click does nothing that shows; the row is what the list selects, and A
+// acts on the selected item. A left click selects the item's row (to look at it); a right click
+// (bAct) then presses A on it (equip, buy, craft), as the PC's right click does. The legend's
+// actions can be clicked too.
+bool ClickItemRow(bool bAct)
+{
+    UIButton * ptButton = ButtonAt(gPoint);
+    LPCSTR szText = ptButton ? ptButton->GetText().GetText() : NULL;
+    if (ptButton == NULL || ptButton->GetUIAction() != -1 || (szText && szText[0]))
+    {
+        return false;
+    }
+    int32 nRow = -1;
+    UIConsoleListBox * ptList = ListRowAt(gPoint, nRow);
+    if (ptList == NULL)
+    {
+        return false;
+    }
+    // Selected at the next update: the screen's patch (UIConsoleInventoryScreen.cpp) first gives
+    // the item's list the focus if its slot ring had it, which selects the list's last item.
+    const bool bAgain = false;  // a second left click only selects again
+    gidPendingItemList = ptList->GetID();
+    gnPendingItemRow = nRow;
+    gbPendingItemAct = bAct || bAgain;
+    gnPendingItemUpdates = 3;
+    gnPendingItemAge = 0;
+    if (bAct || bAgain)
+    {
+        gidLastItemList = GetUIIDNone();
+        gnLastItemRow = -1;
+    }
+    else
+    {
+        gidLastItemList = ptList->GetID();
+        gnLastItemRow = nRow;
+    }
+    if (Trace())
+    {
+        fprintf(stderr, "mouse: item click list %016llx row %d%s\n", (unsigned long long)ptList->GetID().nIDHash, nRow,
+                bAct || bAgain ? ", then A" : "");
+    }
+    return true;
+}
+
 // A left click on the UI. Returns whether the UI took it.
 bool ClickUI()
 {
+    // The button legend at the bottom of console screens: a click on an action presses its
+    // button.
+    const int nLegendInput = D3ModLegendInputAt(gPoint);
+    const int nLegendPad = nLegendInput >= 0 ? D3ModPadOfControllerInput(nLegendInput) : -1;
+    if (Trace() && nLegendInput >= 0)
+    {
+        fprintf(stderr, "mouse: legend input %d presses pad %d\n", nLegendInput, nLegendPad);
+    }
+    if (nLegendPad >= 0)
+    {
+        d3_pad_tap(nLegendPad, 3 * kTapMilliseconds);
+        return true;
+    }
+    if (ClickItemRow(false))
+    {
+        return true;
+    }
     if (PressButtonAt(gPoint))
     {
         return true;
     }
     if (Hover())
     {
+        if (Trace())
+        {
+            int32 nRow = -1;
+            UIConsoleListBox * ptList = ListRowAt(gPoint, nRow);
+            fprintf(stderr, "mouse: click selects %s %016llx row %d, focus %016llx, presses A\n", ptList ? "list" : "control",
+                    ptList ? (unsigned long long)ptList->GetID().nIDHash : 0ull, nRow,
+                    (unsigned long long)UI_GetControllerFocus().nIDHash);
+        }
         d3_pad_tap(D3_PAD_A, kTapMilliseconds);
         return true;
     }
@@ -667,8 +866,140 @@ const char * D3ModMouseBindWord(int nButton)
     return kBinds[Binds()[nButton]].szWord;
 }
 
+// For the console screens' patches (RingWrapper.cpp's): whether the left button was clicked
+// on the control id in the last update. True once per click (D3ModMouseClickOver: without
+// using the click up).
+static bool ClickOver(const UIID & id)
+{
+    if (!gbClickPending || id == GetUIIDNone() || !UI_TestID(id))
+    {
+        return false;
+    }
+    UIControl & tControl = UI_GetControlFromID(id);
+    return tControl.IsType(UIT_WINDOW) && tControl.IsActive() && static_cast<UIWindow &>(tControl).IsInside(gClickPoint);
+}
+
+// D3_MOUSE_TRACE lines from the screens' patches.
+void D3ModMouseTrace(const char * szFormat, ...)
+{
+    if (!Trace())
+    {
+        return;
+    }
+    va_list args;
+    va_start(args, szFormat);
+    vfprintf(stderr, szFormat, args);
+    va_end(args);
+}
+
+bool D3ModMouseClickOver(const UIID & id)
+{
+    return ClickOver(id);
+}
+
+bool D3ModMouseClickIn(const UIID & id)
+{
+    if (!ClickOver(id))
+    {
+        return false;
+    }
+    gbClickPending = false;
+    return true;
+}
+
+// For the console inventory screen's patch (UIConsoleInventoryScreen.cpp), at the end of each of
+// its updates: selects the item row a click asked for (ClickItemRow). Done there, after the
+// screen's views have updated, and on its next two updates too: a list just given the focus
+// selects its last item in its own update. Then A, if the click asked for it.
+void D3ModMouseItemSelect()
+{
+    if (gidPendingItemList != GetUIIDNone() && UIReady() && UI_TestID(gidPendingItemList))
+    {
+        UIControl & tList = UI_GetControlFromID(gidPendingItemList);
+        if (tList.IsType(UIT_CONSOLELISTBOX) && tList.IsActive())
+        {
+            UIConsoleListBox & tListBox = static_cast<UIConsoleListBox &>(tList);
+            if (tListBox.CanAcceptControllerFocus() && tListBox.GetID() != UI_GetControllerFocus())
+            {
+                UI_SetControllerFocus(tListBox.GetID());
+            }
+            // The last time always, so the row's highlight is drawn with the list focused.
+            if (Trace())
+            {
+                fprintf(stderr, "mouse: item select %d left, list %016llx index %d -> %d, focus %016llx\n", gnPendingItemUpdates,
+                        (unsigned long long)tListBox.GetID().nIDHash, tListBox.GetSelectedIndex(), gnPendingItemRow,
+                        (unsigned long long)UI_GetControllerFocus().nIDHash);
+            }
+            if (tListBox.GetSelectedIndex() != gnPendingItemRow || gnPendingItemUpdates == 1)
+            {
+                tListBox.SetSelectedIndex(-1);
+                tListBox.SetSelectedIndex(gnPendingItemRow);
+            }
+            if (gbPendingItemAct && gnPendingItemUpdates == 1)
+            {
+                gnPressAIn = 3;  // once the list's view has taken the selection
+            }
+        }
+    }
+    if (--gnPendingItemUpdates <= 0)
+    {
+        gidPendingItemList = GetUIIDNone();
+    }
+}
+
 void D3ModMouseUpdate()
 {
+    // The second of an item's two clicks, an update after the first (see above).
+    if (gidClickAgain != GetUIIDNone() && UIReady() && UI_TestID(gidClickAgain))
+    {
+        UIControl & tAgain = UI_GetControlFromID(gidClickAgain);
+        if (tAgain.IsType(UIT_BUTTON) && tAgain.IsActive())
+        {
+            RunClick(static_cast<UIButton &>(tAgain));
+        }
+    }
+    gidClickAgain = GetUIIDNone();
+    // A list on a screen that isn't the inventory's kind: selected from here after a while.
+    if (gidPendingItemList != GetUIIDNone() && ++gnPendingItemAge > 8)
+    {
+        D3ModMouseItemSelect();
+    }
+    if (gbClickPending && gidDeferredButton != GetUIIDNone() && UIReady() && UI_TestID(gidDeferredButton))
+    {
+        UIControl & tControl = UI_GetControlFromID(gidDeferredButton);
+        if (tControl.IsType(UIT_BUTTON) && tControl.IsActive())
+        {
+            // The first click on an item selects it; a second click on the same one does what
+            // A does to it (equip, buy, craft), as the console's A on the selected item.
+            // Twice, an update apart: the game's item takes two clicks to be selected (the first
+            // only reaches its view), so one click selects it.
+            RunClick(static_cast<UIButton &>(tControl));
+            gidClickAgain = gidDeferredButton;
+            if (gidDeferredButton == gidLastPicture)
+            {
+                gnPressAIn = 3;
+                gidLastPicture = GetUIIDNone();
+            }
+            else
+            {
+                gidLastPicture = gidDeferredButton;
+            }
+        }
+    }
+    if (Trace() && gidDeferredButton != GetUIIDNone())
+    {
+        fprintf(stderr, "mouse: picture button %s\n", gbClickPending ? "clicked" : "taken by its screen");
+    }
+    gidDeferredButton = GetUIIDNone();
+    gbClickPending = false;
+    if (gnPressAIn > 0 && --gnPressAIn == 0)
+    {
+        if (Trace())
+        {
+            fprintf(stderr, "mouse: presses A, focus %016llx\n", (unsigned long long)UI_GetControllerFocus().nIDHash);
+        }
+        d3_pad_tap(D3_PAD_A, kTapMilliseconds);
+    }
     if (!MouseOn())
     {
         return;
@@ -720,6 +1051,43 @@ void D3ModMouseUpdate()
                 if (e.button < 0 || e.button >= kMouseButtons)
                 {
                     break;
+                }
+                if (e.button == D3_MOUSE_LEFT)
+                {
+                    gClickPoint = gPoint;
+                    gbClickPending = true;
+                    if (Trace())
+                    {
+                        TraceControlsAt(gPoint);
+                    }
+                }
+                // The right button on a screen's item (a picture button) selects it and does what
+                // A does to it at once, as the PC's right click equips or buys.
+                if (e.button == D3_MOUSE_RIGHT && !InWorld() && UIReady() && ClickItemRow(true))
+                {
+                    // As a left click for the screen's patch, which gives the list the focus.
+                    gClickPoint = gPoint;
+                    gbClickPending = true;
+                    break;
+                }
+                if (e.button == D3_MOUSE_RIGHT && !InWorld())
+                {
+                    UIButton * ptPicture = ButtonAt(gPoint);
+                    LPCSTR szPicture = ptPicture ? ptPicture->GetText().GetText() : NULL;
+                    if (ptPicture && ptPicture->GetUIAction() == -1 && (!szPicture || !szPicture[0]))
+                    {
+                        // The game's item takes two clicks, an update apart, to be selected (the
+                        // first only reaches its view); A is pressed after, once it has moved.
+                        RunClick(*ptPicture);
+                        gidClickAgain = ptPicture->GetID();
+                        gnPressAIn = 3;
+                        gidLastPicture = GetUIIDNone();
+                        if (Trace())
+                        {
+                            fprintf(stderr, "mouse: right click on a picture button presses A\n");
+                        }
+                        break;
+                    }
                 }
                 // The left button clicks menus first; the others leave the HUD's buttons alone.
                 if (e.button == D3_MOUSE_LEFT ? !ClickUI() && InWorld() : InWorld() && ButtonAt(gPoint) == NULL)

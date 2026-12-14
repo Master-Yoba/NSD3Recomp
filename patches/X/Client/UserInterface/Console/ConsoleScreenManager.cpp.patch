@@ -62,3 +62,116 @@ extern "C" void D3ModCornerRefresh();
     Console::Screens::ShowButtonLegend( FALSE );
     D3ModCornerRefresh();
 @@ end
+
+# Mouse (src/mods/mouse.cpp, issue 116): a click on a tab at the top of a screen set (Inventory,
+# Skills, ...) goes to that screen. IsScreenEnabled is declared in the header but has no body in
+# the decomp; D3ModScreenTabs gives the enabled screens' count and the current one's place.
+@@ patch mod
+@@ find
+ConsoleScreenManagerData * gptScreenManagerData;
+@@ replace
+ConsoleScreenManagerData * gptScreenManagerData;
+
+BOOL Console::ScreenSet::IsScreenEnabled(const int32 nScreenIndex) const
+{
+    return nScreenIndex >= 0 && nScreenIndex < GetNumScreens() && m_arScreens[nScreenIndex].bEnabled;
+}
+
+int D3ModScreenTabs(int * pnCurrent)
+{
+    *pnCurrent = -1;
+    if (gptScreenManagerData == NULL || gptScreenManagerData->m_ptCurrentScreenSet == NULL)
+        return 0;
+    const Console::ScreenSet & tSet = *gptScreenManagerData->m_ptCurrentScreenSet;
+    int nCount = 0;
+    for (int32 i = 0; i < tSet.GetNumScreens(); i++)
+    {
+        if (!tSet.IsScreenEnabled(i))
+            continue;
+        if (i == tSet.GetCurrentScreen())
+            *pnCurrent = nCount;
+        nCount++;
+    }
+    return nCount;
+}
+@@ end
+
+# Mouse (issue 116): the button legend at the bottom of console screens ("{icon:button2} Close
+# {icon:button4} Character Details") is one text. ControllerActions.cpp's patch notes where each
+# action ends in it (D3ModLegendPiece); D3ModLegendInputAt measures the text up to each end to
+# find the action under the pointer, and returns its controller input (CONTROLLER_INPUT_*).
+@@ patch mod
+@@ find
+int D3ModScreenTabs(int * pnCurrent)
+@@ replace
+namespace {
+int sgnD3LegendPieces = 0;
+int sgarD3LegendInput[Console::CONSOLE_INPUT_COUNT];
+int sgarD3LegendEnd[Console::CONSOLE_INPUT_COUNT];
+}
+
+void D3ModLegendPiece(const void * ptManager, int nInput, int nEnd)
+{
+    if (gptScreenManagerData == NULL || ptManager != &gptScreenManagerData->m_tActionManager)
+        return;
+    if (nInput < 0)
+    {
+        sgnD3LegendPieces = 0;
+        return;
+    }
+    if (sgnD3LegendPieces < Console::CONSOLE_INPUT_COUNT)
+    {
+        sgarD3LegendInput[sgnD3LegendPieces] = nInput;
+        sgarD3LegendEnd[sgnD3LegendPieces] = nEnd;
+        sgnD3LegendPieces++;
+    }
+}
+
+void ConvertPixelsToUIC(const IVector2D & vecPixels, Vector2D & vecUIC);
+
+int D3ModLegendInputAt(const IVector2D & ptPixels)
+{
+    if (gptScreenManagerData == NULL || sgnD3LegendPieces == 0 || !UI_GetWindowFromID( UIWND_CONSOLE_BUTTON_LEGEND ).IsActive())
+        return -1;
+    UIText & tLegend = UI_GetTextFromID( UITXT_CONSOLE_BUTTON_LEGEND_TEXT );
+    if (!tLegend.IsActive() || !tLegend.IsInside(ptPixels))
+        return -1;
+    LPCSTR szFull = tLegend.GetText().GetText();
+    if (szFull == NULL)
+        return -1;
+    const CRefString sFull(szFull);
+    const int nLength = (int)sFull.Length();
+    Vector2D vecPoint;
+    ConvertPixelsToUIC(ptPixels, vecPoint);
+    Vector2D vecFull;
+    tLegend.GetTextRenderedSizeUIC(vecFull, FALSE);
+    Rect2D rectRegion;
+    tLegend.GetTextRegionRectUIC(rectRegion);
+    float flStart = rectRegion.left;
+    if (tLegend.m_eTextJustify == UIJH_CENTER)
+        flStart = (rectRegion.left + rectRegion.right - vecFull.x) * 0.5f;
+    else if (tLegend.m_eTextJustify == UIJH_RIGHT)
+        flStart = rectRegion.right - vecFull.x;
+    int nInput = -1;
+    for (int i = 0; i < sgnD3LegendPieces && nInput < 0; i++)
+    {
+        if (sgarD3LegendEnd[i] > nLength)
+            break;
+        if (i == sgnD3LegendPieces - 1)
+        {
+            nInput = vecPoint.x >= flStart ? sgarD3LegendInput[i] : -1;
+            break;
+        }
+        const CRefString sPrefix(sFull.str(), sgarD3LegendEnd[i]);
+        tLegend.SetText(sPrefix.str(), FALSE);
+        Vector2D vecPrefix;
+        tLegend.GetTextRenderedSizeUIC(vecPrefix, FALSE);
+        if (vecPoint.x >= flStart && vecPoint.x < flStart + vecPrefix.x)
+            nInput = sgarD3LegendInput[i];
+    }
+    tLegend.SetText(sFull.str(), FALSE);
+    return nInput;
+}
+
+int D3ModScreenTabs(int * pnCurrent)
+@@ end

@@ -1,0 +1,29 @@
+# Patches to the decomp's src/X/Client/UserInterface/Console/Wrappers/RingWrapper.cpp (docs/PATCHES.md).
+
+# Mouse (src/mods/mouse.cpp, issue 116): the console screens' icon rings (the inventory's and
+# Skills screen's tabs) are picked with the left stick's direction. A left click on one of the
+# ring's icons selects it, as the stick pointed at it would.
+@@ patch mod
+@@ find
+UIWindow & UI_GetWindowFromID(const UIID & id);
+@@ replace
+UIWindow & UI_GetWindowFromID(const UIID & id);
+bool D3ModMouseClickIn(const UIID & id);  // src/mods/mouse.cpp
+@@ end
+
+@@ patch mod
+@@ find
+    UpdateTouchpad(nControllerIndex, fnSelectionChanged, fnCanSelect);
+@@ replace
+    for (size_t nD3Icon = 0; nD3Icon < m_arIcons.size(); nD3Icon++) {
+        const UIID & idD3Icon = m_arIcons[nD3Icon].id;
+        if ((int32)nD3Icon != m_nSelectedIndex && D3ModMouseClickIn(idD3Icon) &&
+            (fnCanSelect == NULL || fnCanSelect(*this, idD3Icon))) {
+            PointCursorAtControl(idD3Icon);
+            SetSelectedControl(idD3Icon, fnSelectionChanged);
+            break;
+        }
+    }
+
+    UpdateTouchpad(nControllerIndex, fnSelectionChanged, fnCanSelect);
+@@ end

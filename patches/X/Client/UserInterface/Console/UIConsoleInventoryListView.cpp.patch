@@ -11,6 +11,7 @@
 #include "../Controls/UIWindowControl.h"
 @@ replace
 #include "../Controls/UIWindowControl.h"
+void D3ModMouseTrace(const char * szFormat, ...);  // src/mods/mouse.cpp
 #include "../Controls/UITextControl.h"
 #include <map>
 @@ end
@@ -323,4 +324,25 @@ void UIInventoryListView::OnUpdate()
     }
     sCompactBackground(GetListBox());
 }
+@@ end
+
+# Mouse (issue 116), D3_MOUSE_TRACE: the item lists' selection changes, to follow mouse clicks.
+@@ patch mod
+@@ find
+    ACDID idSelectedItem = nSelectedIndex != -1 ? m_tDataSource.GetItems()[nSelectedIndex] : ACDID_INVALID;
+    SelectItem(idSelectedItem);
+@@ replace
+    ACDID idSelectedItem = nSelectedIndex != -1 ? m_tDataSource.GetItems()[nSelectedIndex] : ACDID_INVALID;
+    SelectItem(idSelectedItem);
+    ::D3ModMouseTrace("mouse: list %016llx selection %d -> %d, item %08x\n", (unsigned long long)tListBox.GetID().nIDHash, nOldVal, nNewVal, (unsigned)idSelectedItem);
+@@ end
+
+@@ patch mod
+@@ find
+void UIInventoryListView::OnGotFocus()
+{
+@@ replace
+void UIInventoryListView::OnGotFocus()
+{
+    ::D3ModMouseTrace("mouse: list view %016llx got focus\n", (unsigned long long)GetListBox().GetID().nIDHash);
 @@ end

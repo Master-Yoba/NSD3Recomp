@@ -21,3 +21,57 @@
         if (!d3_mod_on("uncapped_blood_shards")) sCurrency += CRefString("/") + UIText_ValueToGameCurrency(uBloodShardCap, CURRENCY_BLOODSHARDS);
         if (GameGetDailyPlatinumLimit())
 @@ end
+
+# Mouse (src/mods/mouse.cpp, issue 116): on the inventory and the vendors', stash's and artisans'
+# screens built on it, a click on an icon of the slot ring opens that slot, as the PC's click on
+# a tab would: with a slot's list open (the ring off) the list is closed first, the ring picks
+# the clicked icon (RingWrapper.cpp's patch), and the slot is opened again.
+@@ patch mod
+@@ find
+    if (GetPlayer()) m_tRingUI.UpdateInput(m_nControllerIndex, sIconSelectionChanged, sub_71001f77a0);
+@@ replace
+    BOOL bD3RingClick = FALSE;
+    if (GetPlayer()) {
+        UIIDArray aridD3Icons;
+        m_tRingUI.GetTargetControlIDs(aridD3Icons);
+        for (size_t i = 0; i < aridD3Icons.size() && !bD3RingClick; i++) {
+            bD3RingClick = D3ModMouseClickOver(aridD3Icons[i]);
+        }
+        if (bD3RingClick) D3ModMouseTrace("mouse: slot click, ring %s, selected %llx\n", RingHasFocus() ? "on" : "off", (unsigned long long)m_tRingUI.GetSelectedControlID().nIDHash);
+        if (bD3RingClick && !RingHasFocus()) CloseSelectedSlot();
+        // A click on an item in a slot's list while the ring has the focus: the list takes the
+        // focus, as A on the ring gives it; the mouse selects the clicked item next update.
+        UIInventoryView * ptD3Views[2] = {GetPrimaryView(), GetSecondaryView()};
+        for (int i = 0; i < 2 && !bD3RingClick; i++) {
+            if (ptD3Views[i] && RingHasFocus() && D3ModMouseClickOver(ptD3Views[i]->GetRootUIID())) {
+                D3ModMouseTrace("mouse: item click opens the slot\n");
+                OpenSelectedSlot();
+            }
+        }
+    }
+    if (GetPlayer()) m_tRingUI.UpdateInput(m_nControllerIndex, sIconSelectionChanged, sub_71001f77a0);
+    if (bD3RingClick) D3ModMouseTrace("mouse: slot click, now ring %s, selected %llx\n", RingHasFocus() ? "on" : "off", (unsigned long long)m_tRingUI.GetSelectedControlID().nIDHash);
+    if (bD3RingClick && RingHasFocus() && m_tRingUI.GetSelectedControlID() != GetUIIDNone()) OpenSelectedSlot();
+@@ end
+
+@@ patch mod
+@@ find
+BOOL GameIsOpenWorld();
+@@ replace
+BOOL GameIsOpenWorld();
+bool D3ModMouseClickOver(const UIID & id);  // src/mods/mouse.cpp
+void D3ModMouseTrace(const char * szFormat, ...);  // src/mods/mouse.cpp
+void D3ModMouseItemSelect();  // src/mods/mouse.cpp
+@@ end
+
+# Mouse: the item row a click asked for is selected after the screen's views have updated (a
+# list just given the focus selects its last item in its own update).
+@@ patch mod
+@@ find
+    if (::Console::Screens::GetActionManager().AreActionsDirty()) {
+        UpdateControllerActions(::Console::Screens::GetActionManager());
+@@ replace
+    D3ModMouseItemSelect();
+    if (::Console::Screens::GetActionManager().AreActionsDirty()) {
+        UpdateControllerActions(::Console::Screens::GetActionManager());
+@@ end

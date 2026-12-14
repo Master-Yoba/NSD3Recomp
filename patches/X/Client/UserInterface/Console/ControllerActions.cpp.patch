@@ -1,0 +1,60 @@
+# Patches to the decomp's src/X/Client/UserInterface/Console/ControllerActions.cpp (docs/PATCHES.md).
+
+# PC-style controls (src/mods/pc_controls.cpp, issue 116): the button legend at the bottom of
+# console screens names the key (Enter, Esc, or a key the player gave that button) instead of
+# the controller button's picture, where there is one (D3ModPcLegendInput). And the legend
+# notes where each action ends in its text, so a mouse click on an action presses its button
+# (D3ModLegendPiece, ConsoleScreenManager.cpp's patch; src/mods/mouse.cpp).
+@@ patch mod
+@@ find
+CRefString ControllerActionManager::ToString(const int32 nSpaceBetweenLabels) const
+{
+@@ replace
+}  // namespace Console
+void D3ModLegendPiece(const void * ptManager, int nInput, int nEnd);  // ConsoleScreenManager.cpp's patch
+bool D3ModPcLegendInput(int nInput, CRefString & sLabel);  // src/mods/pc_controls.cpp
+namespace Console {
+
+static CRefString sD3LegendInput(const ControllerInput eInput)
+{
+    CRefString sLabel;
+    if (D3ModPcLegendInput(eInput, sLabel))
+        return sLabel;
+    return ControllerActionManager::InputToString(eInput);
+}
+
+CRefString ControllerActionManager::ToString(const int32 nSpaceBetweenLabels) const
+{
+    D3ModLegendPiece(this, -1, 0);
+@@ end
+
+@@ patch mod
+@@ find
+            sResult += InputToString(i);
+@@ replace
+            sResult += sD3LegendInput(i);
+            const int32 nD3FirstInput = i;
+@@ end
+
+@@ patch mod
+@@ find
+                sResult += InputToString(j);
+@@ replace
+                sResult += sD3LegendInput(j);
+@@ end
+
+@@ patch mod
+@@ find
+            sResult += sText;
+        }
+    }
+
+    return sResult;
+@@ replace
+            sResult += sText;
+            D3ModLegendPiece(this, nD3FirstInput, (int)sResult.Length());
+        }
+    }
+
+    return sResult;
+@@ end
