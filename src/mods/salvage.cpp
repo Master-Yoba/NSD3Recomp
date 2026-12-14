@@ -129,40 +129,40 @@ struct Filter
 // The attributes each of loot.h's stats comes from, in kStats' order: an item has the stat when
 // one of its affixes gives one of these (whatever the attribute's parameter, such as the
 // element or skill). Affixes, not attribute values, so unidentified items count too.
-const Attrib kStatAttributes[][4] = {
-    {ATTRIBUTE_STRENGTH_ITEM, -1, -1, -1},
-    {ATTRIBUTE_DEXTERITY_ITEM, -1, -1, -1},
-    {ATTRIBUTE_INTELLIGENCE_ITEM, -1, -1, -1},
-    {ATTRIBUTE_VITALITY_ITEM, -1, -1, -1},
-    {ATTRIBUTE_CRIT_PERCENT_BONUS_CAPPED, -1, -1, -1},
-    {ATTRIBUTE_CRIT_DAMAGE_PERCENT, -1, -1, -1},
-    {ATTRIBUTE_ATTACKS_PER_SECOND_PERCENT, ATTRIBUTE_ATTACKS_PER_SECOND_ITEM_PERCENT, ATTRIBUTE_ATTACKS_PER_SECOND_ITEM_BONUS, -1},
-    {ATTRIBUTE_POWER_COOLDOWN_REDUCTION_PERCENT_ALL, -1, -1, -1},
-    {ATTRIBUTE_RESOURCE_COST_REDUCTION_PERCENT_ALL, -1, -1, -1},
-    {ATTRIBUTE_SPLASH_DAMAGE_EFFECT_PERCENT, -1, -1, -1},
-    {ATTRIBUTE_DAMAGE_PERCENT_BONUS_VS_ELITES, -1, -1, -1},
-    {ATTRIBUTE_DAMAGE_PERCENT_REDUCTION_FROM_ELITES, -1, -1, -1},
-    {ATTRIBUTE_DAMAGE_DEALT_PERCENT_BONUS, ATTRIBUTE_DAMAGE_TYPE_PERCENT_BONUS, -1, -1},
-    {ATTRIBUTE_POWER_DAMAGE_PERCENT_BONUS, -1, -1, -1},
-    {ATTRIBUTE_DAMAGE_WEAPON_PERCENT_ALL, -1, -1, -1},
-    {ATTRIBUTE_DAMAGE_WEAPON_BONUS_MIN, ATTRIBUTE_DAMAGE_WEAPON_BONUS_DELTA, ATTRIBUTE_DAMAGE_MIN, ATTRIBUTE_DAMAGE_DELTA},
-    {ATTRIBUTE_HITPOINTS_MAX_PERCENT_BONUS_ITEM, -1, -1, -1},
-    {ATTRIBUTE_HITPOINTS_ON_HIT, -1, -1, -1},
-    {ATTRIBUTE_HITPOINTS_ON_KILL, -1, -1, -1},
-    {ATTRIBUTE_HITPOINTS_REGEN_PER_SECOND, -1, -1, -1},
-    {ATTRIBUTE_RESIST_ALL, -1, -1, -1},
-    {ATTRIBUTE_RESISTANCE, -1, -1, -1},
-    {ATTRIBUTE_ARMOR_BONUS_ITEM, ATTRIBUTE_ARMOR_ITEM_PERCENT, -1, -1},
-    {ATTRIBUTE_MOVEMENT_SCALAR, ATTRIBUTE_MOVEMENT_BONUS_RUN_SPEED, -1, -1},
-    {ATTRIBUTE_SOCKETS, -1, -1, -1},
-    {ATTRIBUTE_GOLD_PICKUP_RADIUS, -1, -1, -1},
-    {ATTRIBUTE_DAMAGE_PERCENT_REDUCTION_FROM_MELEE, -1, -1, -1},
-    {ATTRIBUTE_DAMAGE_PERCENT_REDUCTION_FROM_RANGED, -1, -1, -1},
-    {ATTRIBUTE_HEALTH_GLOBE_BONUS_HEALTH, -1, -1, -1},
-    {ATTRIBUTE_THORNS_FIXED, -1, -1, -1},
-    {ATTRIBUTE_BLOCK_CHANCE_ITEM, ATTRIBUTE_BLOCK_CHANCE_BONUS_ITEM, -1, -1},
-    {ATTRIBUTE_GOLD_FIND, -1, -1, -1},
-    {ATTRIBUTE_MAGIC_FIND, -1, -1, -1},
+const Attrib kStatAttributes[][8] = {
+    {ATTRIBUTE_STRENGTH_ITEM, -1, -1, -1, -1, -1, -1, -1},
+    {ATTRIBUTE_DEXTERITY_ITEM, -1, -1, -1, -1, -1, -1, -1},
+    {ATTRIBUTE_INTELLIGENCE_ITEM, -1, -1, -1, -1, -1, -1, -1},
+    {ATTRIBUTE_VITALITY_ITEM, -1, -1, -1, -1, -1, -1, -1},
+    {ATTRIBUTE_CRIT_PERCENT_BONUS_CAPPED, -1, -1, -1, -1, -1, -1, -1},
+    {ATTRIBUTE_CRIT_DAMAGE_PERCENT, -1, -1, -1, -1, -1, -1, -1},
+    {ATTRIBUTE_ATTACKS_PER_SECOND_PERCENT, ATTRIBUTE_ATTACKS_PER_SECOND_ITEM_PERCENT, ATTRIBUTE_ATTACKS_PER_SECOND_ITEM_BONUS, -1, -1, -1, -1, -1},
+    {ATTRIBUTE_POWER_COOLDOWN_REDUCTION_PERCENT_ALL, -1, -1, -1, -1, -1, -1, -1},
+    {ATTRIBUTE_RESOURCE_COST_REDUCTION_PERCENT_ALL, -1, -1, -1, -1, -1, -1, -1},
+    {ATTRIBUTE_SPLASH_DAMAGE_EFFECT_PERCENT, -1, -1, -1, -1, -1, -1, -1},
+    {ATTRIBUTE_DAMAGE_PERCENT_BONUS_VS_ELITES, -1, -1, -1, -1, -1, -1, -1},
+    {ATTRIBUTE_DAMAGE_PERCENT_REDUCTION_FROM_ELITES, -1, -1, -1, -1, -1, -1, -1},
+    {ATTRIBUTE_DAMAGE_DEALT_PERCENT_BONUS, ATTRIBUTE_DAMAGE_TYPE_PERCENT_BONUS, -1, -1, -1, -1, -1, -1},
+    {ATTRIBUTE_POWER_DAMAGE_PERCENT_BONUS, -1, -1, -1, -1, -1, -1, -1},
+    {ATTRIBUTE_DAMAGE_WEAPON_PERCENT_ALL, ATTRIBUTE_DAMAGE_WEAPON_PERCENT_BONUS, -1, -1, -1, -1, -1, -1},
+    {ATTRIBUTE_DAMAGE_WEAPON_BONUS_MIN, ATTRIBUTE_DAMAGE_WEAPON_BONUS_DELTA, ATTRIBUTE_DAMAGE_MIN, ATTRIBUTE_DAMAGE_DELTA, ATTRIBUTE_DAMAGE_WEAPON_BONUS_MIN_X1, ATTRIBUTE_DAMAGE_WEAPON_BONUS_DELTA_X1, ATTRIBUTE_DAMAGE_WEAPON_MIN, ATTRIBUTE_DAMAGE_WEAPON_DELTA},
+    {ATTRIBUTE_HITPOINTS_MAX_PERCENT_BONUS_ITEM, -1, -1, -1, -1, -1, -1, -1},
+    {ATTRIBUTE_HITPOINTS_ON_HIT, -1, -1, -1, -1, -1, -1, -1},
+    {ATTRIBUTE_HITPOINTS_ON_KILL, -1, -1, -1, -1, -1, -1, -1},
+    {ATTRIBUTE_HITPOINTS_REGEN_PER_SECOND, -1, -1, -1, -1, -1, -1, -1},
+    {ATTRIBUTE_RESIST_ALL, -1, -1, -1, -1, -1, -1, -1},
+    {ATTRIBUTE_RESISTANCE, -1, -1, -1, -1, -1, -1, -1},
+    {ATTRIBUTE_ARMOR_BONUS_ITEM, ATTRIBUTE_ARMOR_ITEM_PERCENT, -1, -1, -1, -1, -1, -1},
+    {ATTRIBUTE_MOVEMENT_SCALAR, ATTRIBUTE_MOVEMENT_BONUS_RUN_SPEED, -1, -1, -1, -1, -1, -1},
+    {ATTRIBUTE_SOCKETS, -1, -1, -1, -1, -1, -1, -1},
+    {ATTRIBUTE_GOLD_PICKUP_RADIUS, -1, -1, -1, -1, -1, -1, -1},
+    {ATTRIBUTE_DAMAGE_PERCENT_REDUCTION_FROM_MELEE, -1, -1, -1, -1, -1, -1, -1},
+    {ATTRIBUTE_DAMAGE_PERCENT_REDUCTION_FROM_RANGED, -1, -1, -1, -1, -1, -1, -1},
+    {ATTRIBUTE_HEALTH_GLOBE_BONUS_HEALTH, -1, -1, -1, -1, -1, -1, -1},
+    {ATTRIBUTE_THORNS_FIXED, -1, -1, -1, -1, -1, -1, -1},
+    {ATTRIBUTE_BLOCK_CHANCE_ITEM, ATTRIBUTE_BLOCK_CHANCE_BONUS_ITEM, -1, -1, -1, -1, -1, -1},
+    {ATTRIBUTE_GOLD_FIND, -1, -1, -1, -1, -1, -1, -1},
+    {ATTRIBUTE_MAGIC_FIND, -1, -1, -1, -1, -1, -1, -1},
 };
 static_assert(sizeof(kStatAttributes) / sizeof(kStatAttributes[0]) == (size_t)D3ModLoot::kStatCount, "a row for each of loot.h's stats");
 
@@ -707,7 +707,7 @@ bool sDecide(const ActorCommonData & tItem, const ActorCommonData & tOwner, unsi
 // The overlay's list of legendary and set items (D3ModLootCatalog).
 std::mutex gCatalogLock;
 std::vector<D3ModLoot::CatalogItem> gCatalog;
-std::atomic<bool> gCatalogWanted{false}, gCatalogReady{false};
+std::atomic<int> gCatalogState{0};  // 0 not asked, 1 asked, 2 being built, 3 ready
 
 // A set item names its set; a legendary has a legendary drop weight or family (as cheats.cpp's
 // item list tells them).
@@ -770,7 +770,7 @@ void sBuildCatalog()
     fprintf(stderr, "salvage: listed %d legendary and set items for the wishlist\n", (int)items.size());
     std::lock_guard<std::mutex> lock(gCatalogLock);
     gCatalog.swap(items);
-    gCatalogReady = true;
+    gCatalogState = 3;
 }
 
 }  // namespace
@@ -837,7 +837,8 @@ bool D3ModAutoSalvageGround(ACDID idACDPickee, ACDID idACDItem)
 void D3ModAutoSalvageUpdate()
 {
     sReadFilters(d3_mod_on("salvage_filters") != 0, sWishlistOn());
-    if (gCatalogWanted.exchange(false))
+    int nAsked = 1;
+    if (gCatalogState.compare_exchange_strong(nAsked, 2))
     {
         sBuildCatalog();
     }
@@ -937,9 +938,10 @@ void D3ModLootDropped(ACDID idACDPlayer, const ActorCommonData & tItem)
 // it; asking starts that.
 bool D3ModLootCatalog(std::vector<D3ModLoot::CatalogItem> & items)
 {
-    if (!gCatalogReady)
+    if (gCatalogState != 3)
     {
-        gCatalogWanted = true;
+        int nNone = 0;
+        gCatalogState.compare_exchange_strong(nNone, 1);
         return false;
     }
     std::lock_guard<std::mutex> lock(gCatalogLock);

@@ -501,7 +501,7 @@ static const char * const kD3ModLootRows[][3] = {
     {"Primal items", "set loot_primal " D3_LOOT_ROW,
      "Primal ancient legendary and set items. Wishlist items are always kept."},
     {"Wishlist", "set loot_wishlist -1=on|0=off",
-     "Items you wished for are picked up and never salvaged. Choose them in the F10 menu's Loot Filter page (or both middle buttons)."},
+     "Wished-for items are picked up and never salvaged. Pick them in the F10 menu's Loot Filter page."},
     {"Wishlist message", "set loot_wishlist_message -1=on|0=off",
      "Says so on screen when a wishlist item drops."},
     {"Pick up legendaries", "item qol AutoPickup",
