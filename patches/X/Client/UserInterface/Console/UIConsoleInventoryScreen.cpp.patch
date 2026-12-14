@@ -61,4 +61,17 @@ BOOL GameIsOpenWorld();
 BOOL GameIsOpenWorld();
 bool D3ModMouseClickOver(const UIID & id);  // src/mods/mouse.cpp
 void D3ModMouseTrace(const char * szFormat, ...);  // src/mods/mouse.cpp
+void D3ModMouseItemSelect();  // src/mods/mouse.cpp
+@@ end
+
+# Mouse: the item row a click asked for is selected after the screen's views have updated (a
+# list just given the focus selects its last item in its own update).
+@@ patch mod
+@@ find
+    if (::Console::Screens::GetActionManager().AreActionsDirty()) {
+        UpdateControllerActions(::Console::Screens::GetActionManager());
+@@ replace
+    D3ModMouseItemSelect();
+    if (::Console::Screens::GetActionManager().AreActionsDirty()) {
+        UpdateControllerActions(::Console::Screens::GetActionManager());
 @@ end

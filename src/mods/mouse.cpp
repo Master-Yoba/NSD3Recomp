@@ -110,7 +110,8 @@ int32 gnLastItemRow = -1;
 UIID gidPendingItemList((uint64)-1);  // a row to select next update (the screen focuses its list first)
 int32 gnPendingItemRow = -1;
 bool gbPendingItemAct = false;
-int gnPendingItemUpdates = 0;  // updates left to (re)select it
+int gnPendingItemUpdates = 0;  // screen updates left to (re)select it
+int gnPendingItemAge = 0;      // mouse updates since, for screens without the inventory's patch
 UIID gidClickAgain((uint64)-1);  // a picture button to click again next update (see RunClick's callers)
   // GetUIIDNone's value; a picture button clicked last update, see PressButtonAt
 
@@ -508,6 +509,7 @@ bool ClickItemRow(bool bAct)
     gnPendingItemRow = nRow;
     gbPendingItemAct = bAct || bAgain;
     gnPendingItemUpdates = 3;
+    gnPendingItemAge = 0;
     if (bAct || bAgain)
     {
         gidLastItemList = GetUIIDNone();
@@ -904,18 +906,12 @@ bool D3ModMouseClickIn(const UIID & id)
     return true;
 }
 
-void D3ModMouseUpdate()
+// For the console inventory screen's patch (UIConsoleInventoryScreen.cpp), at the end of each of
+// its updates: selects the item row a click asked for (ClickItemRow). Done there, after the
+// screen's views have updated, and on its next two updates too: a list just given the focus
+// selects its last item in its own update. Then A, if the click asked for it.
+void D3ModMouseItemSelect()
 {
-    // The second of an item's two clicks, an update after the first (see above).
-    if (gidClickAgain != GetUIIDNone() && UIReady() && UI_TestID(gidClickAgain))
-    {
-        UIControl & tAgain = UI_GetControlFromID(gidClickAgain);
-        if (tAgain.IsType(UIT_BUTTON) && tAgain.IsActive())
-        {
-            RunClick(static_cast<UIButton &>(tAgain));
-        }
-    }
-    gidClickAgain = GetUIIDNone();
     if (gidPendingItemList != GetUIIDNone() && UIReady() && UI_TestID(gidPendingItemList))
     {
         UIControl & tList = UI_GetControlFromID(gidPendingItemList);
@@ -926,8 +922,6 @@ void D3ModMouseUpdate()
             {
                 UI_SetControllerFocus(tListBox.GetID());
             }
-            // Again on the next updates: a list just given the focus selects its last item in
-            // its own update (OnRequestedUpdate), after this one.
             // The last time always, so the row's highlight is drawn with the list focused.
             if (tListBox.GetSelectedIndex() != gnPendingItemRow || gnPendingItemUpdates == 1)
             {
@@ -943,6 +937,25 @@ void D3ModMouseUpdate()
     if (--gnPendingItemUpdates <= 0)
     {
         gidPendingItemList = GetUIIDNone();
+    }
+}
+
+void D3ModMouseUpdate()
+{
+    // The second of an item's two clicks, an update after the first (see above).
+    if (gidClickAgain != GetUIIDNone() && UIReady() && UI_TestID(gidClickAgain))
+    {
+        UIControl & tAgain = UI_GetControlFromID(gidClickAgain);
+        if (tAgain.IsType(UIT_BUTTON) && tAgain.IsActive())
+        {
+            RunClick(static_cast<UIButton &>(tAgain));
+        }
+    }
+    gidClickAgain = GetUIIDNone();
+    // A list on a screen that isn't the inventory's kind: selected from here after a while.
+    if (gidPendingItemList != GetUIIDNone() && ++gnPendingItemAge > 8)
+    {
+        D3ModMouseItemSelect();
     }
     if (gbClickPending && gidDeferredButton != GetUIIDNone() && UIReady() && UI_TestID(gidDeferredButton))
     {
