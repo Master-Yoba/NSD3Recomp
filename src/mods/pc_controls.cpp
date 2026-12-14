@@ -309,7 +309,7 @@ void D3ModPcFitLabel(UIText & tText, const char * szText)
     if (On() && szText && szText[0] && szText[0] != '{')
     {
         const size_t nLength = strlen(szText);
-        const float flShare = nLength <= 1 ? 0.4f : nLength == 2 ? 0.34f : 0.3f;
+        const float flShare = nLength <= 1 ? 0.33f : nLength == 2 ? 0.29f : 0.25f;
         nSize = (int32)(nGameSize * flShare);
         nSize = nSize < 8 ? 8 : nSize;
     }
@@ -317,10 +317,12 @@ void D3ModPcFitLabel(UIText & tText, const char * szText)
     tText.SetFontSize(nSize);
 }
 
-// The PC game writes a slot's key small under the slot, not on it. The console's key text box
-// reaches below the icon, where the console draws its button picture in a tab; with PC-style
-// controls on, the skill bar's and potion's key text (UIConsoleHUD.cpp's patch) is put at the
-// bottom of that box, under the icon; without, the game's place comes back.
+// The PC game writes a slot's key small under the slot, not on it. The console's bar sits on
+// the screen's bottom edge, leaving no room under its icons (text moved below them is cut off or
+// lost), so with PC-style controls on the skill bar's and potion's key text (UIConsoleHUD.cpp's
+// patch) is centred on the icon's bottom edge, on its trim. The game's text is centred in a box
+// that reaches past the icon's bottom; it is shifted (SetScrollOffsetUIC) by the difference.
+// Without the mod the shift is taken off.
 void D3ModPcLabelUnder(UIText & tText, const UIWindow & tIcon)
 {
     static struct { const UIText * ptText; UIJustifyVertical eJustify; } s_arGame[16];
@@ -351,8 +353,13 @@ void D3ModPcLabelUnder(UIText & tText, const UIWindow & tIcon)
                     (int)tText.m_eTextJustifyVertical, (int)tText.m_nFontSizeOriginal);
         }
     }
-    tText.SetScrollOffsetUIC(UITEXT_OFFSET_VERTICAL, 0.0f);
-    tText.SetJustification(tText.m_eTextJustify, On() ? UIJV_BOTTOM : s_arGame[nIndex].eJustify);
+    float flShift = 0.0f;
+    if (On())
+    {
+        const Rect2D & rBox = tText.GetWindowRect();
+        flShift = tIcon.GetWindowRect().bottom - 1.0f - (rBox.top + rBox.bottom) * 0.5f;
+    }
+    tText.SetScrollOffsetUIC(UITEXT_OFFSET_VERTICAL, flShift);
 }
 
 // For the console HUD's skill update (UIConsoleHUD.cpp's UpdateSkills): true while the skill bar
