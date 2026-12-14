@@ -1,10 +1,13 @@
 // The client's clock above 60 frames a second (issue 247), and the frame log's "clock:" line.
 #include "host/game_clock.h"
+#include "host/frame_log.h"
+#include "host/startup.h"
 
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 
+#include <atomic>
 #include <mutex>
 
 extern "C" int d3_present_cap(void);        // src/gfx/null/nvn_null.cpp: frames a second presenting is paced to, 0 for none
@@ -171,12 +174,128 @@ extern "C" float d3_game_clock_gap(void)
     return g_gap;
 }
 
+// Issue 304: bursts. The 10 s "clock:" line can average a burst away (45 fast ticks in one
+// second barely move a 600-tick window), so with the frame log on each burst gets a line of its
+// own: "clock: burst at 52.3 s for 0.6 s: the world moved 41 ticks in 18 ticks of time (2.3x),
+// the client 36". The world's ticks are the client's plus the predicted server time's easing in
+// sClientCheckClock (a jump over 90 ticks, or a snap, is counted apart: it is a step, not a
+// speed). A burst is any half second in which the world moved more than 1.2 times as far as
+// time; it lasts until a half second is back under that. Main thread.
+namespace {
+
+std::atomic<int> g_burstLog{0};
+
+struct Burst
+{
+    struct Step
+    {
+        double at;      // seconds since start
+        float world;    // ticks the world moved
+        unsigned client;
+    };
+    Step steps[1024];
+    unsigned head = 0, count = 0;
+    double world = 0;   // sums over the steps kept (the last kSpan)
+    unsigned client = 0;
+    bool in = false;
+    double began = 0, worldIn = 0, timeIn = 0, lastAt = 0;
+    unsigned clientIn = 0, jumps = 0;
+};
+
+const double kSpan = 0.5;
+const double kFast = 1.2;
+Burst g_burst;
+
+void BurstStep(float world, unsigned client, bool jumped)
+{
+    Burst & b = g_burst;
+    const double now = d3_startup_seconds();
+    const unsigned n = sizeof b.steps / sizeof b.steps[0];
+    if (b.count == n)
+    {
+        const Burst::Step & old = b.steps[b.head];
+        b.world -= old.world;
+        b.client -= old.client;
+        b.head = (b.head + 1) % n;
+        b.count--;
+    }
+    b.steps[(b.head + b.count++) % n] = {now, world, client};
+    b.world += world;
+    b.client += client;
+    while (b.count > 1 && now - b.steps[b.head].at > kSpan)
+    {
+        const Burst::Step & old = b.steps[b.head];
+        b.world -= old.world;
+        b.client -= old.client;
+        b.head = (b.head + 1) % n;
+        b.count--;
+    }
+    const double span = now - b.steps[b.head].at;
+    const bool full = span > kSpan * 0.8;
+    const double time = span * 60.0;    // ticks of time in the steps kept, about
+    const bool fast = full && b.world > time * kFast + 1;
+    if (b.in)
+    {
+        const double dt = now - b.lastAt;
+        b.worldIn += world;
+        b.clientIn += client;
+        b.timeIn += dt * 60.0;
+        b.jumps += jumped;
+    }
+    b.lastAt = now;
+    if (fast && !b.in)
+    {
+        b.in = true;
+        b.began = b.steps[b.head].at;
+        b.worldIn = b.world;
+        b.clientIn = b.client;
+        b.timeIn = time;
+        b.jumps = 0;
+    }
+    else if (!fast && b.in && full)
+    {
+        b.in = false;
+        if (g_burstLog.load(std::memory_order_relaxed))
+        {
+            d3_log_later("clock: burst at %.1f s for %.1f s: the world moved %.0f ticks in %.0f ticks of time (%.1fx), "
+                         "the client %u%s\n",
+                         b.began, now - b.began, b.worldIn, b.timeIn, b.timeIn > 0 ? b.worldIn / b.timeIn : 0.0,
+                         b.clientIn, b.jumps ? "; the predicted server time jumped meanwhile" : "");
+        }
+    }
+}
+
+} // namespace
+
+extern "C" void d3_game_clock_log(int on)
+{
+    g_burstLog.store(on, std::memory_order_relaxed);
+}
+
 extern "C" void d3_game_clock_check(float error, unsigned ticks)
 {
     g_gap = error;
     if (ticks == 0)
     {
         return;
+    }
+    {
+        // What sClientCheckClock does next (X/Client/CGame.cpp): eases by up to 3 ticks a tick
+        // within 0.01 to 90 ticks a tick, else jumps.
+        const float size = fabsf(error);
+        float world = (float)ticks;
+        bool jumped = false;
+        if (size > 90.0f * ticks)
+        {
+            jumped = true;
+        }
+        else if (size >= 0.01f * ticks)
+        {
+            float unit = error / 90.0f;
+            unit = unit < -1 ? -1 : unit > 1 ? 1 : unit;
+            world += unit * 3.0f * ticks;
+        }
+        BurstStep(world, ticks, jumped);
     }
     // sClientCheckClock (X/Client/CGame.cpp) moves the predicted server time on by up to 3
     // more ticks a tick while it is off by 0.01 to 90 ticks a tick.

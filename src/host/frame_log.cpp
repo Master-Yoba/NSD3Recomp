@@ -300,6 +300,7 @@ void TurnOn(State & s, double now, const char * renderer, int width, int height,
     s = State();
     s.on = true;
     s.level = level;
+    d3_game_clock_log(1);           // "clock: burst" lines (src/host/game_clock.cpp, issue 304)
     d3_hitch_set(1, level >= 2);    // the "why" timers, and the snapshots (src/host/hitch.cpp)
     long long discardWhy[2][D3_WHY_KINDS];
     d3_hitch_take(discardWhy);
@@ -330,6 +331,7 @@ void TurnOff(State & s, double now)
     Summary(s, now, "since turned on");
     Emit( "frames: pacing log off at %.1f s\n", now);
     s.on = false;
+    d3_game_clock_log(0);
     d3_hitch_set(0, 0);
 }
 
