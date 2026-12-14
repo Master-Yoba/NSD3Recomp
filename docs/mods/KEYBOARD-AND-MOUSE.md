@@ -16,3 +16,29 @@ back. Settings `keys` (the rows that differ, such as `a=f,b=escape+q,l3=none`, k
 SDL's names in lower case with `_` for a space) and `mouse_buttons` (such as
 `left=walk,right=a,middle=x,back=none,forward=zr`). `src/host/keys.cpp`,
 `src/mods/mouse.cpp`.
+
+**PC-style Controls and HUD** (first row; setting `pc_controls`, issue 116): plays with the
+keyboard and mouse the way the PC game does, and the HUD names the keys. It assumes no
+controller: while it is on, the HUD stays PC-style whatever a controller does.
+
+- Keys: **1** to **4** use the skills in the Skill 2 to Skill 5 slots, **Q** drinks a potion,
+  **T** Town Portal, **Left Shift** target lock, **I** or **C** the inventory, **Tab** or
+  **M** the map (M stays the Map Overlay's key while that mod is on), and **Escape** opens the
+  game menu while playing and closes the open screen, vendor window or map otherwise. If
+  Mods: Controls moves a skill, the potion, portal or lock to another button, the key
+  follows. The rows for B, X, Y, L, R, ZL, ZR, Inventory, Pause Menu and the right stick start
+  with no key; a key you give one of them wins over the PC key.
+- Mouse (Use the mouse turns on with it): **left button** on an enemy turns to it and uses the
+  primary skill; on a person, object or item it walks there and talks, opens or picks up; on
+  the ground it walks there, all the way after a short click. **Right button** uses Skill 6.
+  Clicks on open screens click their buttons. The mouse rows' choices `attack` and `skill6`
+  are these two.
+- HUD: the skill bar shows the skills in the PC's order, 1 2 3 4 LMB RMB, with each key's name
+  small on the slot's bottom edge (the console bar sits on the screen's edge, so there is no
+  room under it), Q on the potion, and the same names on the Skills screen. With two or more
+  local players the console's order comes back.
+
+Not yet like the PC game: other prompts (menus, dialogs) still show controller buttons, the
+game menu and some screens are still moved through like a controller menu, and LMB/RMB are
+text rather than mouse pictures. `src/mods/pc_controls.cpp`, `src/host/keys.cpp`
+(`kPcKeys`), `src/mods/mouse.cpp`.

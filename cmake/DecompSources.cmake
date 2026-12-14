@@ -868,6 +868,9 @@ endif()
 # (src/mods/options_page.inc).
 set(D3_MOD_MOUSE "" CACHE STRING "Mod: mouse input alongside the controller; 1 to turn on, empty for off")
 list(APPEND D3_DECOMP_SOURCES "${PROJECT_SOURCE_DIR}/src/mods/mouse.cpp")
+# PC-style controls and HUD (setting pc_controls, issue #116, src/mods/pc_controls.cpp): the PC
+# game's keys and mouse buttons, and their names on the skill bar. Called next to the Mouse mod.
+list(APPEND D3_DECOMP_SOURCES "${PROJECT_SOURCE_DIR}/src/mods/pc_controls.cpp")
 
 # Mods that use the shared hooks (src/mods/hooks.cpp) add their name to this list.
 set(D3_SHARED_HOOKS VENDOR CORRUPT THEME EVENTS WORLDBOSS PVP)

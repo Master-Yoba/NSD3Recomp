@@ -58,6 +58,9 @@ void d3_input_read(struct d3_pad_state * out);
 // Player <player>'s controller (0-3; 0 is d3_input_read's). Not connected when that player
 // has none.
 void d3_input_read_player(int player, struct d3_pad_state * out);
+// 1 when player one last used the keyboard or mouse, 0 a controller. Before either, 1 when no
+// controller is attached. Any thread.
+int d3_input_last_keyboard(void);
 // A word that tells player <player>'s controller (0-3) apart on later starts: "serial:..." where
 // SDL reports a serial number, else "model:<SDL GUID>", which pads of one model share. Empty
 // (returns 0) when that player has no game controller. Any thread.

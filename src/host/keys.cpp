@@ -7,6 +7,15 @@
 // case with "_" for a space ("left_shift", "keypad_2"), or "#" and the scancode for a name
 // that has "+", "," or "=" in it. Unset, the keys are the defaults below. A key does one thing:
 // choosing a key that another row has gives that row this row's old key.
+//
+// PC-style controls (setting pc_controls, src/mods/pc_controls.cpp): the keys play as on the PC
+// game. 1 to 4 use the skills on the bar, Q the potion, T Town Portal, Left Shift target lock,
+// I or C the inventory, Tab (and M, unless the map overlay has it) the map, and Escape goes back
+// in menus and opens the game menu while playing. Those keys are the kPcKeys below, outside the
+// rows: what each presses comes from the mod (d3_pc_pad), which knows which button the game has
+// each action on (Mods: Controls can move them) and whether the hero is being played or a menu
+// is open. The rows that pressed those buttons (B, X, Y, L, R, ZL, ZR, Plus, Minus) and the right
+// stick's start with no key then; any key the player gives a row wins over the PC key.
 #include "keys.h"
 #include "compat/d3_mod_settings.h"
 
@@ -21,6 +30,10 @@
 #include <mutex>
 #include <string>
 #include <vector>
+
+// The PC-style controls mod (src/mods/pc_controls.cpp): the pad button (D3_PAD_*) a PC key's
+// action presses now, or -1. Absent from builds without the game.
+extern "C" __attribute__((weak)) int d3_pc_pad(int action);
 
 namespace {
 
@@ -61,6 +74,23 @@ const Row kRows[] = {
     {"r3", D3_PAD_STICK_R, NONE, 0, {}},
 };
 const int kCount = sizeof kRows / sizeof kRows[0];
+// With PC-style controls, these rows have no keys unless the player gives them some.
+// The right stick's rows too: I is the inventory's, and the PC game has no dodge.
+const char * const kPcEmptyRows[] = {"b", "x", "y", "l", "r", "zl", "zr", "plus", "minus", "rup", "rdown", "rleft", "rright"};
+
+// The PC keys (src/mods/pc_controls.cpp's actions, by number).
+enum PcAction { PC_SKILL2, PC_SKILL3, PC_SKILL4, PC_SKILL5, PC_POTION, PC_PORTAL, PC_LOCK, PC_INVENTORY, PC_MAP, PC_MENU };
+struct PcKey
+{
+    SDL_Scancode key;
+    int action;
+};
+const PcKey kPcKeys[] = {
+    {SDL_SCANCODE_1, PC_SKILL2}, {SDL_SCANCODE_2, PC_SKILL3}, {SDL_SCANCODE_3, PC_SKILL4}, {SDL_SCANCODE_4, PC_SKILL5},
+    {SDL_SCANCODE_Q, PC_POTION}, {SDL_SCANCODE_T, PC_PORTAL}, {SDL_SCANCODE_LSHIFT, PC_LOCK},
+    {SDL_SCANCODE_I, PC_INVENTORY}, {SDL_SCANCODE_C, PC_INVENTORY}, {SDL_SCANCODE_TAB, PC_MAP}, {SDL_SCANCODE_M, PC_MAP},
+    {SDL_SCANCODE_ESCAPE, PC_MENU},
+};
 static_assert(kCount == D3_KEY_ROWS, "window.h's D3_KEY_ROWS");
 const int kMaxKeys = 4;
 
@@ -78,14 +108,25 @@ std::atomic<Uint32> g_choosingSince{0};
 std::atomic<unsigned> g_changes{0};
 const Uint32 kChooseMilliseconds = 10000;
 
+bool PcOn()
+{
+    return d3_mod_on("pc_controls") != 0;
+}
+
 void Defaults(Keys * keys)
 {
+    const bool pc = PcOn();
     for (int r = 0; r < kCount; r++)
     {
         keys[r].count = 0;
+        bool empty = false;
+        for (const char * name : kPcEmptyRows)
+        {
+            empty = empty || (pc && strcmp(name, kRows[r].name) == 0);
+        }
         for (SDL_Scancode k : kRows[r].keys)
         {
-            if (k != SDL_SCANCODE_UNKNOWN)
+            if (k != SDL_SCANCODE_UNKNOWN && !empty)
             {
                 keys[r].keys[keys[r].count++] = k;
             }
@@ -318,6 +359,46 @@ void KeysSample(const Uint8 * down, d3_pad_state & s)
             if (down[g_keys[r].keys[k]])
             {
                 s.buttons |= 1ull << kRows[r].button;
+            }
+        }
+    }
+    // A PC key keeps the button it got as it went down until it comes up, so an Escape that
+    // closes a window doesn't then open the game menu while it is still held.
+    static int s_latched[sizeof kPcKeys / sizeof kPcKeys[0]];
+    static bool s_latchedReady = false;
+    if (!s_latchedReady)
+    {
+        std::fill(s_latched, s_latched + sizeof kPcKeys / sizeof kPcKeys[0], -2);
+        s_latchedReady = true;
+    }
+    if (PcOn() && d3_pc_pad)
+    {
+        for (size_t i = 0; i < sizeof kPcKeys / sizeof kPcKeys[0]; i++)
+        {
+            const PcKey & p = kPcKeys[i];
+            if (!down[p.key])
+            {
+                s_latched[i] = -2;  // up
+                continue;
+            }
+            bool taken = false;  // a row has the key: the player's choice wins
+            for (int r = 0; r < kCount && !taken; r++)
+            {
+                taken = Has(g_keys[r], p.key);
+            }
+            // M is the map overlay's while that mod is on (src/host/window.cpp's hotkey).
+            if (taken || (p.key == SDL_SCANCODE_M && d3_mod_on("map_overlay")))
+            {
+                continue;
+            }
+            if (s_latched[i] == -2)
+            {
+                s_latched[i] = d3_pc_pad(p.action);
+            }
+            const int button = s_latched[i];
+            if (button >= 0 && button < 64)
+            {
+                s.buttons |= 1ull << button;
             }
         }
     }

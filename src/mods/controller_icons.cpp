@@ -991,9 +991,16 @@ static uint32_t ExactNameHash(const char * sz)
 
 // The skill bar's seven bindings get their own icon names, so the plain-text style can be
 // applied there only. Every other prompt (menus, dialogs) keeps Blizzard's original pictures.
+bool D3ModPcKeyLabel(const char * szIcon, CRefString & sLabel);  // src/mods/pc_controls.cpp
+
 extern "C" CRefString D3ModSkillIconName(const char * sz)
 {
     CRefString result(sz ? sz : "");
+    // PC-style controls, with the keyboard or mouse used last: the key's name instead.
+    if (D3ModPcKeyLabel(sz, result))
+    {
+        return result;
+    }
     if (sz && d3_controller_scheme() == SCHEME_XBOX && d3_mod_on("xbox_art"))
     {
         static const struct { const char * from, * to; } kNames[] = {

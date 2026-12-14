@@ -30,6 +30,12 @@ int D3ModTargetMarker();  // src/mods/target_marker.cpp
 #include "../../../Common/GlobalSNO.h"
 #include <time.h>
 extern "C" CRefString D3ModSkillIconName(const char *);
+void D3ModPcFitLabel(UIText & tText, const char * szText);  // src/mods/pc_controls.cpp
+bool D3ModPcSkillOrder();  // src/mods/pc_controls.cpp
+struct Player;
+bool D3ModPcSlotLabel(int32 nSlot, const Player * ptPlayer, CRefString & sLabel);  // src/mods/pc_controls.cpp
+bool D3ModPcPotionLabel(const Player * ptPlayer, CRefString & sLabel);  // src/mods/pc_controls.cpp
+void D3ModPcLabelUnder(UIText & tText, const UIWindow & tIcon);  // src/mods/pc_controls.cpp
 SNO RActorGetLevelArea(RActorID idRActor);
 RActorID LocalPlayerRActorGet();
 CRefString LevelAreaGetLocalizedName(SNO snoLevelArea);
@@ -192,14 +198,20 @@ BOOL GameIsSoftPaused();
 @@ find
         tBinding.SetText(Controller::GetActionButtonIconName(eSkillButton, ptPlayer, TRUE).str(), FALSE);
 @@ replace
-        tBinding.SetText(D3ModSkillIconName(Controller::GetActionButtonIconName(eSkillButton, ptPlayer, TRUE).str()).str(), FALSE);
+        { CRefString sD3Label;
+          if (!D3ModPcSlotLabel(eSkillButton, ptPlayer, sD3Label)) sD3Label = D3ModSkillIconName(Controller::GetActionButtonIconName(eSkillButton, ptPlayer, TRUE).str());
+          D3ModPcFitLabel(tBinding, sD3Label.str()); D3ModPcLabelUnder(tBinding, UI_GetWindowFromID(tSkillInfo.idButton));
+          tBinding.SetText(sD3Label.str(), FALSE); }
 @@ end
 
 @@ patch mod
 @@ find
         tPotionButtonText.SetText(sIconName.str(), FALSE);
 @@ replace
-        tPotionButtonText.SetText(D3ModSkillIconName(sIconName.str()).str(), FALSE);
+        { CRefString sD3Label;
+          if (!D3ModPcPotionLabel(ptPlayer, sD3Label)) sD3Label = D3ModSkillIconName(sIconName.str());
+          D3ModPcFitLabel(tPotionButtonText, sD3Label.str()); D3ModPcLabelUnder(tPotionButtonText, UI_GetWindowFromID(tHUD.idPotionIcon));
+          tPotionButtonText.SetText(sD3Label.str(), FALSE); }
 @@ end
 
 # HUD: alone, the game draws its one follower's portrait, name, level and health in party slot 2.
@@ -521,4 +533,30 @@ void UpdateForHireling(
         if (UI_TestID(s_idCorner)) UI_GetWindowFromID(s_idCorner).SetActive(FALSE);
         if (UI_TestID(s_idCornerInfo)) UI_GetWindowFromID(s_idCornerInfo).SetActive(FALSE);
     }
+@@ end
+
+# PC-style controls (setting pc_controls, issue 116, src/mods/pc_controls.cpp): with the keys'
+# names showing, the slots show the skills in the PC's order, 1 2 3 4 LMB RMB. Each slot shows the
+# skill of its eControllerButton (the console's order is LocalHUD's constructor's), so only that
+# changes; the slots' places, icons, cooldowns and names follow.
+@@ patch mod
+@@ find
+    BOOL bPlayNewSkillAnim = FALSE;
+
+@@ replace
+    BOOL bPlayNewSkillAnim = FALSE;
+    {
+        static const InputButton karD3Console[DisplayInfo::SKILL_BUTTON_COUNT] = { 0, 2, 3, 1, 6, 7 };
+        static const InputButton karD3Pc[DisplayInfo::SKILL_BUTTON_COUNT] = { 1, 3, 2, 6, 0, 7 };
+        const InputButton * pD3Order = D3ModPcSkillOrder() ? karD3Pc : karD3Console;
+        BOOL bD3Known = TRUE;
+        for (int32 i = 0; i < DisplayInfo::SKILL_BUTTON_COUNT; i++) {
+            const InputButton e = tHUD.arSkills[i].eControllerButton;
+            bD3Known = bD3Known && (e == karD3Console[i] || e == karD3Pc[i]);
+        }
+        for (int32 i = 0; bD3Known && i < DisplayInfo::SKILL_BUTTON_COUNT; i++) {
+            const_cast<DisplayInfo::SkillButtonInfo &>(tHUD.arSkills[i]).eControllerButton = pD3Order[i];
+        }
+    }
+
 @@ end

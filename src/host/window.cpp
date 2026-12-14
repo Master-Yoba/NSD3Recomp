@@ -87,6 +87,9 @@ bool g_quit;
 
 pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
 d3_pad_state g_state;
+// What player one last played with: 1 the keyboard or mouse, 0 a controller, -1 nothing yet
+// (d3_input_last_keyboard). The PC controls mod shows key names on the HUD while it is 1.
+std::atomic<int> g_lastKeyboard{-1};
 d3_pad_state g_others[kPlayers];  // players 2-4 (index 1-3), under g_lock
 char g_padKeys[kPlayers][80];     // each player's controller, d3_input_player_key; under g_lock
 int g_hotkeys;  // under g_lock
@@ -671,6 +674,10 @@ void Sample()
     {
         KeysSample(keys, s);
     }
+    if (std::find(keys, keys + SDL_NUM_SCANCODES, 1) != keys + SDL_NUM_SCANCODES)
+    {
+        g_lastKeyboard = 1;
+    }
 
     bool padUsed = false;
     d3_pad_state c;
@@ -679,6 +686,10 @@ void Sample()
     {
         AddController(g_controller, c);
         padUsed = c.buttons || abs(c.leftX) > 12000 || abs(c.leftY) > 12000 || abs(c.rightX) > 12000 || abs(c.rightY) > 12000;
+        if (padUsed)
+        {
+            g_lastKeyboard = 0;
+        }
         s.buttons |= c.buttons;
         s.leftX = Clamp(s.leftX + c.leftX);
         s.leftY = Clamp(s.leftY + c.leftY);
@@ -1339,6 +1350,11 @@ int d3_window_pump(void)
                 break;
             }
             QueueMouse(D3_MOUSE_MOVE, 0, 0, e.motion.x, e.motion.y);
+            // A real push of the mouse, not a jitter of a pixel or two, counts as using it.
+            if (abs(e.motion.xrel) + abs(e.motion.yrel) > 3)
+            {
+                g_lastKeyboard = 1;
+            }
             break;
         case SDL_MOUSEBUTTONDOWN:
         case SDL_MOUSEBUTTONUP:
@@ -1354,6 +1370,7 @@ int d3_window_pump(void)
             if (e.button.button == SDL_BUTTON_LEFT || e.button.button == SDL_BUTTON_RIGHT || e.button.button == SDL_BUTTON_MIDDLE ||
                 e.button.button == SDL_BUTTON_X1 || e.button.button == SDL_BUTTON_X2)
             {
+                g_lastKeyboard = 1;
                 QueueMouse(e.type == SDL_MOUSEBUTTONDOWN ? D3_MOUSE_DOWN : D3_MOUSE_UP, MouseButtonOf(e.button.button), 0,
                            e.button.x, e.button.y);
             }
@@ -1554,6 +1571,12 @@ void d3_input_read_player(int player, struct d3_pad_state * out)
         return;
     }
     d3_input_read(out);
+}
+
+int d3_input_last_keyboard(void)
+{
+    const int last = g_lastKeyboard.load();
+    return last >= 0 ? last : g_controller == nullptr;
 }
 
 void d3_input_read(struct d3_pad_state * out)
