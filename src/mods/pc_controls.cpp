@@ -38,6 +38,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <string>
 #include <strings.h>
 
 extern "C" int d3_keys_text(int row, char * out, int size);     // src/host/window.h
@@ -417,6 +418,103 @@ bool D3ModPcLegendInput(int nInput, CRefString & sLabel)
         return true;
     }
     return false;
+}
+
+namespace {
+
+// A prompt picture's name ({icon:NAME} in the game's text, named the Xbox way) as the console
+// legend's controller input (Console::CONTROLLER_INPUT_*), or -1 for a picture with no key.
+int InputOfIconName(const char * szName)
+{
+    static const struct { const char * szName; int nInput; } kIcons[] = {
+        {"button1", 4}, {"button2", 7}, {"button3", 5}, {"button4", 6},
+        {"l1", 8}, {"r1", 9}, {"l2", 10}, {"r2", 11},
+        {"up", 12}, {"down", 13}, {"left", 14}, {"right", 15},
+        {"dpad_up", 12}, {"dpad_down", 13}, {"dpad_left", 14}, {"dpad_right", 15},
+        {"minus", 18}, {"back", 18}, {"select", 18}, {"share", 18}, {"view", 18},
+        {"plus", 19}, {"start", 19}, {"options", 19}, {"menu", 19},
+    };
+    for (const auto & tIcon : kIcons)
+    {
+        if (strcasecmp(szName, tIcon.szName) == 0)
+        {
+            return tIcon.nInput;
+        }
+    }
+    return -1;
+}
+
+}  // namespace
+
+// For UIText::SetText (UITextControl.cpp's patch), with PC-style controls on: the controller
+// button pictures in a text ({icon:button1} and so on, in dialogs, pop-ups and hints) become the
+// keys, as the button legend shows them ([Enter], [Esc], or the key the player gave that button).
+// Pictures with no key are kept. False when there is nothing to change.
+bool D3ModPcIconText(const char * szText, CRefString & sOut)
+{
+    if (szText == NULL || !On())
+    {
+        return false;
+    }
+    const char * szFirst = NULL;
+    for (const char * p = szText; *p; p++)
+    {
+        if (p[0] == '{' && strncasecmp(p + 1, "icon:", 5) == 0)
+        {
+            szFirst = p;
+            break;
+        }
+    }
+    if (szFirst == NULL)
+    {
+        return false;
+    }
+    static const bool s_bTrace = getenv("D3_MOUSE_TRACE") != NULL;
+    std::string sResult(szText, szFirst - szText);
+    bool bChanged = false;
+    for (const char * p = szFirst; *p;)
+    {
+        if (p[0] == '{' && strncasecmp(p + 1, "icon:", 5) == 0)
+        {
+            const char * szName = p + 6;
+            const char * szClose = strchr(szName, '}');
+            if (szClose != NULL)
+            {
+                size_t nName = strcspn(szName, ",}");
+                char szIcon[48];
+                CRefString sLabel;
+                if (nName < sizeof szIcon)
+                {
+                    memcpy(szIcon, szName, nName);
+                    szIcon[nName] = 0;
+                    const int nInput = InputOfIconName(szIcon);
+                    if (nInput >= 0 && D3ModPcLegendInput(nInput, sLabel))
+                    {
+                        sResult += sLabel.str();
+                        bChanged = true;
+                        p = szClose + 1;
+                        continue;
+                    }
+                    static std::string s_sTraced;  // once per name
+                    if (s_bTrace && s_sTraced.find(std::string(",") + szIcon + ",") == std::string::npos)
+                    {
+                        s_sTraced += std::string(",") + szIcon + ",";
+                        fprintf(stderr, "pc: icon %s kept in text\n", szIcon);
+                    }
+                }
+                sResult.append(p, szClose + 1 - p);
+                p = szClose + 1;
+                continue;
+            }
+        }
+        sResult += *p++;
+    }
+    if (!bChanged)
+    {
+        return false;
+    }
+    sOut = sResult.c_str();
+    return true;
 }
 
 // For the console HUD's skill update (UIConsoleHUD.cpp's UpdateSkills): true while the skill bar
