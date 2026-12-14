@@ -86,6 +86,8 @@ bool D3ModHideoutBuilderMouse(int nType, int nButton, int nWheel, int nX, int nY
 
 bool D3ModGameScreenOpen();  // src/mods/pc_controls.cpp
 int D3ModScreenTabs(int * pnCurrent);  // ConsoleScreenManager.cpp's patch
+int D3ModLegendInputAt(const IVector2D & ptPixels);  // ConsoleScreenManager.cpp's patch
+int D3ModPadOfControllerInput(int nInput);  // src/mods/pc_controls.cpp
 namespace Console { namespace Screens {  // X/Client/UserInterface/Console/ConsoleScreenManager.cpp
 void OpenNextScreen(int32 nControllerOpening, BOOL fSkipTransition);
 void OpenPreviousScreen(int32 nControllerOpening, BOOL fSkipTransition); } }
@@ -475,6 +477,19 @@ bool Hover()
 // A left click on the UI. Returns whether the UI took it.
 bool ClickUI()
 {
+    // The button legend at the bottom of console screens: a click on an action presses its
+    // button.
+    const int nLegendInput = D3ModLegendInputAt(gPoint);
+    const int nLegendPad = nLegendInput >= 0 ? D3ModPadOfControllerInput(nLegendInput) : -1;
+    if (Trace() && nLegendInput >= 0)
+    {
+        fprintf(stderr, "mouse: legend input %d presses pad %d\n", nLegendInput, nLegendPad);
+    }
+    if (nLegendPad >= 0)
+    {
+        d3_pad_tap(nLegendPad, kTapMilliseconds);
+        return true;
+    }
     if (PressButtonAt(gPoint))
     {
         return true;

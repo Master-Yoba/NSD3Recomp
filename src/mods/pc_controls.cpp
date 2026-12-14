@@ -369,6 +369,45 @@ void D3ModPcLabelUnder(UIText & tText, const UIWindow & tIcon)
     tText.SetScrollOffsetUIC(UITEXT_OFFSET_VERTICAL, flShift);
 }
 
+// The console legend's controller inputs (Console::CONTROLLER_INPUT_*, ControllerActions.h) as
+// the host's pad buttons, or -1 (the sticks). For src/mods/mouse.cpp too, which presses them.
+int D3ModPadOfControllerInput(int nInput)
+{
+    static const int kPad[23] = {-1, -1, -1, -1, PAD_A, PAD_Y, PAD_X, PAD_B, PAD_L, PAD_R, PAD_ZL, PAD_ZR,
+                                 PAD_UP, PAD_DOWN, PAD_LEFT, PAD_RIGHT, -1, -1, PAD_MINUS, PAD_PLUS, -1,
+                                 PAD_STICK_L, PAD_STICK_R};
+    return nInput >= 0 && nInput < 23 ? kPad[nInput] : -1;
+}
+
+// For the console button legend (ControllerActions.cpp's patch), with PC-style controls on: the
+// key for a controller input in a menu, where there is one: Enter for A, Escape for B (the PC
+// keys' back), or the first key the player gave that button's row. False keeps the picture.
+bool D3ModPcLegendInput(int nInput, CRefString & sLabel)
+{
+    const int nPad = D3ModPadOfControllerInput(nInput);
+    if (!On() || nPad < 0)
+    {
+        return false;
+    }
+    if (nPad == PAD_A || nPad == PAD_B)
+    {
+        sLabel = nPad == PAD_A ? "[Enter]" : "[Esc]";
+        return true;
+    }
+    static const int kRowOfPad[16] = {8, 9, 10, 11, -1, -1, 12, 13, 14, 15, 16, 17, 20, 18, 21, 19};
+    char szKeys[64];
+    if (nPad < 16 && kRowOfPad[nPad] >= 0 && d3_keys_text(kRowOfPad[nPad], szKeys, sizeof szKeys) > 0)
+    {
+        szKeys[strcspn(szKeys, ",")] = 0;
+        // As a key cap: the name in brackets, so it stands apart from the action's text.
+        char szCap[80];
+        snprintf(szCap, sizeof szCap, "[%s]", szKeys);
+        sLabel = szCap;
+        return true;
+    }
+    return false;
+}
+
 // For the console HUD's skill update (UIConsoleHUD.cpp's UpdateSkills): true while the skill bar
 // should take the PC's order, 1 2 3 4 LMB RMB (the mod on, one local player).
 bool D3ModPcSkillOrder()
