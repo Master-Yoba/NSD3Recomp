@@ -25,5 +25,10 @@ void main()
     if (lum < 0.002) return;
     float from = e.a / lum;
     float near = exp(-abs(z - from) / (0.1 * z + 4.0));
-    result = vec4(clamp(e.rgb * (0.8 * p.scale.w * near), 0.0, 1.0), 0.0);
+    // A very bright source (a glowing statue, a big fire) adds at most this much, so it lights
+    // what is round it rather than blowing it out.
+    vec3 add = e.rgb * (0.8 * p.scale.w * near);
+    float most = max(add.r, max(add.g, add.b));
+    if (most > 0.3) add *= 0.3 / most;
+    result = vec4(add, 0.0);
 }

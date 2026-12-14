@@ -127,7 +127,7 @@ upscaling; on Windows and Linux (Vulkan) FSR 1 upscaling and RCAS sharpening.
     nearest first. `D3_LIGHT_SHADOWS_LOG=1` writes the lights chosen
     to d3.log every 2 seconds; `D3_LIGHT_SHADOWS_TUNE="12 2.5"` changes the reach and how
     thick things are taken to be.
-  - `spell_glow` (Spell glow, 0 to 2, off unless set; Windows and Linux for now): spell effects,
+  - `spell_glow` (Spell glow, 0 to 2, off unless set; normal (1) is the one to try first): spell effects,
     fire and other glowing effects light up the ground, walls and monsters round them. Spells
     have no lights of their own in the game's data, so the light is taken from the picture: the
     renderer keeps what the see-through layers added strongly to the scene (the picture after

@@ -3883,6 +3883,246 @@ void LightShadows(const D3LightShadows & s)
     }
 }
 
+// ---- spell glow (src/mods/light_shadows.cpp) ----
+// d3_spell_glow phase 0, once the solid world is drawn: last frame's glow is added to it, then the
+// scene is copied. Phase 1, once the see-through layers are: what they added strongly (the
+// picture less the copy) is kept a quarter size, as it is and blurred wide, for the next frame.
+// Vulkan's are src/gfx/vulkan/post/emit.frag, blur.frag and glow.frag; keep them in step.
+
+// Shared with src/mods/light_shadows.cpp (keep the two in step).
+struct D3SpellGlow
+{
+    float proj[4];
+    int width, height;
+    float strength;
+};
+
+const char * kGlowSource =
+    "#include <metal_stdlib>\n"
+    "using namespace metal;\n"
+    "struct V { float4 position [[position]]; };\n"
+    "vertex V glow_vertex(uint id [[vertex_id]]) {\n"
+    "    float2 p = float2((id << 1) & 2, id & 2);\n"
+    "    V v; v.position = float4(p * 2.0 - 1.0, 0.0, 1.0); return v;\n"
+    "}\n"
+    // proj: as the shadows'; size: the 3D picture's width and height, the quarter image's;
+    // scale: the 3D picture's share of the colour texture (uv scale), blur direction, strength.
+    "struct P { float4 proj, size, scale; };\n"
+    "constexpr sampler kLinear(coord::normalized, filter::linear, address::clamp_to_edge);\n"
+    "float dist(constant P & p, float d) { return p.proj.w / (d - p.proj.z); }\n"
+    "fragment float4 emit_fragment(V v [[stage_in]], texture2d<float> after [[texture(0)]], depth2d<float> dt [[texture(1)]],\n"
+    "                              texture2d<float> before [[texture(2)]], constant P & p [[buffer(0)]]) {\n"
+    "    float2 uv = v.position.xy / p.size.zw;\n"
+    "    float2 texel = p.scale.xy / p.size.xy;\n"
+    "    float3 e = float3(0.0);\n"
+    "    for (int y = 0; y < 2; y++) for (int x = 0; x < 2; x++) {\n"
+    "        float2 q = uv * p.scale.xy + (float2(x, y) * 2.0 - 1.0) * texel;\n"
+    "        e += max(after.sample(kLinear, q).rgb - before.sample(kLinear, q).rgb, float3(0.0));\n"
+    "    }\n"
+    "    e *= 0.25;\n"
+    "    e *= smoothstep(0.06, 0.18, dot(e, float3(0.3, 0.59, 0.11)));\n"   // fog and faint wide layers left out
+    "    uint2 ip = uint2(clamp(uv * p.size.xy, float2(0.0), p.size.xy - 1.0));\n"
+    "    float z = dist(p, dt.read(ip));\n"
+    "    return float4(e, dot(e, float3(0.3, 0.59, 0.11)) * min(z, 500.0));\n"
+    "}\n"
+    "fragment float4 blur_fragment(V v [[stage_in]], texture2d<float> source [[texture(0)]], constant P & p [[buffer(0)]]) {\n"
+    "    float2 texel = 1.0 / p.size.zw;\n"
+    "    float2 uv = v.position.xy * texel;\n"
+    "    float2 step = p.scale.z < 0.5 ? float2(texel.x, 0.0) : float2(0.0, texel.y);\n"
+    "    float4 sum = float4(0.0);\n"
+    "    float total = 0.0;\n"
+    "    for (int i = -6; i <= 6; i++) {\n"
+    "        float w = exp(-float(i * i) / 24.0);\n"
+    "        sum += source.sample(kLinear, uv + step * (float(i) * 3.0 + 0.5)) * w;\n"
+    "        total += w;\n"
+    "    }\n"
+    "    return sum / total;\n"
+    "}\n"
+    "fragment float4 glow_fragment(V v [[stage_in]], texture2d<float> wide [[texture(0)]], depth2d<float> dt [[texture(1)]],\n"
+    "                              texture2d<float> tight [[texture(2)]], constant P & p [[buffer(0)]]) {\n"
+    "    float d = dt.read(uint2(v.position.xy));\n"
+    "    if (d >= 0.99999) return float4(0.0);\n"
+    "    float z = dist(p, d);\n"
+    "    float2 uv = v.position.xy / p.size.xy;\n"
+    "    float4 e = wide.sample(kLinear, uv) * 1.2 + tight.sample(kLinear, uv) * 0.4;\n"
+    "    float lum = dot(e.rgb, float3(0.3, 0.59, 0.11));\n"
+    "    if (lum < 0.002) return float4(0.0);\n"
+    "    float near = exp(-abs(z - e.a / lum) / (0.1 * z + 4.0));\n"
+    "    float3 add = e.rgb * (0.8 * p.scale.w * near);\n"
+    "    float most = max(add.r, max(add.g, add.b));\n"
+    "    if (most > 0.3) add *= 0.3 / most;\n"   // a very bright source lights round it, never blows it out
+    "    return float4(add, 0.0);\n"
+    "}\n";
+
+id<MTLLibrary> g_glowLibrary;
+NSMutableDictionary<NSString *, id<MTLRenderPipelineState>> * g_glowPipelines;
+id<MTLTexture> g_glowBefore, g_glowEmit, g_glowBlur, g_glowWide;
+bool g_glowReady;
+
+// `name` drawn into a target of this format and sample count; `add` adds it to what is there.
+id<MTLRenderPipelineState> GlowPipeline(NSString * name, MTLPixelFormat format, NSUInteger samples, bool add)
+{
+    if (!g_glowPipelines)
+    {
+        g_glowPipelines = [NSMutableDictionary dictionary];
+    }
+    NSString * key = [NSString stringWithFormat:@"%@ %lu %lu %d", name, static_cast<unsigned long>(format), static_cast<unsigned long>(samples), add ? 1 : 0];
+    if (id<MTLRenderPipelineState> known = g_glowPipelines[key])
+    {
+        return known;
+    }
+    NSError * error = nil;
+    if (!g_glowLibrary)
+    {
+        g_glowLibrary = [g_device newLibraryWithSource:@(kGlowSource) options:nil error:&error];
+        if (!g_glowLibrary)
+        {
+            fprintf(stderr, "spell glow: could not build the shader: %s\n", error.localizedDescription.UTF8String);
+            return nil;
+        }
+    }
+    MTLRenderPipelineDescriptor * p = [MTLRenderPipelineDescriptor new];
+    p.vertexFunction = [g_glowLibrary newFunctionWithName:@"glow_vertex"];
+    p.fragmentFunction = [g_glowLibrary newFunctionWithName:name];
+    p.colorAttachments[0].pixelFormat = format;
+    p.rasterSampleCount = samples;
+    if (add)
+    {
+        MTLRenderPipelineColorAttachmentDescriptor * a = p.colorAttachments[0];
+        a.blendingEnabled = YES;
+        a.sourceRGBBlendFactor = a.sourceAlphaBlendFactor = MTLBlendFactorOne;
+        a.destinationRGBBlendFactor = a.destinationAlphaBlendFactor = MTLBlendFactorOne;
+        a.writeMask = MTLColorWriteMaskRed | MTLColorWriteMaskGreen | MTLColorWriteMaskBlue;
+    }
+    id<MTLRenderPipelineState> state = [g_device newRenderPipelineStateWithDescriptor:p error:&error];
+    if (!state)
+    {
+        fprintf(stderr, "spell glow: could not build the pass: %s\n", error.localizedDescription.UTF8String);
+        return nil;
+    }
+    g_glowPipelines[key] = state;
+    return state;
+}
+
+void GlowPass(id<MTLRenderPipelineState> pipeline, id<MTLTexture> target, bool load, NSUInteger w, NSUInteger h, id<MTLTexture> t0,
+              id<MTLTexture> t1, id<MTLTexture> t2, const void * gpu, NSUInteger size)
+{
+    MTLRenderPassDescriptor * d = [MTLRenderPassDescriptor renderPassDescriptor];
+    d.colorAttachments[0].texture = target;
+    d.colorAttachments[0].loadAction = load ? MTLLoadActionLoad : MTLLoadActionDontCare;
+    d.colorAttachments[0].storeAction = MTLStoreActionStore;
+    id<MTLRenderCommandEncoder> pass = [Commands() renderCommandEncoderWithDescriptor:d];
+    [pass setRenderPipelineState:pipeline];
+    MTLViewport viewport = {0, 0, static_cast<double>(w), static_cast<double>(h), 0, 1};
+    [pass setViewport:viewport];
+    [pass setFragmentTexture:t0 atIndex:0];
+    if (t1)
+    {
+        [pass setFragmentTexture:t1 atIndex:1];
+    }
+    if (t2)
+    {
+        [pass setFragmentTexture:t2 atIndex:2];
+    }
+    [pass setFragmentBytes:gpu length:size atIndex:0];
+    [pass drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
+    [pass endEncoding];
+}
+
+id<MTLTexture> GlowTexture(id<MTLTexture> have, MTLPixelFormat format, NSUInteger w, NSUInteger h, MTLTextureUsage usage)
+{
+    if (have && have.width == w && have.height == h && have.pixelFormat == format)
+    {
+        return have;
+    }
+    MTLTextureDescriptor * d = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:format width:w height:h mipmapped:NO];
+    d.usage = usage;
+    d.storageMode = MTLStorageModePrivate;
+    return [g_device newTextureWithDescriptor:d];
+}
+
+void SpellGlow(const D3SpellGlow & g, int phase)
+{
+    id<MTLTexture> color = Metal(g_color);
+    id<MTLTexture> depth = Metal(g_depth) ? Metal(g_depth) : Metal(g_lastDepth);
+    if (!color || !depth || g.strength <= 0 || g.width <= 0 || g.height <= 0)
+    {
+        g_glowReady = false;
+        return;
+    }
+    const NSUInteger w = static_cast<NSUInteger>(g.width) < color.width ? static_cast<NSUInteger>(g.width) : color.width;
+    const NSUInteger h = static_cast<NSUInteger>(g.height) < color.height ? static_cast<NSUInteger>(g.height) : color.height;
+    if (depth.width < w || depth.height < h)
+    {
+        g_glowReady = false;
+        return;
+    }
+    const NSUInteger ew = (w + 3) / 4, eh = (h + 3) / 4;
+    struct { float proj[4], size[4], scale[4]; } gpu = {};
+    memcpy(gpu.proj, g.proj, sizeof gpu.proj);
+    gpu.size[0] = static_cast<float>(w);
+    gpu.size[1] = static_cast<float>(h);
+    gpu.size[2] = static_cast<float>(ew);
+    gpu.size[3] = static_cast<float>(eh);
+    gpu.scale[0] = static_cast<float>(w) / static_cast<float>(color.width);
+    gpu.scale[1] = static_cast<float>(h) / static_cast<float>(color.height);
+    gpu.scale[3] = g.strength;
+    FlushClears();                                          // ends the game's pass (resolving any MSAA)
+    id<MTLTexture> depthCopy = CopyOfDepth(depth);
+    if (phase == 0)
+    {
+        if (g_glowReady && g_glowWide && g_glowWide.width == ew && g_glowWide.height == eh)
+        {
+            // With MSAA the glow goes into the multisampled picture too, so what is drawn next
+            // keeps every sample.
+            id<MTLTexture> msaa = MsaaCurrent(g_color) ? (__bridge id<MTLTexture>)g_color->msaa : nil;
+            id<MTLRenderPipelineState> add = GlowPipeline(@"glow_fragment", color.pixelFormat, 1, true);
+            id<MTLRenderPipelineState> addMsaa = msaa ? GlowPipeline(@"glow_fragment", msaa.pixelFormat, msaa.sampleCount, true) : nil;
+            if (add && (!msaa || addMsaa))
+            {
+                if (msaa)
+                {
+                    GlowPass(addMsaa, msaa, true, w, h, g_glowWide, depthCopy, g_glowEmit, &gpu, sizeof gpu);
+                }
+                GlowPass(add, color, true, w, h, g_glowWide, depthCopy, g_glowEmit, &gpu, sizeof gpu);
+                if (!msaa)
+                {
+                    g_color->msaaFresh = false;
+                }
+            }
+        }
+        g_glowReady = false;
+        g_glowBefore = GlowTexture(g_glowBefore, color.pixelFormat, color.width, color.height, MTLTextureUsageShaderRead);
+        id<MTLBlitCommandEncoder> blit = [Commands() blitCommandEncoder];
+        [blit copyFromTexture:color sourceSlice:0 sourceLevel:0 sourceOrigin:MTLOriginMake(0, 0, 0) sourceSize:MTLSizeMake(w, h, 1)
+                    toTexture:g_glowBefore destinationSlice:0 destinationLevel:0 destinationOrigin:MTLOriginMake(0, 0, 0)];
+        [blit endEncoding];
+        return;
+    }
+    g_glowReady = false;
+    if (!g_glowBefore || g_glowBefore.width != color.width || g_glowBefore.height != color.height ||
+        g_glowBefore.pixelFormat != color.pixelFormat)
+    {
+        return;
+    }
+    const MTLTextureUsage use = MTLTextureUsageShaderRead | MTLTextureUsageRenderTarget;
+    g_glowEmit = GlowTexture(g_glowEmit, MTLPixelFormatRGBA16Float, ew, eh, use);
+    g_glowBlur = GlowTexture(g_glowBlur, MTLPixelFormatRGBA16Float, ew, eh, use);
+    g_glowWide = GlowTexture(g_glowWide, MTLPixelFormatRGBA16Float, ew, eh, use);
+    id<MTLRenderPipelineState> emit = GlowPipeline(@"emit_fragment", MTLPixelFormatRGBA16Float, 1, false);
+    id<MTLRenderPipelineState> blur = GlowPipeline(@"blur_fragment", MTLPixelFormatRGBA16Float, 1, false);
+    if (!emit || !blur || !g_glowEmit || !g_glowBlur || !g_glowWide)
+    {
+        return;
+    }
+    GlowPass(emit, g_glowEmit, false, ew, eh, color, depthCopy, g_glowBefore, &gpu, sizeof gpu);
+    gpu.scale[2] = 0;
+    GlowPass(blur, g_glowBlur, false, ew, eh, g_glowEmit, nil, nil, &gpu, sizeof gpu);
+    gpu.scale[2] = 1;
+    GlowPass(blur, g_glowWide, false, ew, eh, g_glowBlur, nil, nil, &gpu, sizeof gpu);
+    g_glowReady = true;
+}
+
 // MetalFX upscaling (the filters' "upscale"): the game's picture, HUD included, is scaled
 // to the window's size by Apple's spatial upscaler instead of the present pass's bilinear
 // stretch. Only when the window is larger than the picture.
@@ -4939,6 +5179,17 @@ extern "C" void d3_light_shadows(const D3LightShadows * shadows)
     }
 }
 
+extern "C" void d3_spell_glow(const D3SpellGlow * glow, int phase)
+{
+    @autoreleasepool
+    {
+        if (glow)
+        {
+            SpellGlow(*glow, phase);
+        }
+    }
+}
+
 // No loading screen yet (host/startup.h): the window stays as it is until the first frame.
 extern "C" void d3_loading_frame(double) {}
 
@@ -4949,8 +5200,8 @@ extern "C" void d3_set_upscale(int on)
 
 // The picture filters, Sharpen and MetalFX are this renderer's: the Options menu shows them.
 // 8: temporal upscaling (the fsr3 setting, MetalFX here) where this Mac's MetalFX has it.
-// 32: MSAA. 64: the light shadows.
-extern "C" int d3_renderer_filters(void) { return 1 | 2 | (g_temporalPossible ? 8 : 0) | 16 | 32 | 64; }  // 16: d3_gpu_frame_us below
+// 32: MSAA. 64: the light shadows. 128: the spell glow.
+extern "C" int d3_renderer_filters(void) { return 1 | 2 | (g_temporalPossible ? 8 : 0) | 16 | 32 | 64 | 128; }  // 16: d3_gpu_frame_us below
 
 // The GPU's time for the last finished frame in microseconds, or -1 before the first: the
 // game's dynamic resolution goes by it (src/mods/dynamic_res.cpp).
