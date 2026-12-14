@@ -112,6 +112,9 @@ int32 gnPendingItemRow = -1;
 bool gbPendingItemAct = false;
 int gnPendingItemUpdates = 0;  // screen updates left to (re)select it
 int gnPendingItemAge = 0;      // mouse updates since, for screens without the inventory's patch
+UIID gidWatchItemList((uint64)-1);  // D3_MOUSE_TRACE: the clicked list, its highlight traced a while
+int gnWatchItemUpdates = 0;
+UIID gidLastFocus((uint64)-1);  // D3_MOUSE_TRACE: focus changes
 UIID gidClickAgain((uint64)-1);  // a picture button to click again next update (see RunClick's callers)
   // GetUIIDNone's value; a picture button clicked last update, see PressButtonAt
 
@@ -935,6 +938,17 @@ void D3ModMouseItemSelect()
                 tListBox.SetSelectedIndex(-1);
                 tListBox.SetSelectedIndex(gnPendingItemRow);
             }
+            if (gnPendingItemUpdates == 1)
+            {
+                // The row's highlight is drawn when the row is refreshed while the list has the
+                // focus; the screen may have refreshed it before the focus came back to the list.
+                if (tListBox.GetID() == UI_GetControllerFocus() && tListBox.GetSelectedIndex() == gnPendingItemRow)
+                {
+                    tListBox.RefreshItem(gnPendingItemRow);
+                }
+                gidWatchItemList = tListBox.GetID();
+                gnWatchItemUpdates = 30;
+            }
             if (gbPendingItemAct && gnPendingItemUpdates == 1)
             {
                 gnPressAIn = 3;  // once the list's view has taken the selection
@@ -947,8 +961,50 @@ void D3ModMouseItemSelect()
     }
 }
 
+namespace {
+
+// D3_MOUSE_TRACE: who moves the focus, and whether the clicked row's highlight shows.
+void TraceFocusAndHighlight()
+{
+    if (!Trace() || !UIReady())
+    {
+        return;
+    }
+    const UIID & idFocus = UI_GetControllerFocus();
+    if (idFocus != gidLastFocus)
+    {
+        fprintf(stderr, "mouse: focus %016llx -> %016llx\n", (unsigned long long)gidLastFocus.nIDHash,
+                (unsigned long long)idFocus.nIDHash);
+        gidLastFocus = idFocus;
+    }
+    if (gnWatchItemUpdates > 0 && UI_TestID(gidWatchItemList))
+    {
+        UIControl & tList = UI_GetControlFromID(gidWatchItemList);
+        if (tList.IsType(UIT_CONSOLELISTBOX))
+        {
+            UIConsoleListBox & tListBox = static_cast<UIConsoleListBox &>(tList);
+            const int32 nIndex = tListBox.GetSelectedIndex();
+            int nShown = -1;
+            if (nIndex >= 0 && UI_TestID(tListBox.GetItemUIID(nIndex)))
+            {
+                UIID idSelected = UIIDCreateFromParent(tListBox.GetItemUIID(nIndex), ".LayoutRoot.Selected");
+                nShown = UI_TestID(idSelected) ? (UI_GetWindowFromID(idSelected).IsActive() ? 1 : 0) : -2;
+            }
+            if (gnWatchItemUpdates % 5 == 0 || gnWatchItemUpdates == 29)
+            {
+                fprintf(stderr, "mouse: watch list %016llx row %d highlight %d focused %d\n",
+                        (unsigned long long)gidWatchItemList.nIDHash, nIndex, nShown, idFocus == gidWatchItemList);
+            }
+        }
+        gnWatchItemUpdates--;
+    }
+}
+
+}  // namespace
+
 void D3ModMouseUpdate()
 {
+    TraceFocusAndHighlight();
     // The second of an item's two clicks, an update after the first (see above).
     if (gidClickAgain != GetUIIDNone() && UIReady() && UI_TestID(gidClickAgain))
     {
@@ -1033,6 +1089,10 @@ void D3ModMouseUpdate()
             }
             if (!UIReady())
             {
+                if (Trace() && e.type == D3_MOUSE_DOWN)
+                {
+                    fprintf(stderr, "mouse: button %d down dropped, UI not ready\n", e.button);
+                }
                 continue;
             }
             if (D3ModHideoutBuilderMouse && (moved || e.type != D3_MOUSE_MOVE) && D3ModHideoutBuilderMouse(e.type, e.button, e.wheel, point.x, point.y))
@@ -1097,8 +1157,9 @@ void D3ModMouseUpdate()
                 }
                 if (Trace())
                 {
-                    fprintf(stderr, "mouse: button %d down at %d,%d held %d does %s\n", e.button, gPoint.x, gPoint.y,
-                            gHeld[e.button], kBinds[Binds()[e.button]].szWord);
+                    fprintf(stderr, "mouse: button %d down at %d,%d held %d does %s (player %d, screen %d, paused %d)\n", e.button,
+                            gPoint.x, gPoint.y, gHeld[e.button], kBinds[Binds()[e.button]].szWord, PlayerGetFirstInGame() != NULL,
+                            (int)D3ModGameScreenOpen(), (int)GameIsPaused());
                 }
                 break;
             case D3_MOUSE_UP:
