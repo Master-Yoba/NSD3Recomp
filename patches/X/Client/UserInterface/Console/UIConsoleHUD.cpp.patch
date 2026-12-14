@@ -35,6 +35,7 @@ bool D3ModPcSkillOrder();  // src/mods/pc_controls.cpp
 struct Player;
 bool D3ModPcSlotLabel(int32 nSlot, const Player * ptPlayer, CRefString & sLabel);  // src/mods/pc_controls.cpp
 bool D3ModPcPotionLabel(const Player * ptPlayer, CRefString & sLabel);  // src/mods/pc_controls.cpp
+void D3ModPcLabelUnder(UIText & tText, const UIWindow & tIcon);  // src/mods/pc_controls.cpp
 SNO RActorGetLevelArea(RActorID idRActor);
 RActorID LocalPlayerRActorGet();
 CRefString LevelAreaGetLocalizedName(SNO snoLevelArea);
@@ -199,7 +200,8 @@ BOOL GameIsSoftPaused();
 @@ replace
         { CRefString sD3Label;
           if (!D3ModPcSlotLabel(eSkillButton, ptPlayer, sD3Label)) sD3Label = D3ModSkillIconName(Controller::GetActionButtonIconName(eSkillButton, ptPlayer, TRUE).str());
-          D3ModPcFitLabel(tBinding, sD3Label.str()); tBinding.SetText(sD3Label.str(), FALSE); }
+          D3ModPcFitLabel(tBinding, sD3Label.str()); D3ModPcLabelUnder(tBinding, UI_GetWindowFromID(tSkillInfo.idButton));
+          tBinding.SetText(sD3Label.str(), FALSE); }
 @@ end
 
 @@ patch mod
@@ -208,7 +210,8 @@ BOOL GameIsSoftPaused();
 @@ replace
         { CRefString sD3Label;
           if (!D3ModPcPotionLabel(ptPlayer, sD3Label)) sD3Label = D3ModSkillIconName(sIconName.str());
-          D3ModPcFitLabel(tPotionButtonText, sD3Label.str()); tPotionButtonText.SetText(sD3Label.str(), FALSE); }
+          D3ModPcFitLabel(tPotionButtonText, sD3Label.str()); D3ModPcLabelUnder(tPotionButtonText, UI_GetWindowFromID(tHUD.idPotionIcon));
+          tPotionButtonText.SetText(sD3Label.str(), FALSE); }
 @@ end
 
 # HUD: alone, the game draws its one follower's portrait, name, level and health in party slot 2.

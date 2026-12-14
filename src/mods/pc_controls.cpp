@@ -301,15 +301,55 @@ void D3ModPcFitLabel(UIText & tText, const char * szText)
         }
     }
     int32 nSize = nGameSize;
-    if (szText && szText[0] && szText[0] != '{')
+    if (On() && szText && szText[0] && szText[0] != '{')
     {
         const size_t nLength = strlen(szText);
-        const float flShare = nLength <= 1 ? 0.45f : nLength == 2 ? 0.38f : 0.32f;
+        const float flShare = nLength <= 1 ? 0.4f : nLength == 2 ? 0.34f : 0.3f;
         nSize = (int32)(nGameSize * flShare);
         nSize = nSize < 8 ? 8 : nSize;
     }
     tText.m_nFontSizeOriginal = nSize;
     tText.SetFontSize(nSize);
+}
+
+// The PC game writes a slot's key small under the slot, not on it. With PC-style controls on,
+// the skill bar's and potion's key text (UIConsoleHUD.cpp's patch) is moved to start just under
+// its slot's icon (tIcon), drawn outside its box; without, the game's place comes back.
+void D3ModPcLabelUnder(UIText & tText, const UIWindow & tIcon)
+{
+    static struct { const UIText * ptText; UIJustifyVertical eJustify; } s_arGame[16];
+    static int s_nGame = 0;
+    int nIndex = -1;
+    for (int i = 0; i < s_nGame; i++)
+    {
+        if (s_arGame[i].ptText == &tText)
+        {
+            nIndex = i;
+        }
+    }
+    if (nIndex < 0)
+    {
+        if (s_nGame >= 16)
+        {
+            return;
+        }
+        nIndex = s_nGame++;
+        s_arGame[nIndex].ptText = &tText;
+        s_arGame[nIndex].eJustify = tText.m_eTextJustifyVertical;
+    }
+    if (On())
+    {
+        // Top-justified text, its box moved down so its top meets the icon's bottom.
+        tText.SetJustification(tText.m_eTextJustify, UIJV_TOP);
+        const float flDown = tIcon.GetWindowRect().bottom - tText.GetWindowRect().top;
+        tText.SetScrollOffsetUIC(UITEXT_OFFSET_VERTICAL, flDown > 0.0f ? flDown : 0.0f);
+        tText.SetIgnoresClipping(TRUE);
+    }
+    else
+    {
+        tText.SetJustification(tText.m_eTextJustify, s_arGame[nIndex].eJustify);
+        tText.SetScrollOffsetUIC(UITEXT_OFFSET_VERTICAL, 0.0f);
+    }
 }
 
 // For the console HUD's skill update (UIConsoleHUD.cpp's UpdateSkills): true while the skill bar
