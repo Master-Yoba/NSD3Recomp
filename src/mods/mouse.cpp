@@ -45,12 +45,14 @@
 #include "X/Common/SNO/SNOFiles.h"
 #include "X/Common/SNO/SNOGroups.h"
 #include "X/Common/WorldPlace.h"
+#include "X/Sigma/Math/Ray.h"
 
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <time.h>
 
 UI & UIGet();                          // X/Client/UserInterface/UI.cpp
 const UIID & UI_GetControllerFocus();  // X/Client/UserInterface/UI.cpp
@@ -368,7 +370,7 @@ bool ClickUI()
 
 bool InWorld()
 {
-    return PlayerGetFirstInGame() != NULL && !UIGame::MenuIsActive() && !UIGame::ModalIsActive();
+    return PlayerGetFirstInGame() != NULL && !UIGame::MenuIsActive() && !UIGame::ModalIsActive() && !GameIsPaused();
 }
 
 // Tilts the left stick from the hero toward the pointer, full when it is far.
@@ -396,6 +398,41 @@ void Walk()
 // The "attack" bind (PC-style controls): what the left button was pressed on.
 ACDID gidTarget = ACDID_INVALID;
 int gnScreenHeight = 900;
+// After a click is let go, the hero keeps going, as on the PC: to the person, object or item
+// clicked (then uses it), or to the spot on the ground. Until there, a new click, a menu or
+// kGoMilliseconds.
+enum { GO_NONE, GO_ACTOR, GO_SPOT };
+int geGo = GO_NONE;
+ACDID gidGo = ACDID_INVALID;
+Vector3D gwpGo(0.0f, 0.0f, 0.0f);
+uint64 gnGoUntil = 0;
+const uint64 kGoMilliseconds = 6000;
+
+uint64 NowMs()
+{
+    timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (uint64)t.tv_sec * 1000 + t.tv_nsec / 1000000;
+}
+
+// The ground under the pointer, at the hero's height.
+bool SpotAtPointer(const ActorCommonData & tHero, Vector3D & wp)
+{
+    LineSeg3D tSeg;
+    ScreenPointToWorldLineSeg(gPoint, tSeg, -1);
+    const Vector3D wpHero = tHero.GetPlace().wp;
+    if (fabsf(tSeg.wr.wvDirection.z) < 1e-4f)
+    {
+        return false;
+    }
+    const float t = (wpHero.z - tSeg.wr.wpOrigin.z) / tSeg.wr.wvDirection.z;
+    if (t < 0)
+    {
+        return false;
+    }
+    tSeg.wr.GetEndpoint(t, wp);
+    return true;
+}
 
 // How far the pointer is from an actor on the screen, in pixels: from the segment between its
 // feet and about its top, so a click on a tall monster's body counts. Negative when it isn't
@@ -515,8 +552,25 @@ bool Attack(bool bPressed)
     }
     if (!ptTarget)
     {
+        Vector3D wp;
+        if (bPressed || geGo == GO_SPOT)
+        {
+            geGo = SpotAtPointer(*ptHero, wp) ? GO_SPOT : GO_NONE;
+            gwpGo = wp;
+            gnGoUntil = NowMs() + kGoMilliseconds;
+        }
         Walk();
         return true;
+    }
+    if (!IsEnemy(*ptHero, *ptTarget))
+    {
+        geGo = GO_ACTOR;
+        gidGo = ptTarget->id;
+        gnGoUntil = NowMs() + kGoMilliseconds;
+    }
+    else
+    {
+        geGo = GO_NONE;
     }
     Vector2D vecTarget;
     if (!WorldPointToScreenPoint(ptTarget->GetPlace().wp, vecTarget, -1))
@@ -542,11 +596,61 @@ bool Attack(bool bPressed)
     d3_mouse_stick(0, 0);
     d3_pad_tap(D3_PAD_A, kTapMilliseconds);
     gidTarget = ACDID_INVALID;
+    geGo = GO_NONE;
     for (bool & b : gHeld)  // used once, as a click on the PC
     {
         b = false;
     }
     return false;
+}
+
+// With no button held: one update of going where the last click was. True while it walks.
+bool GoOn()
+{
+    if (geGo == GO_NONE)
+    {
+        return false;
+    }
+    Player * ptPlayer = PlayerGetFirstInGame();
+    ActorCommonData * ptHero = ptPlayer ? ACDTryToGet(ptPlayer->idPlayerACD) : NULL;
+    if (!ptHero || NowMs() > gnGoUntil)
+    {
+        geGo = GO_NONE;
+        return false;
+    }
+    Vector3D wpTo = gwpGo;
+    float flNear = 3.0f;
+    ActorCommonData * ptTarget = geGo == GO_ACTOR ? ACDTryToGet(gidGo) : NULL;
+    if (geGo == GO_ACTOR)
+    {
+        if (!ptTarget || !IsUsable(*ptHero, *ptTarget))
+        {
+            geGo = GO_NONE;
+            return false;
+        }
+        wpTo = ptTarget->GetPlace().wp;
+        flNear = ptTarget->GetRadius() + ptHero->GetRadius() + 6.0f;
+    }
+    const Vector3D wpHero = ptHero->GetPlace().wp;
+    const float dx = wpTo.x - wpHero.x, dy = wpTo.y - wpHero.y;
+    if (dx * dx + dy * dy <= flNear * flNear)
+    {
+        d3_mouse_stick(0, 0);
+        if (geGo == GO_ACTOR)
+        {
+            d3_pad_tap(D3_PAD_A, kTapMilliseconds);  // talk, open, pick up
+        }
+        geGo = GO_NONE;
+        return false;
+    }
+    Vector2D vecTo;
+    if (!WorldPointToScreenPoint(wpTo, vecTo, -1))
+    {
+        geGo = GO_NONE;
+        return false;
+    }
+    TiltToward(*ptHero, vecTo);
+    return true;
 }
 
 }  // namespace
@@ -637,6 +741,10 @@ void D3ModMouseUpdate()
     {
         memset(gHeld, 0, sizeof gHeld);
     }
+    if (!UIReady() || !InWorld())
+    {
+        geGo = GO_NONE;
+    }
     bool bWalk = false, bSteered = false;
     for (int m = 0; m < kMouseButtons; m++)
     {
@@ -665,6 +773,10 @@ void D3ModMouseUpdate()
         {
             d3_pad_tap(nPad, kTapMilliseconds);  // renewed every update while held
         }
+    }
+    if (!AnyHeld())
+    {
+        bSteered = GoOn();
     }
     if (bWalk)
     {

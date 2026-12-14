@@ -19,21 +19,18 @@
 //           controller's: 1 2 3 4, LMB and RMB, Q. A controller press brings its buttons back.
 //           The game's skill-bar labels (UIConsoleHUD.cpp, UISkillsConsole.cpp) go through
 //           D3ModSkillIconName (src/mods/controller_icons.cpp), which asks D3ModPcKeyLabel.
-//   layout  with those names showing and one local player, the skill bar is laid out as on the
-//           PC: the six skills in the PC's order, 1 2 3 4 LMB RMB, and the whole HUD (globe,
-//           bars, potion, skills, buffs) moved to the middle of the bottom of the screen
-//           (D3ModPcLayoutHUD, called by the console HUD's skill update). A controller press
-//           puts the console's layout back.
+//   order   with those names showing and one local player, the skill bar's six slots show
+//           the skills in the PC's order, 1 2 3 4 LMB RMB, left to right (D3ModPcSkillOrder:
+//           the HUD's slots are told which button's skill to show, so icons, cooldowns and
+//           names all follow). A controller press puts the console's order back.
 //
 // D3ModPcControlsUpdate runs once per input update on the UI thread (InputNX64.cpp's patch, next
 // to the Mouse mod) and works out, for the host's input thread, whether the hero is being played
 // and which pad button each action is on.
 #include "X/Client/UserInterface/Controls/UITextControl.h"
-#include "X/Client/UserInterface/Controls/UIWindowControl.h"
 #include "X/Client/UserInterface/Interface/UIGame.h"
-#include "X/Client/UserInterface/UI.h"
-#include "X/Client/UserInterface/UIID.h"
 #include "X/Client/CPlayer.h"
+#include "X/Client/CGame.h"
 #include "X/Common/Player.h"
 #include "X/Sigma/RefString.h"
 
@@ -122,7 +119,7 @@ void D3ModPcControlsUpdate()
     const bool bInGame = PlayerGetFirstInGame() != NULL;
     sgbInGame = bInGame;
     // The map is a screen of its own, not a menu to the game: Tab and Escape close it.
-    sgbPlaying = bInGame && !UIGame::MenuIsActive() && !UIGame::ModalIsActive() && !UIMap::IsOpen();
+    sgbPlaying = bInGame && !UIGame::MenuIsActive() && !UIGame::ModalIsActive() && !UIMap::IsOpen() && !GameIsPaused();
 }
 
 // For src/host/keys.cpp, on the input thread: the pad button (D3_PAD_*) a PC key's action
@@ -253,133 +250,9 @@ void D3ModPcFitLabel(UIText & tText, const char * szText)
     tText.SetFontSize(nSize);
 }
 
-namespace {
-
-// What the PC layout has moved, so it can be put back: by how much, in UI units.
-struct Moved
+// For the console HUD's skill update (UIConsoleHUD.cpp's UpdateSkills): true while the skill bar
+// should take the PC's order, 1 2 3 4 LMB RMB (the key names showing, one local player).
+bool D3ModPcSkillOrder()
 {
-    UIID id;
-    Vector2D vecBy;
-};
-Moved sgtMain = {GetUIIDNone(), Vector2D(0.0f, 0.0f)};
-Moved sgarSlots[6] = {
-    {GetUIIDNone(), Vector2D(0.0f, 0.0f)}, {GetUIIDNone(), Vector2D(0.0f, 0.0f)}, {GetUIIDNone(), Vector2D(0.0f, 0.0f)},
-    {GetUIIDNone(), Vector2D(0.0f, 0.0f)}, {GetUIIDNone(), Vector2D(0.0f, 0.0f)}, {GetUIIDNone(), Vector2D(0.0f, 0.0f)},
-};
-
-// Moves a window so it is vecBy from where the game put it.
-void MoveBy(Moved & t, const UIID & id, const Vector2D & vecBy)
-{
-    if (!(t.id == id))
-    {
-        t.id = id;  // a new HUD: the game laid it out afresh
-        t.vecBy = Vector2D(0.0f, 0.0f);
-    }
-    if (!UI_TestID(id))
-    {
-        return;
-    }
-    const Vector2D vecDelta(vecBy.x - t.vecBy.x, vecBy.y - t.vecBy.y);
-    UI_GetWindowFromID(id).Move(vecDelta);
-    t.vecBy = vecBy;
-}
-
-// A slot's place in the PC's order by its key name, or -1.
-int PcRank(const UIID & idSlot)
-{
-    static const char * const kOrder[6] = {"1", "2", "3", "4", "LMB", "RMB"};
-    const UIID idBinding = UIIDCreateFromParent(idSlot, ".KeyBinding");
-    if (!UI_TestID(idBinding))
-    {
-        return -1;
-    }
-    const char * szText = UI_GetTextFromID(idBinding).GetText().GetText();
-    for (int i = 0; szText && i < 6; i++)
-    {
-        if (strcmp(szText, kOrder[i]) == 0)
-        {
-            return i;
-        }
-    }
-    return -1;
-}
-
-}  // namespace
-
-// From the console HUD's skill update (UIConsoleHUD.cpp's UpdateSkills), each frame for a local
-// player's HUD: idMain its frame, arSlots its six skill slots.
-void D3ModPcLayoutHUD(const UIID & idMain, const UIID * arSlots)
-{
-    // The single-player frame only: in local co-op each player has a corner.
-    const bool bPc = On() && d3_input_last_keyboard() && PlayerGetLocalPlayerCount() <= 1;
-    // The slots' places as the game laid them out, left to right.
-    float arX[6], arY[6];
-    int arRank[6];
-    bool bAll = true;
-    for (int i = 0; i < 6; i++)
-    {
-        const bool bSame = sgarSlots[i].id == arSlots[i];
-        if (!UI_TestID(arSlots[i]))
-        {
-            bAll = false;
-            arX[i] = arY[i] = 0.0f;
-            arRank[i] = -1;
-            continue;
-        }
-        const Rect2D & r = UI_GetWindowFromID(arSlots[i]).GetWindowRect();
-        arX[i] = r.left - (bSame ? sgarSlots[i].vecBy.x : 0.0f);
-        arY[i] = r.top - (bSame ? sgarSlots[i].vecBy.y : 0.0f);
-        arRank[i] = bPc ? PcRank(arSlots[i]) : -1;
-    }
-    // The places sorted left to right, and the slots by rank (unranked ones after, as they were).
-    int arPlace[6] = {0, 1, 2, 3, 4, 5};
-    for (int a = 0; a < 6; a++)
-    {
-        for (int b = a + 1; b < 6; b++)
-        {
-            if (arX[arPlace[b]] < arX[arPlace[a]])
-            {
-                const int t = arPlace[a];
-                arPlace[a] = arPlace[b];
-                arPlace[b] = t;
-            }
-        }
-    }
-    int arSlot[6] = {0, 1, 2, 3, 4, 5};
-    for (int a = 0; a < 6; a++)
-    {
-        for (int b = a + 1; b < 6; b++)
-        {
-            const int ra = arRank[arSlot[a]] < 0 ? 6 + arSlot[a] : arRank[arSlot[a]];
-            const int rb = arRank[arSlot[b]] < 0 ? 6 + arSlot[b] : arRank[arSlot[b]];
-            if (rb < ra)
-            {
-                const int t = arSlot[a];
-                arSlot[a] = arSlot[b];
-                arSlot[b] = t;
-            }
-        }
-    }
-    float flLeft = 1e9f, flRight = -1e9f;
-    for (int k = 0; k < 6; k++)
-    {
-        const int i = arSlot[k], p = arPlace[k];
-        const Vector2D vecBy = bPc && bAll ? Vector2D(arX[p] - arX[i], arY[p] - arY[i]) : Vector2D(0.0f, 0.0f);
-        MoveBy(sgarSlots[i], arSlots[i], vecBy);
-        if (UI_TestID(arSlots[i]))
-        {
-            const Rect2D & r = UI_GetWindowFromID(arSlots[i]).GetWindowRect();
-            flLeft = r.left - sgarSlots[i].vecBy.x < flLeft ? r.left - sgarSlots[i].vecBy.x : flLeft;
-            flRight = r.right - sgarSlots[i].vecBy.x > flRight ? r.right - sgarSlots[i].vecBy.x : flRight;
-        }
-    }
-    // The frame: the skill row's middle to the middle of the screen (the UI is 960 units wide,
-    // centred). Only sideways; the game keeps it on the bottom edge.
-    float flShift = 0.0f;
-    if (bPc && bAll && UI_TestID(idMain) && flRight > flLeft)
-    {
-        const float flMainBy = sgtMain.id == idMain ? sgtMain.vecBy.x : 0.0f;
-        flShift = 480.0f - ((flLeft + flRight) * 0.5f - flMainBy);
-    }
-    MoveBy(sgtMain, idMain, Vector2D(flShift, 0.0f));
+    return On() && d3_input_last_keyboard() && PlayerGetLocalPlayerCount() <= 1;
 }

@@ -362,12 +362,23 @@ void KeysSample(const Uint8 * down, d3_pad_state & s)
             }
         }
     }
+    // A PC key keeps the button it got as it went down until it comes up, so an Escape that
+    // closes a window doesn't then open the game menu while it is still held.
+    static int s_latched[sizeof kPcKeys / sizeof kPcKeys[0]];
+    static bool s_latchedReady = false;
+    if (!s_latchedReady)
+    {
+        std::fill(s_latched, s_latched + sizeof kPcKeys / sizeof kPcKeys[0], -2);
+        s_latchedReady = true;
+    }
     if (PcOn() && d3_pc_pad)
     {
-        for (const PcKey & p : kPcKeys)
+        for (size_t i = 0; i < sizeof kPcKeys / sizeof kPcKeys[0]; i++)
         {
+            const PcKey & p = kPcKeys[i];
             if (!down[p.key])
             {
+                s_latched[i] = -2;  // up
                 continue;
             }
             bool taken = false;  // a row has the key: the player's choice wins
@@ -380,7 +391,11 @@ void KeysSample(const Uint8 * down, d3_pad_state & s)
             {
                 continue;
             }
-            const int button = d3_pc_pad(p.action);
+            if (s_latched[i] == -2)
+            {
+                s_latched[i] = d3_pc_pad(p.action);
+            }
+            const int button = s_latched[i];
             if (button >= 0 && button < 64)
             {
                 s.buttons |= 1ull << button;
