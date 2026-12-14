@@ -69,6 +69,7 @@ import os
 import pathlib
 import re
 import shutil
+import stat
 import struct
 import subprocess
 import sys
@@ -668,6 +669,70 @@ def unknown_compiler(build):
     return False
 
 
+def set_aside(path, old):
+    """Moves a file Windows won't delete out of the way, into `old` (<data>/old-files, beside the
+    build, on the same drive). A program still running (a game left open or hung, or one that never
+    finished ending) can't be deleted or written over, but it can be renamed (issue 406). The
+    folder is emptied at the next setup, once nothing runs from it (fresh_build)."""
+    old.mkdir(parents=True, exist_ok=True)
+    for n in range(1000):
+        target = old / f"{path.name}.{os.getpid()}.{n}"
+        if not target.exists():
+            break
+    os.replace(path, target)
+    say(f"{path} is in use (a game still running?): moved it to {target}.")
+
+
+def remove_tree(path):
+    """shutil.rmtree, but a file in use or marked read-only on Windows is made writable or set
+    aside (set_aside) instead of stopping the setup (issue 406)."""
+    path = pathlib.Path(path)
+    def failed(func, name, error):
+        if os.name != "nt" or not isinstance(error, PermissionError) or func not in (os.unlink, os.remove):
+            raise error
+        name = pathlib.Path(name)
+        try:
+            os.chmod(name, stat.S_IWRITE)
+            func(name)
+            return
+        except OSError:
+            pass
+        try:
+            set_aside(name, path.parent / "old-files")
+        except OSError:
+            raise Stop(f"Could not delete {name}: it is in use. Close the game (end any d3.exe left in Task "
+                       "Manager's Details tab, or restart the PC), then set up again.") from error
+
+    if sys.version_info >= (3, 12):
+        shutil.rmtree(path, onexc=failed)
+    else:
+        shutil.rmtree(path, onerror=lambda func, name, info: failed(func, name, info[1]))
+
+
+def free_program(build):
+    """A program the build will link again must not be in use: Windows won't let the linker write
+    over a running game. Set it aside instead, so the build can write a new one."""
+    exe = build / mp.EXE
+    if os.name != "nt" or not exe.exists():
+        return
+    try:
+        with open(exe, "r+b"):
+            return
+    except PermissionError:
+        pass
+    try:
+        os.chmod(exe, stat.S_IWRITE)
+        with open(exe, "r+b"):
+            return
+    except OSError:
+        pass
+    try:
+        set_aside(exe, build.parent / "old-files")
+    except OSError as error:
+        raise Stop(f"{exe} is in use and can't be rebuilt. Close the game (end any d3.exe left in Task "
+                   "Manager's Details tab, or restart the PC), then set up again.") from error
+
+
 def fresh_build(kind):
     """A new release, or the other kind of copy, builds afresh. The release's files keep the
     zip's fixed date (make_release.py), older than the last build's objects, so Ninja would not
@@ -676,13 +741,17 @@ def fresh_build(kind):
     wanted = f"{release_text()}\n{kind}\n"
     if mp.PS4_BUILD.exists() and not (mark.exists() and mark.read_text() == wanted):
         say(f"A new release or copy: building afresh in {mp.PS4_BUILD}.")
-        shutil.rmtree(mp.PS4_BUILD)
+        remove_tree(mp.PS4_BUILD)
     elif unknown_compiler(mp.PS4_BUILD):
         # CMake keeps the compiler it found; one that ran under a folder with [ ] in its path
         # found none (plain_cmake, issue 338), and the build would keep that.
         say(f"The last build didn't recognise the compiler: building afresh in {mp.PS4_BUILD}.")
-        shutil.rmtree(mp.PS4_BUILD)
+        remove_tree(mp.PS4_BUILD)
+    old = mp.PS4_BUILD.parent / "old-files"   # set aside by an earlier setup (set_aside)
+    if old.exists():
+        shutil.rmtree(old, ignore_errors=True)
     mp.PS4_BUILD.mkdir(parents=True, exist_ok=True)
+    free_program(mp.PS4_BUILD)
     mark.write_text(wanted)
 
 
@@ -1103,8 +1172,9 @@ def prepare_server(data):
     mark = server / ".release"
     if server.exists() and not (mark.exists() and mark.read_text() == wanted):
         say(f"A new release or copy: building the server afresh in {server}.")
-        shutil.rmtree(server)
+        remove_tree(server)
     server.mkdir(parents=True, exist_ok=True)
+    free_program(server)
     mark.write_text(wanted)
     progress.stage(0.0, 0.99, "Building the server")
     if not (mp.run(server_configure(data)) and mp.run(["cmake", "--build", server, "--target", "d3"])) \
