@@ -468,6 +468,15 @@
     "pattern": "^1$"
   },
   {
+    "id": "D3_MOD_HIDE_CURSOR",
+    "title": "Hide mouse pointer",
+    "group": "Extras",
+    "description": "Hides the mouse pointer while you play with a controller. It comes back as soon as the mouse moves or clicks. On by default.",
+    "type": "toggle",
+    "default": "1",
+    "pattern": "^1$"
+  },
+  {
     "id": "D3_MOD_VENDOR",
     "title": "Deckard Cain's gems",
     "group": "Extras",

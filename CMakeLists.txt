@@ -405,6 +405,9 @@ set(D3_MOD_ITEM_FILTER_SPECIAL "1" CACHE STRING "Mod: label special items; 1 for
 set(D3_MOD_ITEM_FILTER_RARE "1" CACHE STRING "Mod: label Rare items; 1 for on (the default)")
 set(D3_MOD_ITEM_FILTER_LEGENDARY "1" CACHE STRING "Mod: label Legendary items; 1 for on (the default)")
 set(D3_MOD_ITEM_FILTER_SET "1" CACHE STRING "Mod: label set items; 1 for on (the default)")
+# Hide Mouse Pointer (setting hide_cursor, issue #399): src/host/window.cpp hides the pointer
+# once a controller is used, until the mouse moves or clicks.
+set(D3_MOD_HIDE_CURSOR "1" CACHE STRING "Mod: hide the mouse pointer while a controller is used; 1 for on (the default), empty or 0 for off")
 # D3_MOD_GRAPHICS (set in cmake/DecompSources.cmake): the choices the renderer draws:
 #   Anisotropic    16x anisotropic filtering, so slanted textures such as the floor stay sharp;
 #   TextureDetail  textures use a sharper mip level (a bias of -0.5);
@@ -421,7 +424,7 @@ endif()
 set(_mod_defaults "")
 foreach(_name RUN_SPEED RENDER_SIZE FILTERS GRAPHICS CAMERA_DISTANCE CHASE_CAMERA SEASON SEASON_ROTATE
         CONTROLLER_ICONS CHEATS LOAD_WORLD BLIZZCON DEV_TOOLS MOUSE VENDOR HIDEOUT EXCLUSIVES EDITION_COSMETICS BONUS_ITEMS PVP CORRUPT
-        EVENTS WORLD_BOSS_MINUTES RIFT_CLOSE THEME CHALLENGE QOL ANCIENTS ITEM_LEVEL LOOT FPS FPS_CAP LAN VSYNC FXAA TARGET_MARKER MENU_WRAP PARTIAL_PICKUP
+        EVENTS WORLD_BOSS_MINUTES RIFT_CLOSE THEME CHALLENGE QOL ANCIENTS ITEM_LEVEL LOOT FPS FPS_CAP LAN VSYNC FXAA TARGET_MARKER MENU_WRAP PARTIAL_PICKUP HIDE_CURSOR
         DISCORD DISCORD_APP DISCORD_IMAGE ITEM_LABELS ITEM_FILTER_GOLD ITEM_FILTER_CRAFTING ITEM_FILTER_GEMS
         ITEM_FILTER_INFERIOR ITEM_FILTER_NORMAL ITEM_FILTER_MAGIC ITEM_FILTER_SPECIAL
         ITEM_FILTER_RARE ITEM_FILTER_LEGENDARY ITEM_FILTER_SET)

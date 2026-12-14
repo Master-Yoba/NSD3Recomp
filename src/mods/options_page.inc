@@ -473,7 +473,7 @@ void sKeysDescription(int32 nRow, CRefString & sText)
     }
     if (nRow == KEYS_HIDE_CURSOR)
     {
-        sText = "Hides the mouse pointer while you play with a controller. It comes back as soon as the mouse moves or clicks.";
+        sText = "Hides the mouse pointer while you play with a controller. It comes back as soon as the mouse moves or clicks. On by default.";
         return;
     }
     if (nRow == KEYS_RESET)

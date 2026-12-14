@@ -12,7 +12,7 @@ button's row; F1 to F12 stay hotkeys). A key another row had moves to the change
 old key. **Use the mouse** is the Mouse setting; then the left, right, middle and two side
 buttons each walk toward the pointer, do nothing, or hold a controller button in a game (a
 left click on a menu still clicks it). **Hide Mouse Pointer** (setting `hide_cursor`, issue
-#399) hides the mouse pointer over the game's window once you press a button or move a
+#399; on by default) hides the mouse pointer over the game's window once you press a button or move a
 stick on a controller, and shows it again as soon as the mouse moves or clicks (the F10
 overlay menu always shows it); it works with or without Use the mouse.
 **Reset keys and mouse** (pressed twice) puts them

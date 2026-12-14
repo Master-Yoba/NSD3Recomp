@@ -91,7 +91,7 @@ d3_pad_state g_state;
 // (d3_input_last_keyboard). The PC controls mod shows key names on the HUD while it is 1.
 std::atomic<int> g_lastKeyboard{-1};
 // A controller was used since the mouse last moved or clicked: the Hide mouse pointer mod
-// (setting hide_cursor, issue #399) hides the pointer while it is set (FollowCursorHiding).
+// (setting hide_cursor, issue #399; on by default) hides the pointer while it is set (FollowCursorHiding).
 std::atomic<bool> g_padSinceMouse{false};
 d3_pad_state g_others[kPlayers];  // players 2-4 (index 1-3), under g_lock
 char g_padKeys[kPlayers][80];     // each player's controller, d3_input_player_key; under g_lock

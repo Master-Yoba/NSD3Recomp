@@ -201,7 +201,7 @@
         { "label": "Off", "set": { "hide_cursor": "0" } },
         { "label": "On", "set": { "hide_cursor": "1" } }
       ],
-      "defaults": { "hide_cursor": "0" }
+      "defaults": { "hide_cursor": "1" }
     },
     {
       "id": "stick_dead", "label": "Stick dead zone", "group": "Controls", "help": "How far a controller's stick must move before it counts, as a share of full tilt. Off leaves it to the controller.",
