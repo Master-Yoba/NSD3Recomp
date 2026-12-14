@@ -1064,6 +1064,9 @@ void D3ModMouseUpdate()
                 // A does to it at once, as the PC's right click equips or buys.
                 if (e.button == D3_MOUSE_RIGHT && !InWorld() && UIReady() && ClickItemRow(true))
                 {
+                    // As a left click for the screen's patch, which gives the list the focus.
+                    gClickPoint = gPoint;
+                    gbClickPending = true;
                     break;
                 }
                 if (e.button == D3_MOUSE_RIGHT && !InWorld())
