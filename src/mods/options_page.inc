@@ -86,7 +86,7 @@ struct ModPage
 
 enum { PAGE_LOOKS = 1, PAGE_CLASSES = 3, PAGE_CONTROLS = 5, PAGE_KEYS = 8, PAGE_HUD = 10,
        PAGE_BUFF_COUNTDOWN = 11, PAGE_STATUS = 12, PAGE_MODS = 13, PAGE_ITEM_LABELS = 14,
-       PAGE_ITEM_FILTER = 15, PAGE_MAP_OVERLAY = 16, PAGE_AUTOCAST = 17, PAGE_EXPERIMENTAL = 18, PARENT_GAME = -2,
+       PAGE_ITEM_FILTER = 15, PAGE_MAP_OVERLAY = 16, PAGE_AUTOCAST = 17, PAGE_EXPERIMENTAL = 18, PAGE_LOOT = 20, PARENT_GAME = -2,
        PARENT_MODS = -3 };  // PAGE_MODS is the main/pause menu's Mods list, not an Options tab
 
 // A page's number is part of its rows' option ids: add new pages at the end.
@@ -112,6 +112,7 @@ const ModPage sgarModPages[] = {
     D3_MOD_PAGE("Mods: Auto-cast skills", kD3ModAutoCastRows, -1, -1),  // PAGE_AUTOCAST
     D3_MOD_PAGE("Mods: Experimental", kD3ModExperimentalRows, -1, -1),  // PAGE_EXPERIMENTAL
     D3_MOD_PAGE("Mods: Scripts", kD3ModScriptsRows, -1, -1),  // issue 73, src/mods/scripts.cpp
+    D3_MOD_PAGE("Mods: Loot Filter", kD3ModLootRows, -1, -1),  // PAGE_LOOT: issue 404, src/mods/salvage.cpp
 };
 #undef D3_MOD_PAGE
 const int32 cnModPages = (int32)(sizeof(sgarModPages) / sizeof(sgarModPages[0]));
@@ -835,7 +836,7 @@ bool sPageNeedsRestart(int32 nPage)
 void sAddRestart(SelectionArray & tList, int32 nPage)
 {
     if ((nPage == PAGE_HUD || nPage == PAGE_BUFF_COUNTDOWN || nPage == PAGE_STATUS || nPage == PAGE_ITEM_LABELS || nPage == PAGE_ITEM_FILTER || nPage == PAGE_MAP_OVERLAY ||
-         nPage == PAGE_AUTOCAST) &&
+         nPage == PAGE_AUTOCAST || nPage == PAGE_LOOT) &&
         !sPageNeedsRestart(nPage)) return;
     Selection tRestart;
     tRestart.Initialize(TEXT, "", "", (OptionID)(MOD_ROW + nPage * 100 + RESTART_ROW));
@@ -1358,6 +1359,11 @@ CRefString D3ModOptionsTooltip(const Selection & tSelection)
         }
         const bool bLooks = (int32)tSelection.m_eOptionID == MOD_TAB + PAGE_LOOKS;
         const bool bHud = (int32)tSelection.m_eOptionID == MOD_TAB + PAGE_HUD;
+        if ((int32)tSelection.m_eOptionID == MOD_TAB + PAGE_LOOT && !d3_mods_reverted())
+        {
+            sText = "What walking over loot does by rarity: leave it, pick it up or salvage it. Wishlist items are always kept.";
+            return sText;
+        }
         if ((int32)tSelection.m_eOptionID == MOD_TAB + PAGE_AUTOCAST && !d3_mods_reverted())
         {
             sText = "Skills that cast by themselves when ready or when their buff is ending, like the PC's num-lock trick.";

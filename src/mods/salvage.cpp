@@ -53,6 +53,23 @@
 // through the game's own salvage (SSalvage::TrySalvage, X/Server/Crafting/SSalvage.cpp): the
 // materials, gems in sockets and Forgotten Souls come back as at the blacksmith. In a shared game the
 // host's settings and file count, for everyone's pickups.
+//
+// The loot filter (issue 404, Mods > Loot Filter, src/mods/loot.h) adds:
+//   loot_grey ... loot_primal  one row per rarity (grey, white, blue, yellow, legendary, set, and
+//                     ancient and primal legendary and set items): 0 leaves such items to the game,
+//                     1 picks them up when walked over, 2 picks them up and salvages them. Asked
+//                     after salvage.txt and before the Auto salvage row.
+//   loot_wishlist     (on unless 0) the Keep blocks in <save folder>/wishlist.txt, which the F10
+//                     overlay's Loot Filter page writes, are asked first of all: a wished-for item
+//                     is never salvaged, is picked up when walked over, and a message says so when
+//                     one drops (loot_wishlist_message, on unless 0).
+// and two rules for both files: "item = <names>" (the item's names in the game's data, such as
+// Unique_Ring_017_x1, or its name as shown, such as Oculus Ring) and "stat = <stats>" (every one
+// of loot.h's stat keys, such as crit_chance, must be on the item; "not stat" for none of them).
+// Pickups are asked by the patched ActorCommonData::AutoPickup (D3ModLootAutoPickup) and drops
+// by the patched Flippies.cpp (D3ModLootDropped). The overlay's item list comes from here
+// (D3ModLootCatalog), built on the server's thread once asked.
+#include "loot.h"
 #include "X/Common/ActorCommonData.h"
 #include "X/Common/ActorInventory.h"
 #include "X/Common/Crafting/Salvage.h"
@@ -68,13 +85,18 @@
 #include <strings.h>
 #include <sys/stat.h>
 
+#include <algorithm>
+#include <atomic>
+#include <map>
 #include <mutex>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 extern "C" const char * d3_save_dir(void);  // src/nn/fs/fs.cpp
 namespace SSalvage { BOOL TrySalvage(Player & tPlayer, ActorCommonData & tACDItem); }  // X/Server/Crafting/SSalvage.cpp
 BOOL ItemMeetsOwnerClassRestrictions(const GBID gbidItem, const PlayerClass ePlayerClass, BOOL bCheckLegendaryClassDropWeight);  // X/Common/Items.cpp
+extern "C" __attribute__((weak)) void d3_overlay_toast(const char * szText, float flSeconds);  // src/host/overlay.cpp
 
 namespace {
 
@@ -99,11 +121,55 @@ struct Filter
     int levelMin = 0, levelMax = 1 << 30;
     int socketsMin = 0, socketsMax = 1 << 30;
     int ancient = -1;        // -1 unset, 0 no, 1 yes (not primal), 2 primal (any), 3 only, 4 only primal
+    std::vector<GBID> items, notItems;              // "item =": the data's names
+    std::vector<std::string> itemNames, notItemNames;  // and the names as shown, lower case
+    std::vector<int> stats, notStats;               // "stat =": indexes into D3ModLoot::kStats
 };
+
+// The attributes each of loot.h's stats comes from, in kStats' order: an item has the stat when
+// one of its affixes gives one of these (whatever the attribute's parameter, such as the
+// element or skill). Affixes, not attribute values, so unidentified items count too.
+const Attrib kStatAttributes[][4] = {
+    {ATTRIBUTE_STRENGTH_ITEM, -1, -1, -1},
+    {ATTRIBUTE_DEXTERITY_ITEM, -1, -1, -1},
+    {ATTRIBUTE_INTELLIGENCE_ITEM, -1, -1, -1},
+    {ATTRIBUTE_VITALITY_ITEM, -1, -1, -1},
+    {ATTRIBUTE_CRIT_PERCENT_BONUS_CAPPED, -1, -1, -1},
+    {ATTRIBUTE_CRIT_DAMAGE_PERCENT, -1, -1, -1},
+    {ATTRIBUTE_ATTACKS_PER_SECOND_PERCENT, ATTRIBUTE_ATTACKS_PER_SECOND_ITEM_PERCENT, ATTRIBUTE_ATTACKS_PER_SECOND_ITEM_BONUS, -1},
+    {ATTRIBUTE_POWER_COOLDOWN_REDUCTION_PERCENT_ALL, -1, -1, -1},
+    {ATTRIBUTE_RESOURCE_COST_REDUCTION_PERCENT_ALL, -1, -1, -1},
+    {ATTRIBUTE_SPLASH_DAMAGE_EFFECT_PERCENT, -1, -1, -1},
+    {ATTRIBUTE_DAMAGE_PERCENT_BONUS_VS_ELITES, -1, -1, -1},
+    {ATTRIBUTE_DAMAGE_PERCENT_REDUCTION_FROM_ELITES, -1, -1, -1},
+    {ATTRIBUTE_DAMAGE_DEALT_PERCENT_BONUS, ATTRIBUTE_DAMAGE_TYPE_PERCENT_BONUS, -1, -1},
+    {ATTRIBUTE_POWER_DAMAGE_PERCENT_BONUS, -1, -1, -1},
+    {ATTRIBUTE_DAMAGE_WEAPON_PERCENT_ALL, -1, -1, -1},
+    {ATTRIBUTE_DAMAGE_WEAPON_BONUS_MIN, ATTRIBUTE_DAMAGE_WEAPON_BONUS_DELTA, ATTRIBUTE_DAMAGE_MIN, ATTRIBUTE_DAMAGE_DELTA},
+    {ATTRIBUTE_HITPOINTS_MAX_PERCENT_BONUS_ITEM, -1, -1, -1},
+    {ATTRIBUTE_HITPOINTS_ON_HIT, -1, -1, -1},
+    {ATTRIBUTE_HITPOINTS_ON_KILL, -1, -1, -1},
+    {ATTRIBUTE_HITPOINTS_REGEN_PER_SECOND, -1, -1, -1},
+    {ATTRIBUTE_RESIST_ALL, -1, -1, -1},
+    {ATTRIBUTE_RESISTANCE, -1, -1, -1},
+    {ATTRIBUTE_ARMOR_BONUS_ITEM, ATTRIBUTE_ARMOR_ITEM_PERCENT, -1, -1},
+    {ATTRIBUTE_MOVEMENT_SCALAR, ATTRIBUTE_MOVEMENT_BONUS_RUN_SPEED, -1, -1},
+    {ATTRIBUTE_SOCKETS, -1, -1, -1},
+    {ATTRIBUTE_GOLD_PICKUP_RADIUS, -1, -1, -1},
+    {ATTRIBUTE_DAMAGE_PERCENT_REDUCTION_FROM_MELEE, -1, -1, -1},
+    {ATTRIBUTE_DAMAGE_PERCENT_REDUCTION_FROM_RANGED, -1, -1, -1},
+    {ATTRIBUTE_HEALTH_GLOBE_BONUS_HEALTH, -1, -1, -1},
+    {ATTRIBUTE_THORNS_FIXED, -1, -1, -1},
+    {ATTRIBUTE_BLOCK_CHANCE_ITEM, ATTRIBUTE_BLOCK_CHANCE_BONUS_ITEM, -1, -1},
+    {ATTRIBUTE_GOLD_FIND, -1, -1, -1},
+    {ATTRIBUTE_MAGIC_FIND, -1, -1, -1},
+};
+static_assert(sizeof(kStatAttributes) / sizeof(kStatAttributes[0]) == (size_t)D3ModLoot::kStatCount, "a row for each of loot.h's stats");
 
 std::mutex gLock;
 std::vector<std::pair<ACDID, ACDID>> gQueue;  // (owner, item)
 std::vector<Filter> gFilters;
+std::vector<Filter> gWishlist;  // wishlist.txt's blocks, all Keep
 
 bool sLog()
 {
@@ -122,6 +188,13 @@ std::string sTrim(const std::string & s)
     while (a < b && isspace((unsigned char)s[a])) a++;
     while (b > a && isspace((unsigned char)s[b - 1])) b--;
     return s.substr(a, b - a);
+}
+
+std::string sLower(const std::string & s)
+{
+    std::string out(s);
+    for (char & c : out) c = (char)tolower((unsigned char)c);
+    return out;
 }
 
 std::vector<std::string> sList(const std::string & s)
@@ -209,6 +282,29 @@ void sRule(Filter & f, std::string key, std::string op, const std::string & valu
         if (bNot) f.ancient = f.ancient >= 3 ? 0 : 3;
     }
     else if (k == "primal") f.ancient = sYes(value) ? 2 : 1;
+    else if (k == "item" || k == "name")
+    {
+        // A name in the data (Unique_Ring_017_x1) or as shown (Oculus Ring): both are kept, and
+        // an item matches either.
+        for (const std::string & n : sList(value))
+        {
+            (bNot ? f.notItems : f.items).push_back(StringToGBID(n.c_str()));
+            (bNot ? f.notItemNames : f.itemNames).push_back(sLower(n));
+        }
+    }
+    else if (k == "stat" || k == "stats")
+    {
+        for (const std::string & n : sList(value))
+        {
+            int nStat = -1;
+            for (int i = 0; i < D3ModLoot::kStatCount; i++)
+            {
+                if (!strcasecmp(n.c_str(), D3ModLoot::kStats[i].key) || !strcasecmp(n.c_str(), D3ModLoot::kStats[i].label)) nStat = i;
+            }
+            if (nStat < 0) fprintf(stderr, "salvage: line %d: unknown stat '%s'\n", nLine, n.c_str());
+            else (bNot ? f.notStats : f.stats).push_back(nStat);
+        }
+    }
     else fprintf(stderr, "salvage: line %d: unknown rule '%s'\n", nLine, key.c_str());
 }
 
@@ -225,28 +321,31 @@ bool sSplit(const std::string & line, std::string & key, std::string & op, std::
     return !key.empty();
 }
 
-// salvage.txt, read again when it changes (checked at most every second or so).
-void sReadFilters()
+// A filter file and when it was last read.
+struct Watched
 {
-    static unsigned s_nTick;
-    if (s_nTick++ % 30 != 0)
-    {
-        return;
-    }
-    static time_t s_tLast = (time_t)-1;
-    static long long s_llSize = -1;
-    const std::string path = std::string(d3_save_dir()) + "/salvage.txt";
+    explicit Watched(const char * sz) : szFile(sz), tLast((time_t)-1), llSize(-1) {}
+    const char * szFile;
+    time_t tLast;
+    long long llSize;
+};
+
+// Reads <save>/<file> into <out> when it changed since the last call; false when it didn't. A
+// file that is missing reads as no blocks. <bWishlist>: every block is a Keep block.
+bool sReadFile(Watched & tWatched, std::vector<Filter> & filters, bool bWishlist)
+{
+    const std::string path = std::string(d3_save_dir()) + "/" + tWatched.szFile;
     struct stat st;
     const bool bExists = stat(path.c_str(), &st) == 0;
     const time_t tNow = bExists ? st.st_mtime : 0;
     const long long llSize = bExists ? (long long)st.st_size : -1;
-    if (tNow == s_tLast && llSize == s_llSize)
+    if (tNow == tWatched.tLast && llSize == tWatched.llSize)
     {
-        return;
+        return false;
     }
-    s_tLast = tNow;
-    s_llSize = llSize;
-    std::vector<Filter> filters;
+    tWatched.tLast = tNow;
+    tWatched.llSize = llSize;
+    filters.clear();
     FILE * fp = bExists ? fopen(path.c_str(), "r") : NULL;
     if (fp)
     {
@@ -297,16 +396,41 @@ void sReadFilters()
             }
             else
             {
-                fprintf(stderr, "salvage: line %d: no rule in '%s'\n", nLine, line.c_str());
+                fprintf(stderr, "salvage: %s line %d: no rule in '%s'\n", tWatched.szFile, nLine, line.c_str());
             }
         }
         fclose(fp);
     }
     int nOn = 0;
-    for (const Filter & f : filters) nOn += f.on;
-    fprintf(stderr, "salvage: %s: %d filter(s), %d on\n", bExists ? "salvage.txt read" : "no salvage.txt", (int)filters.size(), nOn);
-    std::lock_guard<std::mutex> lock(gLock);
-    gFilters.swap(filters);
+    for (Filter & f : filters)
+    {
+        f.keep = f.keep || bWishlist;
+        nOn += f.on;
+    }
+    fprintf(stderr, "salvage: %s %s: %d block(s), %d on\n", tWatched.szFile, bExists ? "read" : "missing", (int)filters.size(), nOn);
+    return true;
+}
+
+// salvage.txt and wishlist.txt, read again when they change (checked at most every second or so).
+void sReadFilters(bool bSalvage, bool bWishlist)
+{
+    static unsigned s_nTick;
+    if (s_nTick++ % 30 != 0)
+    {
+        return;
+    }
+    static Watched s_salvage("salvage.txt"), s_wishlist("wishlist.txt");
+    std::vector<Filter> filters;
+    if (bSalvage && sReadFile(s_salvage, filters, false))
+    {
+        std::lock_guard<std::mutex> lock(gLock);
+        gFilters.swap(filters);
+    }
+    if (bWishlist && sReadFile(s_wishlist, filters, true))
+    {
+        std::lock_guard<std::mutex> lock(gLock);
+        gWishlist.swap(filters);
+    }
 }
 
 unsigned sQualityOf(const ActorCommonData & tItem)
@@ -333,18 +457,74 @@ const char * sQualityName(unsigned q)
     }
 }
 
-bool sHasAffix(const ActorCommonData & tItem, GBID gbid)
+
+
+// Every affix on the item, identified or not.
+template <typename F>
+void sEachAffix(const ActorCommonData & tItem, F fn)
 {
     POS pos = tItem.listIdentifiedAffixGBIDs.GetHeadPosition();
-    while (pos)
+    while (pos) fn(tItem.listIdentifiedAffixGBIDs.GetNext(pos));
+    pos = tItem.listUnidentifiedAffixGBIDs.GetHeadPosition();
+    while (pos) fn(tItem.listUnidentifiedAffixGBIDs.GetNext(pos));
+}
+
+bool sHasAffix(const ActorCommonData & tItem, GBID gbid)
+{
+    bool bHas = false;
+    sEachAffix(tItem, [&](GBID g) { bHas = bHas || g == gbid; });
+    return bHas;
+}
+
+// The stats (bits by kStats index) the item's affixes give.
+uint64_t sStatsOf(const ActorCommonData & tItem)
+{
+    uint64_t bits = 0;
+    sEachAffix(tItem, [&](GBID gbidAffix) {
+        ScopedItemAffixLockR pdefAffix(gbidAffix);
+        if (!pdefAffix) return;
+        for (int a = 0; a < 4; a++)
+        {
+            const Attrib eAttrib = pdefAffix->ptAffixAttributes[a].eAttribute;
+            if (eAttrib < 0) continue;
+            for (int i = 0; i < D3ModLoot::kStatCount; i++)
+            {
+                for (Attrib e : kStatAttributes[i])
+                {
+                    if (e >= 0 && e == eAttrib) bits |= 1ull << i;
+                }
+            }
+        }
+    });
+    return bits;
+}
+
+// The item's name as shown, lower case; kept, as the same few items are asked about each tick.
+// Under gLock.
+const std::string & sShownName(GBID gbid)
+{
+    static std::unordered_map<GBID, std::string> s_names;
+    auto it = s_names.find(gbid);
+    if (it == s_names.end())
     {
-        if (tItem.listIdentifiedAffixGBIDs.GetNext(pos) == gbid) return true;
+        it = s_names.emplace(gbid, sLower(ItemGetDisplayName(gbid).str())).first;
     }
+    return it->second;
+}
+
+bool sNamed(const ActorCommonData & tItem, const std::vector<GBID> & gbids, const std::vector<std::string> & names)
+{
+    for (GBID g : gbids) if (g == tItem.hGB.gbid) return true;
+    if (names.empty()) return false;
+    const std::string & shown = sShownName(tItem.hGB.gbid);
+    for (const std::string & n : names) if (n == shown) return true;
     return false;
 }
 
 bool sMatches(const Filter & f, const ActorCommonData & tItem, const ActorCommonData & tOwner, unsigned q, int nAncient)
 {
+    if (!f.items.empty() && !sNamed(tItem, f.items, f.itemNames)) return false;
+    if (!f.notItems.empty() && sNamed(tItem, f.notItems, f.notItemNames)) return false;
     if (f.qualities ? !(f.qualities & q) : (!f.keep && (q & (Q_LEGENDARY | Q_SET)) != 0)) return false;
     const int nAncientRule = f.ancient >= 0 ? f.ancient : f.keep ? 2 : 0;
     switch (nAncientRule)
@@ -378,6 +558,12 @@ bool sMatches(const Filter & f, const ActorCommonData & tItem, const ActorCommon
         if (!bAny) return false;
     }
     for (GBID g : f.notAffixes) if (sHasAffix(tItem, g)) return false;
+    if (!f.stats.empty() || !f.notStats.empty())
+    {
+        const uint64_t bits = sStatsOf(tItem);
+        for (int i : f.stats) if (!(bits & (1ull << i))) return false;
+        for (int i : f.notStats) if (bits & (1ull << i)) return false;
+    }
     return true;
 }
 
@@ -402,20 +588,77 @@ void sLogItem(const ActorCommonData & tItem, unsigned q, int nAncient, const cha
             }
         }
         std::string affixes;
-        POS pos = tItem.listIdentifiedAffixGBIDs.GetHeadPosition();
-        while (pos)
-        {
-            ScopedItemAffixLockR pdefAffix(tItem.listIdentifiedAffixGBIDs.GetNext(pos));
+        sEachAffix(tItem, [&](GBID gbidAffix) {
+            ScopedItemAffixLockR pdefAffix(gbidAffix);
             if (pdefAffix && pdefAffix->tHeader.szName)
             {
                 affixes += affixes.empty() ? "" : ", ";
                 affixes += pdefAffix->tHeader.szName;
             }
+        });
+        std::string stats;
+        const uint64_t bits = sStatsOf(tItem);
+        for (int i = 0; i < D3ModLoot::kStatCount; i++)
+        {
+            if (bits & (1ull << i))
+            {
+                stats += stats.empty() ? "" : ", ";
+                stats += D3ModLoot::kStats[i].key;
+            }
         }
-        fprintf(stderr, "salvage: %s: %s, %s%s, level %d, %d socket(s), type %s; affixes %s\n", szVerdict, szName, sQualityName(q),
-                nAncient == 2 ? " primal" : nAncient == 1 ? " ancient" : "", ItemGetLevelRequirement(tItem.hGB.gbid, &tItem, TRUE),
-                (int)tItem.AttributesGetInt(ATTRIBUTE_SOCKETS), types.c_str(), affixes.empty() ? "none" : affixes.c_str());
+        fprintf(stderr, "salvage: %s: %s (%s), %s%s, level %d, %d socket(s), type %s; affixes %s; stats %s\n", szVerdict, szName,
+                ItemGetDisplayName(tItem.hGB.gbid).str(), sQualityName(q), nAncient == 2 ? " primal" : nAncient == 1 ? " ancient" : "",
+                ItemGetLevelRequirement(tItem.hGB.gbid, &tItem, TRUE), (int)tItem.AttributesGetInt(ATTRIBUTE_SOCKETS), types.c_str(),
+                affixes.empty() ? "none" : affixes.c_str(), stats.empty() ? "none" : stats.c_str());
     }
+}
+
+// The Loot Filter page's row for the item's rarity (issue 404): 0 leave it to the game, 1 pick
+// it up, 2 pick it up and salvage it. Ancient and primal legendary and set items have rows of
+// their own.
+int sRarityRow(unsigned q, int nAncient)
+{
+    const char * szSetting = nAncient >= 2 && (q & (Q_LEGENDARY | Q_SET)) ? "loot_primal"
+                           : nAncient == 1 && (q & (Q_LEGENDARY | Q_SET)) ? "loot_ancient"
+                           : q == Q_INFERIOR ? "loot_grey"
+                           : q == Q_NORMAL ? "loot_white"
+                           : q == Q_MAGIC ? "loot_blue"
+                           : q == Q_RARE ? "loot_yellow"
+                           : q == Q_LEGENDARY ? "loot_legendary"
+                           : "loot_set";
+    return d3_mod_int(szSetting, 0);
+}
+
+bool sAnyRarityRow()
+{
+    static const char * const s_arRows[] = {"loot_grey", "loot_white", "loot_blue", "loot_yellow", "loot_legendary", "loot_set", "loot_ancient", "loot_primal"};
+    for (const char * sz : s_arRows)
+    {
+        if (d3_mod_int(sz, 0) > 0) return true;
+    }
+    return false;
+}
+
+bool sWishlistOn()
+{
+    return d3_mod_float("loot_wishlist", -1.0f) != 0.0f;
+}
+
+// Whether anything here may salvage an item, so pickups are worth queueing.
+bool sAnySalvage()
+{
+    return d3_mod_int("auto_salvage", 0) > 0 || d3_mod_on("salvage_filters") || sAnyRarityRow();
+}
+
+// The wishlist block the item meets, or NULL. Under gLock.
+const Filter * sWished(const ActorCommonData & tItem, const ActorCommonData & tOwner, unsigned q, int nAncient)
+{
+    if (!sWishlistOn()) return NULL;
+    for (const Filter & f : gWishlist)
+    {
+        if (f.on && sMatches(f, tItem, tOwner, q, nAncient)) return &f;
+    }
+    return NULL;
 }
 
 // True to salvage; <why> says which block or row decided.
@@ -427,17 +670,29 @@ bool sDecide(const ActorCommonData & tItem, const ActorCommonData & tOwner, unsi
         why = "not salvageable gear or transmogged";
         return false;
     }
-    if (d3_mod_on("salvage_filters"))
     {
         std::lock_guard<std::mutex> lock(gLock);
-        for (const Filter & f : gFilters)
+        if (const Filter * pWish = sWished(tItem, tOwner, q, nAncient))
         {
-            if (f.on && sMatches(f, tItem, tOwner, q, nAncient))
+            why = "wishlist [" + pWish->name + "]";
+            return false;
+        }
+        if (d3_mod_on("salvage_filters"))
+        {
+            for (const Filter & f : gFilters)
             {
-                why = std::string(f.keep ? "Keep" : "Salvage") + " block [" + f.name + "]";
-                return !f.keep;
+                if (f.on && sMatches(f, tItem, tOwner, q, nAncient))
+                {
+                    why = std::string(f.keep ? "Keep" : "Salvage") + " block [" + f.name + "]";
+                    return !f.keep;
+                }
             }
         }
+    }
+    if (sRarityRow(q, nAncient) >= 2)
+    {
+        why = "Loot Filter rarity row";
+        return true;
     }
     const int nRow = d3_mod_int("auto_salvage", 0);
     const unsigned rowMask = nRow >= 3 ? (Q_INFERIOR | Q_NORMAL | Q_MAGIC | Q_RARE) : nRow == 2 ? (Q_INFERIOR | Q_NORMAL | Q_MAGIC) : nRow == 1 ? (Q_INFERIOR | Q_NORMAL) : 0;
@@ -449,12 +704,81 @@ bool sDecide(const ActorCommonData & tItem, const ActorCommonData & tOwner, unsi
     return false;
 }
 
+// The overlay's list of legendary and set items (D3ModLootCatalog).
+std::mutex gCatalogLock;
+std::vector<D3ModLoot::CatalogItem> gCatalog;
+std::atomic<bool> gCatalogWanted{false}, gCatalogReady{false};
+
+// A set item names its set; a legendary has a legendary drop weight or family (as cheats.cpp's
+// item list tells them).
+const char * sCatalogRarity(const ItemDefinition & tItem)
+{
+    if (tItem.gbidSet != GBID_NONE && tItem.gbidSet != INVALID_GBID) return "set";
+    if (tItem.nLegendaryDropWeight > 0 || (tItem.gbidLegendaryFamily != GBID_NONE && tItem.gbidLegendaryFamily != INVALID_GBID) ||
+        tItem.eDisplayedQualityLevel == IQL_LEGENDARY)
+    {
+        return "legendary";
+    }
+    return "";
+}
+
+void sBuildCatalog()
+{
+    GBHandleList listItems(GBGetHandlePool());
+    GBEnumerate(GB_ITEMS, listItems);
+    // By name as shown: old copies and other versions of an item share it.
+    std::map<std::string, D3ModLoot::CatalogItem> byName;
+    std::map<std::string, bool> drops;
+    for (POS pos = listItems.GetHeadPosition(); pos;)
+    {
+        const GBHandle & hItem = listItems.GetNext(pos);
+        ScopedItemDefinitionLockR pdefItem(hItem.gbid);
+        if (pdefItem == NULL)
+        {
+            continue;
+        }
+        const char * szRarity = sCatalogRarity(*pdefItem);
+        if (!*szRarity)
+        {
+            continue;
+        }
+        const std::string display = ItemGetDisplayName(hItem.gbid).str();
+        if (display.empty() || display[0] == '!' || display.find('{') != std::string::npos)
+        {
+            continue;
+        }
+        D3ModLoot::CatalogItem & item = byName[display];
+        if (item.display.empty())
+        {
+            item.display = display;
+            item.rarity = szRarity;
+            item.type = GBIDToString(pdefItem->gbidItemType, (GameBalanceType)1 /* GB_ITEMTYPES */, FALSE).str();
+        }
+        item.names.push_back(GBIDToString(hItem.gbid, GB_ITEMS, FALSE).str());
+        // Only items that still drop (old copies from before 2.0 are kept in the data but never do).
+        drops[display] = drops[display] || pdefItem->nLegendaryDropWeight > 0;
+    }
+    std::vector<D3ModLoot::CatalogItem> items;
+    for (auto & entry : byName)
+    {
+        if (drops[entry.first])
+        {
+            std::sort(entry.second.names.begin(), entry.second.names.end());
+            items.push_back(entry.second);
+        }
+    }
+    fprintf(stderr, "salvage: listed %d legendary and set items for the wishlist\n", (int)items.size());
+    std::lock_guard<std::mutex> lock(gCatalogLock);
+    gCatalog.swap(items);
+    gCatalogReady = true;
+}
+
 }  // namespace
 
 // Server thread, right after a hero (or its pet) picks up an item: salvaged at the next update.
 void D3ModAutoSalvageQueue(ACDID idACDOwner, ACDID idACDItem)
 {
-    if (d3_mod_int("auto_salvage", 0) <= 0 && !d3_mod_on("salvage_filters"))
+    if (!sAnySalvage())
     {
         return;
     }
@@ -471,7 +795,7 @@ BOOL D3ModSalvageFromGround(Player & tPlayer, ActorCommonData & tACDItem);  // X
 // salvage is salvaged where it lies, so a full bag doesn't stop auto salvage. true when it was.
 bool D3ModAutoSalvageGround(ACDID idACDPickee, ACDID idACDItem)
 {
-    if (d3_mod_int("auto_salvage", 0) <= 0 && !d3_mod_on("salvage_filters"))
+    if (!sAnySalvage())
     {
         return false;
     }
@@ -512,9 +836,10 @@ bool D3ModAutoSalvageGround(ACDID idACDPickee, ACDID idACDItem)
 // Each server update (D3ModCheatsUpdate).
 void D3ModAutoSalvageUpdate()
 {
-    if (d3_mod_on("salvage_filters"))
+    sReadFilters(d3_mod_on("salvage_filters") != 0, sWishlistOn());
+    if (gCatalogWanted.exchange(false))
     {
-        sReadFilters();
+        sBuildCatalog();
     }
     std::vector<std::pair<ACDID, ACDID>> queue;
     {
@@ -553,4 +878,71 @@ void D3ModAutoSalvageUpdate()
         if (sLog()) sLogItem(*ptItem, q, nAncient, ("salvaged: " + why).c_str());
         SSalvage::TrySalvage(*ptPlayer, *ptItem);
     }
+}
+
+// Server thread: whether walking over the item picks it up (issue 404): a wished-for item, or
+// one whose rarity row says pick up or salvage. Gear only; the patched
+// ActorCommonData::AutoPickup asks, for items not dropped by a hero.
+bool D3ModLootAutoPickup(const ActorCommonData & tPicker, const ActorCommonData & tItem)
+{
+    if (!tItem.IsItem() || !ItemIsEquippable(tItem))
+    {
+        return false;
+    }
+    const unsigned q = sQualityOf(tItem);
+    const int nAncient = (int)ItemGetAncientRank(tItem);
+    if (sRarityRow(q, nAncient) > 0)
+    {
+        return true;
+    }
+    std::lock_guard<std::mutex> lock(gLock);
+    return sWished(tItem, tPicker, q, nAncient) != NULL;
+}
+
+// Server thread, as an item drops for a player (X/Server/Flippies.cpp patch): a message when it
+// is on the wishlist.
+void D3ModLootDropped(ACDID idACDPlayer, const ActorCommonData & tItem)
+{
+    if (!sWishlistOn() || !tItem.IsItem() || !ItemIsEquippable(tItem))
+    {
+        return;
+    }
+    ActorCommonData * ptPlayer = ACDTryToGet(idACDPlayer);
+    if (!ptPlayer)
+    {
+        return;
+    }
+    const unsigned q = sQualityOf(tItem);
+    const int nAncient = (int)ItemGetAncientRank(tItem);
+    std::string name;
+    {
+        std::lock_guard<std::mutex> lock(gLock);
+        const Filter * pWish = sWished(tItem, *ptPlayer, q, nAncient);
+        if (!pWish)
+        {
+            return;
+        }
+        name = pWish->name;
+    }
+    std::string text = std::string("Wishlist: ") + ItemGetDisplayName(tItem.hGB.gbid).str() +
+                       (nAncient >= 2 ? " (primal)" : nAncient == 1 ? " (ancient)" : "") + " dropped!";
+    fprintf(stderr, "salvage: %s [%s]\n", text.c_str(), name.c_str());
+    if (d3_overlay_toast && d3_mod_float("loot_wishlist_message", -1.0f) != 0.0f)
+    {
+        d3_overlay_toast(text.c_str(), 6.0f);
+    }
+}
+
+// Any thread (the overlay's): the list of legendary and set items, once the server has built
+// it; asking starts that.
+bool D3ModLootCatalog(std::vector<D3ModLoot::CatalogItem> & items)
+{
+    if (!gCatalogReady)
+    {
+        gCatalogWanted = true;
+        return false;
+    }
+    std::lock_guard<std::mutex> lock(gCatalogLock);
+    items = gCatalog;
+    return true;
 }

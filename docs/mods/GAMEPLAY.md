@@ -115,9 +115,9 @@ corruption and the developer keys.
     off-hands stay in the hands. A hero saved wearing items this way needs the mod
     left on to load them there.
   - `NoUniqueEquip`: wear two of a unique-equipped legendary, such as a ring.
-  - `AutoPickup`: walking over a legendary or set item picks it up, like gold. Items
+  - `AutoPickup` (row on [Loot Filter](LOOT-FILTER.md)): walking over a legendary or set item picks it up, like gold. Items
     the hero drops stay on the ground.
-  - `AutoPickupAll`: walking over any item picks it up, like gold (issue #100). Items the
+  - `AutoPickupAll` (row on [Loot Filter](LOOT-FILTER.md)): walking over any item picks it up, like gold (issue #100). Items the
     hero drops stay on the ground. With a full bag, only legendary and set items (and the
     game's own gold and globes) say so; the rest stay where they are.
   - `NoAchievementPopups`: the banner the game shows for each achievement earned is not
@@ -155,59 +155,8 @@ corruption and the developer keys.
   rift closes is lost, as with 30. Greater Rifts already close at once, as do rifts with one
   paying player or left by everyone; those stay as they are. Empty or `0` keeps 30; off by
   default.
-- **Auto salvage** (settings `auto_salvage` and `salvage_filters`, on the Gameplay page; issue
-  378): items a hero picks up, by walking over them or by pressing to pick up, are salvaged at once,
-  as at the blacksmith. The materials, any gems in its sockets and Forgotten Souls come back as
-  usual. Pairs well with **Pick up everything**. When the bag is full, an item that would be
-  salvaged is salvaged where it lies instead of staying on the ground (issue 392). Two ways to
-  choose what goes:
-  - **Auto salvage** salvages grey and white items, up to blue, or up to yellow. It never
-    salvages legendary, set, ancient or primal items.
-  - **Salvage filters** reads `salvage.txt`, in the save folder, which works like a Path of Exile
-    loot filter: blocks of rules, read from the top, where the first turned-on block an item meets
-    decides. A **Keep** block keeps what it matches, so a Keep above a broad Salvage block (or above
-    the Auto salvage row, which is asked only when no block matched) protects those items. The file
-    is read again when it changes, so blocks can be edited and switched on or off while the game
-    runs. A block starts with `Salvage` or `Keep` and an optional name; the lines under it are its
-    rules, all of which an item must meet:
-
-    ```
-    # Comments start with #.
-    Keep Anything with crit damage
-    affix = Crit_Damage_Percent         # has any of these affixes (the game's affix names)
-
-    Keep Good rings
-    type = Ring
-    ancient = only                      # only ancient or primal items
-
-    Salvage Low blues and yellows
-    quality = magic, rare               # inferior, normal, magic, rare, legendary, set
-    level < 70                          # required level: <, <=, >, >=, = or !=
-
-    Salvage Legendaries for other classes
-    quality = legendary, set
-    class = other                       # items this hero's class can't use (mine: ones it can)
-    type != Ring, Amulet                # the game's item type names (Weapon, Armor, Jewelry,
-                                        # Sword, Helm, Boots...); a type's children count
-    sockets = 0                         # sockets, compared like level
-
-    Salvage Switched off for now
-    off                                 # a block that is off is skipped
-    quality = rare
-    ```
-
-    `ancient` takes `no`, `yes` (ancient but not primal), `primal` (both), `only` (ancient or
-    primal only) or `only primal`. In a Salvage block, with no `quality` line legendary and set items
-    don't match, and with no `ancient` line ancient and primal items don't match, so they are never
-    salvaged by accident. A Keep block matches every quality and ancient rank unless it says
-    otherwise. Starting the game with `D3_SALVAGE_LOG=1` logs every item picked up, with its item
-    types, quality and affix names, and which block or row decided, which helps when writing
-    filters.
-
-  Salvaged items are gone for good. Items the game won't salvage (vendor-bought, potions, quest
-  items), gems, crafting materials and items with a transmog are never salvaged. In a shared game
-  the host's settings and file count. `src/mods/salvage.cpp`, through
-  `X/Common/ActorCommonData.cpp` and `X/Server/SGizmo.cpp`.
+- **Auto salvage** and **Salvage filters** moved to the [Loot Filter](LOOT-FILTER.md) page,
+  with **Pick up legendaries**, **Pick up everything** and **Pick up what fits**.
 
 ## Items and loot
 
@@ -316,7 +265,7 @@ corruption and the developer keys.
     the cap went up. Turned off, shards above the cap are kept (spend them at Kadala as usual),
     but no more are picked up until you are back under the cap. In co-op the host's setting
     decides. `ItemGetMaxStackSize` in `cmake/DecompSources.cmake`, the text in `patches/`.
-  - **Pick up what fits** (setting `partial_pickup`; issue #392; on by default): when a
+  - **Pick up what fits** (setting `partial_pickup`; issue #392; on by default; row on [Loot Filter](LOOT-FILTER.md)): when a
     pickup only partly fits, the hero takes what fits and the rest stays on the ground, as on
     PC. The console refuses the whole pickup instead. Blood shards near the cap fill up to it
     and the pile left behind keeps the rest; with a full bag, gems and other stackable items

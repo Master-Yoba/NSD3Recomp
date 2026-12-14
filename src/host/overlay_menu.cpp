@@ -47,6 +47,8 @@ __attribute__((weak)) void D3ModScriptsList(std::vector<D3ModScripts::Listed> & 
 
 using namespace D3ModRows;
 
+void D3OverlayLootWishlist();  // src/host/overlay_loot.cpp
+
 namespace {
 
 // ---- a small JSON reader, enough for menu files ----
@@ -476,6 +478,7 @@ void Load()
     g_pages.clear();
     g_problems.clear();
     AddBuiltIn("Gameplay", kD3ModGameplayRows);
+    AddBuiltIn("Loot Filter", kD3ModLootRows);  // and the wishlist, overlay_loot.cpp
     AddBuiltIn("World and events", kD3ModWorldRows);
     AddBuiltIn("Looks", kD3ModLooksRows);
     AddBuiltIn("Video", kD3ModVideoRows);
@@ -725,6 +728,10 @@ void DrawPage(const Page & page)
             break;
         }
         index++;
+    }
+    if (page.file.empty() && page.name == "Loot Filter")
+    {
+        D3OverlayLootWishlist();
     }
 }
 

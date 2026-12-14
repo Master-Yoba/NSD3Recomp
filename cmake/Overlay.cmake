@@ -73,7 +73,7 @@ if(D3_OVERLAY AND _d3_overlay_renderer)
         set_source_files_properties("${_imgui}/backends/imgui_impl_vulkan.cpp" PROPERTIES
             COMPILE_DEFINITIONS IMGUI_IMPL_VULKAN_NO_PROTOTYPES INCLUDE_DIRECTORIES "${D3_VULKAN_INCLUDE}")
     endif()
-    target_sources(d3_platform PRIVATE ${_imgui_sources} src/host/overlay.cpp src/host/overlay_menu.cpp)
+    target_sources(d3_platform PRIVATE ${_imgui_sources} src/host/overlay.cpp src/host/overlay_menu.cpp src/host/overlay_loot.cpp)
     target_include_directories(d3_platform PRIVATE "${_imgui}" "${_imgui}/backends")
     # IMGUI_DISABLE_TIME_FUNCTIONS: ImGui defines its own localtime_r on Windows, which src/compat/win32/d3_posix.h
     # already has; it only stamps debug logs with it.

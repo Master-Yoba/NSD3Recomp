@@ -20,7 +20,8 @@ pages set the same things.
 
 | You want | Row | Page |
 |---|---|---|
-| Pick up legendaries, or every item, by walking over them | Pick up legendaries / Pick up everything | [Gameplay](mods/GAMEPLAY.md) |
+| Pick up legendaries, or every item, by walking over them | Pick up legendaries / Pick up everything | [Loot Filter](mods/LOOT-FILTER.md) |
+| A loot filter: pick up or salvage by rarity, a wishlist of legendaries with the stats you want | Loot Filter rows, the F10 menu's wishlist | [Loot Filter](mods/LOOT-FILTER.md) |
 | A bigger stash, without buying tabs | Bigger stash (5 tabs free, or 13 tabs as on PC) | [Gameplay](mods/GAMEPLAY.md) |
 | Every wing, pet, portrait frame and pennant | Unlock all cosmetics | [Gameplay](mods/GAMEPLAY.md) |
 | Every transmog appearance | Unlock all transmog | [Gameplay](mods/GAMEPLAY.md) |
@@ -84,7 +85,7 @@ Every row explains itself in the box below the list while it is chosen (issue #5
 
 | In the game | What's there |
 |---|---|
-| [Gameplay](mods/GAMEPLAY.md) | Run speed, experience, god mode and other cheats as switches, the camera, the mouse, the quality-of-life changes, loot rules, Challenge Rifts, unlocks and rewards, PvP, Deckard Cain's gems, the cube corruption and the hideout |
+| [Gameplay](mods/GAMEPLAY.md) | Run speed, experience, god mode and other cheats as switches, the camera, the mouse, the quality-of-life changes, loot rules (drops; pickup and salvage are on Loot Filter), Challenge Rifts, unlocks and rewards, PvP, Deckard Cain's gems, the cube corruption and the hideout |
 | [Looks](mods/LOOKS.md) | The picture filters, the Darkening of Tristram look, hiding buff transformations |
 | [World and Events](mods/WORLD-AND-EVENTS.md) | Seasons offline and their rotation, events, the world boss, season themes, the Mystic in story order |
 | [Classes](mods/CLASSES.md) | One page per class with mods of its own: [Crusader](mods/classes/CRUSADER.md) |
@@ -93,6 +94,7 @@ Every row explains itself in the box below the list while it is chosen (issue #5
 | [Accessibility](mods/ACCESSIBILITY.md) | No hit flash, the colour-blind filter |
 | [User Interface](mods/USER-INTERFACE.md) | Buff countdown, status, item labels, map overlay, menu wrap and the other HUD and menu rows |
 | [Auto-cast Skills](mods/AUTO-CAST-SKILLS.md) | Skills that cast by themselves |
+| [Loot Filter](mods/LOOT-FILTER.md) | Pick up or salvage by rarity, the wishlist, auto pickup, Auto salvage and `salvage.txt` filters |
 | [Experimental](mods/EXPERIMENTAL.md) | Unfinished mods, such as the classless hero |
 | [Scripts](mods/SCRIPTS.md) | Your own mods as Lua scripts, loaded while the game runs, with examples |
 | [Options > Video and Multiplayer](mods/VIDEO-AND-MULTIPLAYER.md) | The PC's display settings, upscaling and anti-aliasing, button prompts, text size, LAN play (the game's own Options pages) |
