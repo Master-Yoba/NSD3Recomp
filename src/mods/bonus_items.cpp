@@ -23,6 +23,13 @@
 // as the other console's treasure class lists them: to the same place, once per hero (the
 // entry's licence bit), and not to seasonal heroes where the entry says so. An item the data
 // lacks is skipped.
+//
+// The amiibo Legendary Portal Device's row and actor are in the PS4's data, but the files that
+// make it work (its scan portal, powers and tutorial) are not, unless setup added the Switch-only
+// content from the player's Switch copy (--switch-extras, tools/switch/switchextras.py, issue
+// 345). Without them PS4 data holds the device back; the rest of the Switch bonus comes as usual.
+// Once the files are there, the device comes on the hero's next join, once: a bit of the hero's
+// accepted-licence bits no licence uses (kLateItemBit) records it.
 #include "X/Common/Console/ConsoleLicenses.h"
 #include "X/Common/ActorCommonData.h"
 #include "X/Common/ActorInventory.h"
@@ -34,6 +41,7 @@
 #include "X/Common/WorldPlace.h"
 #include "X/Common/Attributes/FastAttribConstantsSwig.h"
 #include "X/Common/Definitions/TreasureClassDefinition.h"
+#include "X/Common/SNO/SNOFiles.h"
 #include "X/Server/SCosmeticItems.h"
 #include "X/Server/Loot/Loot.h"
 
@@ -58,11 +66,13 @@ static const uint32_t kBonusLicenses =
 
 // The other console's treasure classes, as 2.7.7's data has them: each gives every item listed,
 // one of each, with no affixes beyond the item's own. A promo item marked account bound in the
-// treasure class is given account bound.
+// treasure class is given account bound. An item naming an actor is given only once that actor
+// is in the data.
 struct BonusItem
 {
     const char * szName;
     BOOL bAccountBound;
+    const char * szNeedsActor;
 };
 
 struct BonusTreasureClass
@@ -78,10 +88,19 @@ static const BonusTreasureClass kBonusTreasureClasses[] = {
                                {"Amulet_ps3_promo", FALSE}, {"Ring_ps3_promo", FALSE}}},
     {"Console_SonyPromoItems", {{"X1_PromoTransmogPlan_03", FALSE}}},
     // Switch (PS4 data has none of these).
-    {"Console_SwitchBonusItems", {{"AmiiboPortalDevice", FALSE}, {"NX_Transmog_01", FALSE}, {"Cosmetic_Pet_Chicken", FALSE},
+    {"Console_SwitchBonusItems", {{"AmiiboPortalDevice", FALSE, "Amiibo_Scan_Portal"}, {"NX_Transmog_01", FALSE}, {"Cosmetic_Pet_Chicken", FALSE},
                                   {"P7_Cosmetic_Wings_Promo", FALSE}, {"Cosmetic_PortraitFrame_Triforce", FALSE}}},
     {"Console_SwitchPromoAmulet", {{"Unique_Neck_Promo_01_NX1", TRUE}}},
 };
+
+// The hero's accepted-licence bit that records the held-back item (the Portal Device) as given.
+// Licences use bits 0 to 29.
+static const uint64 kLateItemBit = uint64(1) << 63;
+
+static BOOL sItemReady(const BonusItem & tItem)
+{
+    return !tItem.szNeedsActor || SNOFileLookupGUID(ACTOR_SNO, tItem.szNeedsActor) != SNO_NONE;
+}
 
 // Gives one item as LootGiveTreasureToPlayer (X/Server/Loot/Loot.cpp) gives a treasure class's.
 static BOOL sGiveBonusItem(const LooteeInfo & tLootee, Player & tPlayer, ActorCommonData & tACDPlayer, const BonusItem & tItem, BOOL bSendToStash)
@@ -150,16 +169,43 @@ BOOL D3ModBonusItemsWithoutTreasureClass(Player & tPlayer, ActorCommonData & tAC
         return FALSE;
     }
     const uint64 uBit = uint64(1) << nLicense;
-    if (!bLicensed || (bExcludeSeasonal && GameIsSeasonal()) || (tPlayer.uAcceptedLicenseBitsHero & uBit))
+    if (!bLicensed || (bExcludeSeasonal && GameIsSeasonal()))
     {
+        return TRUE;
+    }
+    if (tPlayer.uAcceptedLicenseBitsHero & uBit)
+    {
+        // Given before: only a held-back item whose files have arrived since.
+        for (const BonusItem & tItem : ptClass->arItems)
+        {
+            if (tItem.szName && tItem.szNeedsActor && !(tPlayer.uAcceptedLicenseBitsHero & kLateItemBit) && sItemReady(tItem) &&
+                sGiveBonusItem(tLootee, tPlayer, tACDPlayer, tItem, bSendToStash))
+            {
+                tPlayer.uAcceptedLicenseBitsHero |= kLateItemBit;
+                fprintf(stderr, "bonus items: %s given (its files are here now)\n", tItem.szName);
+            }
+        }
         return TRUE;
     }
     int32 nGiven = 0;
     for (const BonusItem & tItem : ptClass->arItems)
     {
-        if (tItem.szName && sGiveBonusItem(tLootee, tPlayer, tACDPlayer, tItem, bSendToStash))
+        if (!tItem.szName)
+        {
+            continue;
+        }
+        if (!sItemReady(tItem))
+        {
+            fprintf(stderr, "bonus items: %s held back until this data has %s (setup's Switch-only content)\n", tItem.szName, tItem.szNeedsActor);
+            continue;
+        }
+        if (sGiveBonusItem(tLootee, tPlayer, tACDPlayer, tItem, bSendToStash))
         {
             ++nGiven;
+            if (tItem.szNeedsActor)
+            {
+                tPlayer.uAcceptedLicenseBitsHero |= kLateItemBit;
+            }
         }
     }
     tPlayer.uAcceptedLicenseBitsHero |= uBit;
