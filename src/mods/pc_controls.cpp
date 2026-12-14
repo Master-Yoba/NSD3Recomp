@@ -44,6 +44,7 @@
 extern "C" int d3_keys_text(int row, char * out, int size);     // src/host/window.h
 int D3ModControlsButton(int nController, int nWhat, int nDefault);  // src/mods/controls.cpp
 const char * D3ModMouseBindWord(int nButton);                   // src/mods/mouse.cpp
+bool D3ModIconsHaveMouse();                                     // src/mods/controller_icons.cpp
 namespace UIMap { BOOL IsOpen(); }                              // X/Client/UserInterface/Interface/UIMap.cpp
 namespace Console { namespace Screens {                         // X/Client/UserInterface/Console/ConsoleScreenManager.cpp
 BOOL IsScreenManagerValid(); BOOL IsScreenSetOpen(); BOOL IsModalDialogVisible(); void UpdateButtonLegendText(); } }
@@ -215,6 +216,13 @@ static bool PadLabel(int nPad, CRefString & sLabel)
         const bool bAttack = strcmp(szBind, "attack") == 0, bSkill6 = strcmp(szBind, "skill6") == 0;
         if ((bAttack && nPad == sgnPads[PC_PRIMARY]) || (bSkill6 && nPad == sgnPads[PC_SKILL6]))
         {
+            // The left and right buttons as pictures where the button sheets got them
+            // (src/mods/controller_icons.cpp), smaller than a pad button's.
+            if ((m == 0 || m == 2) && D3ModIconsHaveMouse())
+            {
+                sLabel = m == 0 ? "{icon:lmb,0.7}" : "{icon:rmb,0.7}";
+                return true;
+            }
             sLabel = kMouse[m];
             return true;
         }

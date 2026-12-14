@@ -792,6 +792,14 @@ bool ConsoleSheet(SNO sno)
            (sno == s.snoPs4 || sno == s.snoXb1 || sno == s.snoXbox);
 }
 
+// The mouse pictures painted for PC-style controls (PaintMouse, below).
+struct MouseFrames
+{
+    std::atomic<SNO> sno{SNO_NONE};
+    std::atomic<int32> nLeft{-1}, nRight{-1};
+};
+MouseFrames gMouse;
+
 // A sheet's pictures by name: name hash -> frame. Empty until the sheet could be read.
 const std::unordered_map<uint32_t, int32> & SheetFrames(SNO sno)
 {
@@ -1049,6 +1057,12 @@ bool D3ModIconsImage(int eCollection, uint32 hImage, ImageTextureFrame & tFrame)
     if (eCollection != 2 /* IMAGE_COLLECTION_UI */)
     {
         return false;
+    }
+    if (gMouse.sno != SNO_NONE && (hImage == NameHash("lmb") || hImage == NameHash("rmb")))
+    {
+        tFrame.snoTexture = gMouse.sno;
+        tFrame.nFrame = hImage == NameHash("lmb") ? gMouse.nLeft : gMouse.nRight;
+        return true;
     }
     const int scheme = d3_controller_scheme();
     const ConsoleSheets & s = Sheets();
@@ -1336,6 +1350,131 @@ bool PaintWorldPrompt(const TextureDefinition * pdef, void * pTexels, uint32 dwS
 
 }  // namespace
 
+// ---------------------------------------------------------------------------------------
+// Mouse pictures for PC-style controls (src/mods/pc_controls.cpp, issue 116): no sheet has one,
+// so with that mod on as the sheets load, two pictures no prompt shows then are painted over
+// with a mouse whose left or right button is lit, and the names lmb and rmb ({icon:lmb}, as the
+// PC game's own text names them) are pointed at them. From the PS4's data that is the Xbox One
+// sheet, which only the Xbox scheme uses; from the Switch's, its own sheet's stick-click
+// pictures, which no prompt of the game shows with PC-style controls.
+namespace {
+
+void DrawMouse(Canvas & c, bool bRight)
+{
+    const float cx = c.w / 2.0f, cy = c.h / 2.0f, s = std::min(c.w, c.h) / 64.0f;
+    const Color grayTop = Rgb(116, 116, 120), grayBottom = Rgb(44, 44, 48);
+    const Color lit = Rgb(236, 168, 52), white = Rgb(236, 236, 236);
+    // The body, then the lit button over its top half on one side.
+    DrawPanel(c, cx - 17 * s, cy - 27 * s, cx + 17 * s, cy + 27 * s, 16 * s, 15 * s, grayTop, grayBottom);
+    if (bRight)
+    {
+        DrawPanel(c, cx + 1.5f * s, cy - 24.5f * s, cx + 14.5f * s, cy - 5 * s, 12 * s, 2 * s, lit, Rgb(204, 120, 28));
+    }
+    else
+    {
+        DrawPanel(c, cx - 14.5f * s, cy - 24.5f * s, cx - 1.5f * s, cy - 5 * s, 12 * s, 2 * s, lit, Rgb(204, 120, 28));
+    }
+    Strokes t;
+    t.Line({cx, cy - 26 * s, cx, cy - 4 * s});
+    t.Line({cx - 16 * s, cy - 4 * s, cx + 16 * s, cy - 4 * s});
+    DrawStrokes(c, t, 1.6f * s, white, 0.8f);
+}
+
+// The two pictures painted over, by name: the first pair the sheet has.
+bool MouseFramesIn(const TextureDefinition * pdef, int32 & nLeft, int32 & nRight)
+{
+    static const char * const kPairs[][2] = {{"l3", "r3"}, {"l4", "r4"}, {"l_stick_click", "r_stick_click"}};
+    for (const auto & pair : kPairs)
+    {
+        nLeft = nRight = -1;
+        for (uint32 i = 0; i < pdef->dwFrameCount; i++)
+        {
+            const uint32_t h = (uint32_t)pdef->ptFrame[i].hImageHandle;
+            nLeft = h == NameHash(pair[0]) ? (int32)i : nLeft;
+            nRight = h == NameHash(pair[1]) ? (int32)i : nRight;
+        }
+        if (nLeft >= 0 && nRight >= 0)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+void PaintMouse(const TextureDefinition * pdef, void * pTexels, uint32 dwSize)
+{
+    if (!pdef || !pTexels || !pdef->ptFrame || !d3_mod_on("pc_controls"))
+    {
+        return;
+    }
+    const SNO sno = pdef->tHeader.snoHandle;
+    const ConsoleSheets & s = Sheets();
+    const bool dxt = pdef->eTexFormat == TEXTUREFORMAT_DXT5;
+    if (!dxt)
+    {
+        return;
+    }
+    if (s.snoPs4 != SNO_NONE ? sno != s.snoXb1 : (sno == SNO_NONE || ConsoleSheet(sno)))
+    {
+        return;
+    }
+    if (s.snoPs4 == SNO_NONE)
+    {
+        // From the Switch's data: its button sheet, known by its frames (see D3ModIconsData).
+        static const std::vector<Frame> kFrames = Frames();
+        int nFound = 0;
+        for (uint32 i = 0; i < pdef->dwFrameCount && nFound < 2; i++)
+        {
+            for (const Frame & f : kFrames)
+            {
+                nFound += (uint32_t)pdef->ptFrame[i].hImageHandle == f.hash;
+            }
+        }
+        if (nFound < 2)
+        {
+            return;
+        }
+    }
+    int32 nLeft = -1, nRight = -1;
+    if (!MouseFramesIn(pdef, nLeft, nRight))
+    {
+        fprintf(stderr, "controller icons: no spare pictures for the mouse in sheet %d; LMB and RMB stay as text\n", (int)sno);
+        return;
+    }
+    const int width = (int)pdef->dwWidth, height = (int)pdef->dwHeight;
+    const Layout layout(width, height, true);
+    if (layout.Size() > dwSize)
+    {
+        return;
+    }
+    for (int k = 0; k < 2; k++)
+    {
+        const TexFrame & t = pdef->ptFrame[k == 0 ? nLeft : nRight];
+        const int x0 = (int)lroundf(t.flU0 * width), y0 = (int)lroundf(t.flV0 * height);
+        const int x1 = (int)lroundf(t.flU1 * width), y1 = (int)lroundf(t.flV1 * height);
+        if (x1 <= x0 || y1 <= y0 || x0 < 0 || y0 < 0 || x1 > width || y1 > height || x1 - x0 > 256 || y1 - y0 > 256)
+        {
+            return;
+        }
+        Canvas c(x1 - x0, y1 - y0);
+        DrawMouse(c, k == 1);
+        PaintFrame((uint8_t *)pTexels, layout, width, height, x0, y0, x1, y1, c);
+    }
+    gMouse.nLeft = nLeft;
+    gMouse.nRight = nRight;
+    gMouse.sno = sno;
+    fprintf(stderr, "controller icons: mouse pictures for PC-style controls (sheet %d, pictures %d and %d)\n", (int)sno, (int)nLeft,
+            (int)nRight);
+}
+
+}  // namespace
+
+// For src/mods/pc_controls.cpp: whether {icon:lmb} and {icon:rmb} have pictures.
+bool D3ModIconsHaveMouse()
+{
+    return gMouse.sno != SNO_NONE;
+}
+
 // Called around each texture's GFXNX64NVN::LoadAllMipLevels (TextureDefinition.cpp).
 void D3ModIconsBegin(const TextureDefinition * pdef)
 {
@@ -1350,6 +1489,7 @@ void D3ModIconsData(void * pTexels, uint32 dwSize)
     void D3ModSteedTexture(const TextureDefinition *, void *, uint32);  // src/mods/steed.cpp
     D3ModSteedTexture(pdef, pTexels, dwSize);
     CaptureXb1Sheet(pdef, (const uint8_t *)pTexels, dwSize);
+    PaintMouse(pdef, pTexels, dwSize);
     const int scheme = d3_controller_scheme();
     if (pdef && pTexels && Sheets().snoPs4 != SNO_NONE && PaintWorldPrompt(pdef, pTexels, dwSize, scheme))
     {
