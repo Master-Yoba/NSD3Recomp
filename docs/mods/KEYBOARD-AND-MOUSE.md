@@ -44,13 +44,19 @@ controller: while it is on, the HUD stays PC-style whatever a controller does.
   Paragon, Follower, Quests) goes to that screen; a left click on an item selects it and a
   right click acts on it (equip, buy, craft: what A does). The hints at the bottom name the keys
   (**[Enter]**, **[Esc]**, or a key you gave that button's row; the others keep the
-  controller's picture), and a click on a hint does it.
-- HUD: the skill bar shows the skills in the PC's order, 1 2 3 4 LMB RMB, with each key's name
+  controller's picture), and a click on a hint does it. Dialogs, pop-ups and other text name
+  the keys the same way. On long lists such as the game menu, the mouse wheel scrolls, and a
+  click on the list's scroll arrows moves it a row.
+- HUD: the skill bar shows the skills in the PC's order, 1 2 3 4 then the left and right mouse
+  buttons (a small mouse with that button lit), with each key's name
   small on the slot's bottom edge (the console bar sits on the screen's edge, so there is no
   room under it), Q on the potion, and the same names on the Skills screen. With two or more
   local players the console's order comes back.
 
-Not yet like the PC game: hints for buttons with no key keep the controller's picture, other
-prompts (dialogs) still show controller buttons, the game menu is still moved through like a
-controller menu, there is no drag and drop, and LMB/RMB are text rather than mouse pictures. `src/mods/pc_controls.cpp`, `src/host/keys.cpp`
+The mouse pictures are painted into the game's button pictures as they load, so they need the
+mod on when the game starts; turned on later, the bar shows LMB and RMB as text until the next
+start.
+
+Not yet like the PC game: hints for buttons with no key (such as View My Party, or the
+Challenges tabs) keep the controller's picture, and there is no drag and drop. `src/mods/pc_controls.cpp`, `src/host/keys.cpp`
 (`kPcKeys`), `src/mods/mouse.cpp`.

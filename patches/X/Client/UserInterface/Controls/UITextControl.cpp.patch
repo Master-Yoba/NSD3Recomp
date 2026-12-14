@@ -10,3 +10,26 @@
 @@ replace
     ptTextControlGlobals->tStringAllocator.Initialize(STRING_ALLOCATOR_BLOCK_SIZE, STRING_ALLOCATOR_BLOCK_COUNT, NULL); gnFontBoost = d3_mod_start_int("text_size", 0); if (gnFontBoost < 0 || gnFontBoost > 8) gnFontBoost = 0;
 @@ end
+
+# PC-style controls (src/mods/pc_controls.cpp, issue 116): controller button pictures in a text
+# ({icon:button1} in dialogs, pop-ups and hints) are shown as the keys, as the button legend
+# does ([Enter], [Esc], the key given to that button). Before the "same text" check, so an
+# unchanged text is still left alone.
+@@ patch mod
+@@ find
+void UIText::SetText(
+    LPCSTR szNewText,
+    const BOOL fDisallowUpcalls)
+{
+@@ replace
+bool D3ModPcIconText(const char * szText, CRefString & sOut);  // src/mods/pc_controls.cpp
+void UIText::SetText(
+    LPCSTR szNewText,
+    const BOOL fDisallowUpcalls)
+{
+    CRefString sD3PcText;
+    if (D3ModPcIconText(szNewText, sD3PcText))
+    {
+        szNewText = sD3PcText.str();
+    }
+@@ end
