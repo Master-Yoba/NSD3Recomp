@@ -43,15 +43,16 @@ namespace SoundManager { BOOL IsInitialized(); } float CutsceneAudioBuffered(Cut
 @@ end
 
 # Subtitle look (Mods: Accessibility; Diablo IV's subtitle size, colour and background): the
-# film subtitles can be drawn larger (subtitle_size large = 1.3x, huge = 1.6x of the game's 19),
+# film subtitles can be drawn larger (subtitle_size large = 1.3x, huge = 1.6x; scaled, since the
+# subtitle font has no bigger point sizes and a bigger size falls back to 19),
 # in yellow (subtitle_color yellow) and over a dark box (subtitle_background on), so they stay
 # readable over bright scenes. Quest dialogue bubbles follow the size and colour
 # (UIChatBalloons.cpp.patch).
 @@ patch mod
 @@ find
-                    const uint32 dwFontSize = 19;
+                    TextRenderProperties tProps(GlobalSNOGet(GLOBALSNO_FONT_SCRIPT), dwFontSize, 1.0f, 1.0f);
 @@ replace
-                    uint32 D3ModSubtitleFontSize(uint32); const uint32 dwFontSize = D3ModSubtitleFontSize(19);
+                    float D3ModSubtitleScale(); TextRenderProperties tProps(GlobalSNOGet(GLOBALSNO_FONT_SCRIPT), dwFontSize, D3ModSubtitleScale(), 1.0f);
 @@ end
 
 @@ patch mod
@@ -62,11 +63,14 @@ namespace SoundManager { BOOL IsInitialized(); } float CutsceneAudioBuffered(Cut
                     {
                         Vector2D vecSizeUIC;
                         FontStringGetRenderedSizeUIC(tProps, tTxtSubtitle.GetText(), vecSizeUIC);
-                        const float flPad = (float)dwFontSize * 0.5f;
+                        const float flPad = (float)dwFontSize * D3ModSubtitleScale() * 0.5f;
                         Rect2D rectBox(vecUIC.x - vecSizeUIC.x * 0.5f - flPad, vecUIC.y - vecSizeUIC.y * 0.5f - flPad * 0.5f,
                                        vecUIC.x + vecSizeUIC.x * 0.5f + flPad, vecUIC.y + vecSizeUIC.y * 0.5f + flPad * 0.5f);
+                        void ConvertUICToPixels(const Rect2D &, Rect2D &);
+                        Rect2D rectBoxPixels;
+                        ConvertUICToPixels(rectBox, rectBoxPixels);    // drawn in pixels, worked out in UI units
                         if (vecSizeUIC.x > 0.0f)
-                            GfxRectDrawDeferred(rectBox, RGBAColor(0, 0, 0, 170), 0.00005f, RENDERLAYER_INVALID, TRUE);
+                            GfxRectDrawDeferred(rectBoxPixels, RGBAColor(0, 0, 0, 170), 0.00005f, RENDERLAYER_INVALID, TRUE);
                     }
                     FontStringDrawCenteredUIC(tProps, tTxtSubtitle.GetText(), vecUIC, d3_mod_has("subtitle_color", "yellow") ? crgbaYellow : crgbaWhite, &crgbaBlack, cflZSubtitles, RENDERLAYER_INVALID, TRUE);
 @@ end
