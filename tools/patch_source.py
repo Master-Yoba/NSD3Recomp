@@ -8,7 +8,8 @@ fails loudly when the decomp's text has moved on instead of silently doing nothi
 
     patch_source.py <source> <output> --replace OLD NEW [--replace OLD NEW ...] [--append LINE ...]
 
-Use @D3_PATCH_NEWLINE@ for newlines in replacements passed through CMake/Ninja.
+Use @D3_PATCH_NEWLINE@ for newlines in replacements and appended lines passed through
+CMake/Ninja.
 
 --append adds a line after the end of the file (an #include of a mod's own code, say),
 so the original's lines keep their numbers.
@@ -53,7 +54,7 @@ def main():
             sys.exit(f"{args.source}: expected exactly one '{old}', found {text.count(old)}")
         text = text.replace(old, new)
     for line in args.append:
-        text += ("" if text.endswith("\n") else "\n") + line + "\n"
+        text += ("" if text.endswith("\n") else "\n") + line.replace("@D3_PATCH_NEWLINE@", "\n") + "\n"
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(f"// A patched copy of {args.source.name}, made by tools/patch_source.py. Do not edit.\n" + text)
 
