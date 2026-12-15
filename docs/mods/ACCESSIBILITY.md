@@ -55,3 +55,8 @@ Options brought over from Diablo IV's accessibility settings:
   the next, so the button needn't be held. Works for the controller and for keys bound to
   pad buttons. Opening a menu, pausing, a cutscene, death or leaving the game lets go.
   `src/mods/channel_toggle.inc`. It changes at once.
+- **Loot ping** (setting `loot_ping`: `off`, `legendary`, `rare` or `magic`): every two seconds
+  the best item lying on screen of that quality or better (set items count as legendary) plays
+  its drop sound again from where it lies, so it can be found by ear; with headphones the sound
+  says which side it is on. The game already plays each item's drop sound once as it lands.
+  It changes at once.
