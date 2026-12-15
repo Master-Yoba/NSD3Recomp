@@ -155,12 +155,13 @@ void Row(const char * name, const std::string & value)
     ImGui::TextUnformatted(value.c_str());
 }
 
-// The width of the number columns, the same in tables alike so they line up: room for
-// "1,234,567,890" or "12 (34.5%)", or a share of the width in a small window so the names keep
-// the rest. share: of the table's width, for each number column.
-float NumberWidth(float share)
+// The width of the number columns: the same in every table so they line up, with room for
+// "1,234,567,890" or "12 (34.5%)". In a small window 0: each column as wide as its own numbers,
+// so the names keep the rest.
+float NumberWidth()
 {
-    return std::min(ImGui::GetFontSize() * 9.0f, ImGui::GetContentRegionAvail().x * share);
+    const float width = ImGui::GetFontSize() * 9.0f;
+    return width <= ImGui::GetContentRegionAvail().x * 0.25f ? width : 0.0f;
 }
 
 bool BeginRows(const char * id)
@@ -170,7 +171,7 @@ bool BeginRows(const char * id)
         return false;
     }
     ImGui::TableSetupColumn("name", ImGuiTableColumnFlags_WidthStretch);
-    ImGui::TableSetupColumn("value", ImGuiTableColumnFlags_WidthFixed, NumberWidth(0.4f));
+    ImGui::TableSetupColumn("value", ImGuiTableColumnFlags_WidthFixed, NumberWidth());
     return true;
 }
 
@@ -227,7 +228,7 @@ void List(const char * id, const std::vector<Entry> & entries, const char * name
         return;
     }
     ImGui::TableSetupColumn(nameColumn, ImGuiTableColumnFlags_WidthStretch);
-    const float width = NumberWidth(secondColumn ? 0.27f : 0.4f);
+    const float width = NumberWidth();
     ImGui::TableSetupColumn(countColumn, ImGuiTableColumnFlags_WidthFixed, width);
     if (secondColumn) ImGui::TableSetupColumn(secondColumn, ImGuiTableColumnFlags_WidthFixed, width);
     ImGui::TableHeadersRow();
