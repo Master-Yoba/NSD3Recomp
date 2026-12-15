@@ -7,7 +7,34 @@ own computer from their Switch copy; iOS is sideload only and will never be on t
 as it is.
 
 
-## Latest release: v0.4.62
+## Latest release: v0.4.63
+
+Released on 2026-12-15. New since v0.4.62:
+
+- **Fix: broken outlines with Vulkan and MSAA**
+  ([#427](https://github.com/loremipsum1077/NSD3Recomp/pull/427), for
+  [#425](https://github.com/loremipsum1077/NSD3Recomp/issues/425)). With MSAA on, the red outline
+  round a targeted monster and the white one round the hero broke up along the model's triangles.
+  They follow the silhouette again.
+- **Shorter freezes when changing areas**
+  ([#423](https://github.com/loremipsum1077/NSD3Recomp/pull/423) and
+  [#424](https://github.com/loremipsum1077/NSD3Recomp/pull/424), for
+  [#422](https://github.com/loremipsum1077/NSD3Recomp/issues/422)). The game's archive reader no
+  longer reads an extra 64 KB ahead after each file it loads (most of those reads were never
+  used), and the loose-files read-ahead looks up each file's path once instead of every
+  millisecond. Biggest gains on slow drives (arriving in town: 3.3 s down to 2.4 s with a slow
+  drive in our tests) and on CPUs where the path lookup was costly.
+- **Light shadows (Vulkan, Metal)**
+  ([#426](https://github.com/loremipsum1077/NSD3Recomp/pull/426)). New Options > Video row, off
+  by default: subtle, medium or strong. Torches, candles, lanterns and the hero's own light cast
+  short shadows; in the original only the sun does. Spell effects and the HUD are never
+  darkened.
+- **Spell glow (Vulkan, Metal)**
+  ([#428](https://github.com/loremipsum1077/NSD3Recomp/pull/428)). New Options > Video row, off
+  by default: subtle, normal or strong. Spell effects, fire, lightning and lanterns light up the
+  ground, walls and monsters round them. Works together with Light shadows.
+
+## v0.4.62
 
 Released on 2026-12-14. New since v0.4.61:
 
@@ -1629,7 +1656,7 @@ passes on a clean checkout, not before. Last reviewed 2026-12-05.
 | 5 | In game | Create a hero, enter the first area, move and fight | Done: campaign played into Act V, Adventure Mode and rifts work |
 | 6 | Sound | Music, effects and voice play | Done, with reverb and effects; no voice priorities |
 | 7 | Keeps progress | Saves and settings survive a restart | Done |
-| 8 | Release quality | A full act played without a crash; packaged for players | In progress: releases for every system, installable from RecompLauncher; v0.4.62 released |
+| 8 | Release quality | A full act played without a crash; packaged for players | In progress: releases for every system, installable from RecompLauncher; v0.4.63 released |
 | 9 | More platforms | Linux, then Windows, then phones and tablets | In progress: Windows plays; Linux and the Steam Deck draw in a container, not yet played on real hardware (the Linux setup in v0.4.2 and v0.4.3 was broken, [#27](https://github.com/loremipsum1077/NSD3Recomp/issues/27), fixed in v0.4.4); Android (beta) reaches hero creation in the emulator; iOS (beta, sideload only) runs on an iPhone 18 Pro |
 
 ## 0. Foundations
