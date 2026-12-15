@@ -136,3 +136,15 @@ void CGameInitializeGame(const GameParams & tParams) {
     sDrawRenderLayer(dispListMain, RENDERLAYER_BLOOM, FALSE);
     { void D3ModSpellGlowCapture(RWindow &, const IRect2D &); D3ModSpellGlowCapture(tRWindow, rectRender); }
 @@ end
+
+# hdr (setting, at the next start, off unless set): with the scene drawn in 16-bit float colour
+# (RWindow.cpp.patch), bright light can go past white; it is eased back under white here, once
+# the scene and its outlines are drawn and before FXAA, the copy to the screen and the HUD
+# (src/mods/light_shadows.cpp D3ModToneMap).
+@@ patch mod
+@@ find
+        SNO snoFXAAResult = PostFXFSAA(tRWindow, rectViewport3D);
+@@ replace
+        { void D3ModToneMap(RWindow &, const IRect2D &); D3ModToneMap(tRWindow, rectViewport3D); }
+        SNO snoFXAAResult = PostFXFSAA(tRWindow, rectViewport3D);
+@@ end
