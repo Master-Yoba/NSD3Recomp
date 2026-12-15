@@ -6193,6 +6193,36 @@ extern "C" void d3_light_shadows(const void * shadows)
 
 // The light fog (src/mods/light_shadows.cpp d3_light_fog): once the see-through layers are drawn,
 // the air round the lights glows, added to the scene (and its multisampled picture, with MSAA).
+// The HDR tone map (src/mods/light_shadows.cpp D3ModToneMap, setting hdr): once the scene and its
+// outlines are drawn, before FXAA and the copy to the screen. `tone`: width, height (ints), knee.
+extern "C" void d3_tone_map(const void * tone)
+{
+    std::lock_guard<std::recursive_mutex> lock(g_lock);
+    Image * color = ImageOf(g_color);
+    if (!g_post || !tone || !color || !color->attachView || color->isDepth)
+    {
+        return;
+    }
+    struct Tone { int width, height; float knee; };
+    const Tone & t = *static_cast<const Tone *>(tone);
+    static bool s_logged;
+    if (!s_logged)
+    {
+        s_logged = true;
+        fprintf(stderr, "tone map: scene %dx%d format %d\n", color->width, color->height, static_cast<int>(color->format));
+    }
+    const bool msaa = MsaaCurrent(color) && color->msaa->attachView;
+    FlushClears();
+    const d3post::Source scene = {color->image, color->attachView, color->format, color->width, color->height};
+    Checkpoint(FrameCmd(), "the tone map");
+    if (d3post::DrawToneMap(FrameCmd(), scene, color->attachView, t.width, t.height, t.knee, msaa ? color->msaa->attachView : VK_NULL_HANDLE,
+                            msaa ? static_cast<VkSampleCountFlagBits>(color->msaaSamples) : VK_SAMPLE_COUNT_1_BIT) &&
+        !msaa)
+    {
+        color->msaaFresh = false;
+    }
+}
+
 extern "C" void d3_light_fog(const void * fog)
 {
     std::lock_guard<std::recursive_mutex> lock(g_lock);
@@ -6252,7 +6282,7 @@ extern "C" void d3_set_upscale(int) {}      // MetalFX's setting; FSR 1 has its 
 // What the Options menu offers with this renderer (src/mods/mod_rows.h): the picture filters
 // (1) and the Vulkan passes, FSR 1, RCAS and MSAA (4); not MetalFX or the Metal sharpen (2).
 // 8: FSR 3 (src/mods/fsr3.cpp draws the 3D picture smaller and calls d3_fsr3_upscale).
-extern "C" int d3_renderer_filters(void) { return (g_post ? 1 | 4 | 64 | 128 | 256 : 0) | (g_fsr3 ? 8 : 0) | 16; }  // 16: d3_gpu_frame_us; 64: d3_light_shadows; 128: d3_spell_glow; 256: d3_light_fog
+extern "C" int d3_renderer_filters(void) { return (g_post ? 1 | 4 | 64 | 128 | 256 | 512 : 0) | (g_fsr3 ? 8 : 0) | 16; }  // 16: d3_gpu_frame_us; 64: d3_light_shadows; 128: d3_spell_glow; 256: d3_light_fog; 512: d3_tone_map
 
 // The GPU's time for the last finished frame in microseconds (from the frame's timestamp
 // queries), or -1 before the first or where the GPU has no timestamps: the game's dynamic

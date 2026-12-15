@@ -4000,6 +4000,20 @@ const char * kGlowSource =
     "    }\n"
     "    float3 add = sum * (0.075 * p.size.z);\n"
     "    return float4(0.2 * (1.0 - exp(-add / 0.2)), 0.0);\n"   // at most about 0.2 added
+    "}\n"
+    // The HDR tone map (d3_tone_map; Vulkan's post/tone.frag, keep in step): above the knee, the
+    // brightest channel eases towards white, hue kept. T: width, height, knee, unused.
+    "struct T { float4 size; };\n"
+    "fragment float4 tone_fragment(V v [[stage_in]], texture2d<float> source [[texture(0)]], constant T & p [[buffer(0)]]) {\n"
+    "    float4 c = source.read(uint2(v.position.xy));\n"
+    "    float3 rgb = max(c.rgb, float3(0.0));\n"
+    "    float m = max(rgb.r, max(rgb.g, rgb.b));\n"
+    "    float knee = p.size.z;\n"
+    "    if (m > knee) {\n"
+    "        float room = 1.0 - knee;\n"
+    "        rgb *= (knee + room * (1.0 - exp(-(m - knee) / room))) / m;\n"
+    "    }\n"
+    "    return float4(rgb, c.a);\n"
     "}\n";
 
 id<MTLLibrary> g_glowLibrary;
@@ -4212,6 +4226,57 @@ void LightFog(const D3LightShadows & s)
         GlowPass(addMsaa, msaa, true, w, h, depthCopy, depthCopy, nil, &gpu, sizeof gpu);
     }
     GlowPass(add, color, true, w, h, depthCopy, depthCopy, nil, &gpu, sizeof gpu);
+    if (!msaa)
+    {
+        g_color->msaaFresh = false;
+    }
+}
+
+// The HDR tone map (src/mods/light_shadows.cpp D3ModToneMap, setting hdr): once the scene and its
+// outlines are drawn, before FXAA and the copy to the screen. Shared with light_shadows.cpp.
+struct D3ToneMap
+{
+    int width, height;
+    float knee;
+};
+id<MTLTexture> g_toneCopy;
+
+void ToneMap(const D3ToneMap & t)
+{
+    id<MTLTexture> color = Metal(g_color);
+    if (!color || t.width <= 0 || t.height <= 0)
+    {
+        return;
+    }
+    const NSUInteger w = static_cast<NSUInteger>(t.width) < color.width ? static_cast<NSUInteger>(t.width) : color.width;
+    const NSUInteger h = static_cast<NSUInteger>(t.height) < color.height ? static_cast<NSUInteger>(t.height) : color.height;
+    static bool logged;
+    if (!logged)
+    {
+        logged = true;
+        fprintf(stderr, "tone map: scene %lux%lu format %lu\n", static_cast<unsigned long>(color.width), static_cast<unsigned long>(color.height),
+                static_cast<unsigned long>(color.pixelFormat));
+    }
+    id<MTLTexture> msaa = MsaaCurrent(g_color) ? (__bridge id<MTLTexture>)g_color->msaa : nil;
+    id<MTLRenderPipelineState> draw = GlowPipeline(@"tone_fragment", color.pixelFormat, 1, false);
+    id<MTLRenderPipelineState> drawMsaa = msaa ? GlowPipeline(@"tone_fragment", msaa.pixelFormat, msaa.sampleCount, false) : nil;
+    if (!draw || (msaa && !drawMsaa))
+    {
+        return;
+    }
+    FlushClears();                                          // ends the game's pass (resolving any MSAA)
+    g_toneCopy = GlowTexture(g_toneCopy, color.pixelFormat, color.width, color.height, MTLTextureUsageShaderRead);
+    id<MTLBlitCommandEncoder> blit = [Commands() blitCommandEncoder];
+    [blit copyFromTexture:color sourceSlice:0 sourceLevel:0 sourceOrigin:MTLOriginMake(0, 0, 0) sourceSize:MTLSizeMake(w, h, 1)
+                toTexture:g_toneCopy destinationSlice:0 destinationLevel:0 destinationOrigin:MTLOriginMake(0, 0, 0)];
+    [blit endEncoding];
+    const float gpu[4] = {static_cast<float>(w), static_cast<float>(h), t.knee, 0};
+    if (msaa)
+    {
+        // Every sample gets the resolved, tone-mapped colour, so a later resolve gives the same picture.
+        GlowPass(drawMsaa, msaa, true, w, h, g_toneCopy, nil, nil, gpu, sizeof gpu);
+    }
+    GlowPass(draw, color, true, w, h, g_toneCopy, nil, nil, gpu, sizeof gpu);
     if (!msaa)
     {
         g_color->msaaFresh = false;
@@ -5274,6 +5339,17 @@ extern "C" void d3_light_shadows(const D3LightShadows * shadows)
     }
 }
 
+extern "C" void d3_tone_map(const D3ToneMap * tone)
+{
+    @autoreleasepool
+    {
+        if (tone)
+        {
+            ToneMap(*tone);
+        }
+    }
+}
+
 extern "C" void d3_light_fog(const D3LightShadows * fog)
 {
     @autoreleasepool
@@ -5306,8 +5382,8 @@ extern "C" void d3_set_upscale(int on)
 
 // The picture filters, Sharpen and MetalFX are this renderer's: the Options menu shows them.
 // 8: temporal upscaling (the fsr3 setting, MetalFX here) where this Mac's MetalFX has it.
-// 32: MSAA. 64: the light shadows. 128: the spell glow. 256: the light fog.
-extern "C" int d3_renderer_filters(void) { return 1 | 2 | (g_temporalPossible ? 8 : 0) | 16 | 32 | 64 | 128 | 256; }  // 16: d3_gpu_frame_us below
+// 32: MSAA. 64: the light shadows. 128: the spell glow. 256: the light fog. 512: the HDR tone map.
+extern "C" int d3_renderer_filters(void) { return 1 | 2 | (g_temporalPossible ? 8 : 0) | 16 | 32 | 64 | 128 | 256 | 512; }  // 16: d3_gpu_frame_us below
 
 // The GPU's time for the last finished frame in microseconds, or -1 before the first: the
 // game's dynamic resolution goes by it (src/mods/dynamic_res.cpp).
