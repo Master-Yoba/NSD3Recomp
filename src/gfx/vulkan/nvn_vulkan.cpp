@@ -337,6 +337,7 @@ struct Image {
     Image * msaa = nullptr;
     int msaaSamples = 1;
     bool msaaFresh = false;
+    bool stencilOne = false;                    // a pass with one sample drew through its stencil since the stencil's clear
 };
 
 uint32_t MemoryType(uint32_t bits, VkMemoryPropertyFlags want)
@@ -990,8 +991,9 @@ bool MsaaCurrent(const Image * im)
     return im->msaa && im->msaaFresh && im->msaaSamples == g_msaa;
 }
 
-// The samples the pass on the current targets draws with (the one open, or the next).
-VkSampleCountFlagBits PassSamples()
+// The samples the pass on the current targets draws with (the one open, or the next); `drawing`
+// when a draw starts it, rather than a clear.
+VkSampleCountFlagBits PassSamples(bool drawing)
 {
     if (g_rendering)
     {
@@ -1030,6 +1032,15 @@ VkSampleCountFlagBits PassSamples()
     {
         const bool clearing = g_depth->clearDepthPending && (!depth->hasStencil || g_depth->clearStencilPending);
         if (!MsaaFormat(depth->format) || (!clearing && !MsaaCurrent(depth)))
+        {
+            return VK_SAMPLE_COUNT_1_BIT;
+        }
+        // The game warps the scene by its heat haze in two draws through the stencil the haze's
+        // sprites marked: into a spare target, then back (issue 334). The first draws with one
+        // sample, so the second must too: with more, a pixel on a sprite's edge passed it by
+        // samples the first had left out, and took what the spare target held before. That drew
+        // lines along the sprites' straight edges, as boxes round fire and dust.
+        if (drawing && depth->hasStencil && depth->stencilOne && !g_depth->clearStencilPending && g_draw.depth.stencilTest)
         {
             return VK_SAMPLE_COUNT_1_BIT;
         }
@@ -1164,7 +1175,7 @@ void MsaaSetting()
 
 // Starts a render pass on the current targets if none is open; clears asked for since the
 // last pass are applied as it begins.
-bool Pass()
+bool Pass(bool drawing = false)
 {
     if (g_rendering)
     {
@@ -1176,7 +1187,7 @@ bool Pass()
     {
         return false;
     }
-    g_passSamples = PassSamples();
+    g_passSamples = PassSamples(drawing);
     if (g_passSamples > 1 && ((color && color->attachView && !MakeMsaa(color, g_passSamples)) ||
                               (depth && depth->attachView && !MakeMsaa(depth, g_passSamples))))
     {
@@ -1241,6 +1252,7 @@ bool Pass()
             sa.loadOp = g_depth->clearStencilPending ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD;
             sa.clearValue.depthStencil.stencil = static_cast<uint32_t>(g_depth->clearStencil);
             ri.pStencilAttachment = &sa;
+            depth->stencilOne = depth->stencilOne && !g_depth->clearStencilPending;
         }
         g_depth->clearDepthPending = g_depth->clearStencilPending = false;
         if (!w || depth->width < w) w = depth->width;
@@ -3070,7 +3082,7 @@ Pipeline * PipelineFor(VkPrimitiveTopology topology)
     key.depthFormat = depth && depth->attachView ? depth->format : 0;
     key.topology = topology;
     key.polygonMode = g_draw.polygon.mode == 1 && g_fillNonSolid ? 1 : 0;
-    key.samples = PassSamples();
+    key.samples = PassSamples(true);
     key.stencilFormat = depth && depth->attachView && depth->hasStencil ? depth->format : VK_FORMAT_UNDEFINED;
     std::string k(reinterpret_cast<const char *>(&key), sizeof(key));
     auto known = g_pipelines.find(k);
@@ -4285,7 +4297,7 @@ void DrawElementsBaseVertex(void * cb, int primitive, int indexType, int count, 
     }
     vkUpdateDescriptorSets(g_device, nw, writes, 0, nullptr);
 
-    if (!Pass())
+    if (!Pass(true))
     {
         g_stats[kNoTarget]++;
         return;
@@ -4298,6 +4310,10 @@ void DrawElementsBaseVertex(void * cb, int primitive, int indexType, int count, 
     if (g_passSamples == VK_SAMPLE_COUNT_1_BIT && depth && depth->msaa && depth->msaaFresh && DepthWrites(g_draw.depth, depth))
     {
         depth->msaaFresh = false;
+    }
+    if (g_passSamples == VK_SAMPLE_COUNT_1_BIT && depth && depth->hasStencil && g_draw.depth.stencilTest)
+    {
+        depth->stencilOne = true;       // see PassSamples
     }
     VkCommandBuffer cmd = Cur().frameCmd;
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline->pipeline);
