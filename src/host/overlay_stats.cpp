@@ -50,10 +50,11 @@ std::string Whole(double v)
     return out;
 }
 
-// Damage and the like: 12.3 thousand, million, billion...
+// Damage and the like, short enough for a narrow column: 12.3 K, M (million), B (billion),
+// T, Qa (quadrillion), Qi (quintillion).
 std::string Big(double v)
 {
-    static const char * const units[] = {"", " thousand", " million", " billion", " trillion", " quadrillion", " quintillion"};
+    static const char * const units[] = {"", " K", " M", " B", " T", " Qa", " Qi"};
     int u = 0;
     while (fabs(v) >= 1000.0 && u < 6)
     {
@@ -154,10 +155,13 @@ void Row(const char * name, const std::string & value)
     ImGui::TextUnformatted(value.c_str());
 }
 
-// The width of the number columns, the same in every table so they line up.
+// The width of the number columns: the same in every table so they line up, with room for
+// "1,234,567,890" or "12 (34.5%)". In a small window 0: each column as wide as its own numbers,
+// so the names keep the rest.
 float NumberWidth()
 {
-    return ImGui::GetFontSize() * 11.0f;
+    const float width = ImGui::GetFontSize() * 9.0f;
+    return width <= ImGui::GetContentRegionAvail().x * 0.25f ? width : 0.0f;
 }
 
 bool BeginRows(const char * id)
@@ -224,8 +228,9 @@ void List(const char * id, const std::vector<Entry> & entries, const char * name
         return;
     }
     ImGui::TableSetupColumn(nameColumn, ImGuiTableColumnFlags_WidthStretch);
-    ImGui::TableSetupColumn(countColumn, ImGuiTableColumnFlags_WidthFixed, NumberWidth());
-    if (secondColumn) ImGui::TableSetupColumn(secondColumn, ImGuiTableColumnFlags_WidthFixed, NumberWidth());
+    const float width = NumberWidth();
+    ImGui::TableSetupColumn(countColumn, ImGuiTableColumnFlags_WidthFixed, width);
+    if (secondColumn) ImGui::TableSetupColumn(secondColumn, ImGuiTableColumnFlags_WidthFixed, width);
     ImGui::TableHeadersRow();
     size_t shown = 0, matched = 0;
     for (const Entry & e : entries)
@@ -342,7 +347,7 @@ void D3OverlayStats()
         const double hits = Get(v, "hits");
         char rate[32];
         snprintf(rate, sizeof rate, "%.1f%%", hits > 0 ? 100.0 * Get(v, "crits") / hits : 0.0);
-        Row("Critical hits", Whole(Get(v, "crits")) + "  (" + rate + " of hits)");
+        Row("Critical hits (share of hits)", Whole(Get(v, "crits")) + " (" + rate + ")");
         Row("Damage taken", Big(Get(v, "damage_taken")));
         Row("Healing received", Big(Get(v, "healing_received")));
         Row("Potions drunk", Whole(Get(v, "potions")));

@@ -1526,6 +1526,29 @@ void * d3_window_metal_layer(void)
     return g_metalView ? SDL_Metal_GetLayer(g_metalView) : nullptr;
 }
 
+// The overlay's text boxes (its search boxes, the wishlist) need SDL's text input on while it
+// is open. SDL starts with it on, but the game turns it off when one of its own text prompts
+// closes (a hero's name; d3_text_capture), and then typing in the overlay did nothing. Turned
+// back off as the overlay closes, unless the game's own prompt is open.
+static void FollowOverlayTyping()
+{
+    static bool s_ours;
+    const bool open = d3_overlay_is_open() != 0;
+    if (open && !SDL_IsTextInputActive())
+    {
+        SDL_StartTextInput();
+        s_ours = true;
+    }
+    else if (!open && s_ours)
+    {
+        s_ours = false;
+        if (!g_typing)
+        {
+            SDL_StopTextInput();
+        }
+    }
+}
+
 int d3_window_pump(void)
 {
     if (!g_started)
@@ -1539,6 +1562,7 @@ int d3_window_pump(void)
         FollowBackgroundInput();
         FollowCursorSize();
         FollowRumble();
+        FollowOverlayTyping();
     }
     SDL_Event e;
     while (SDL_PollEvent(&e))
