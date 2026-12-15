@@ -4037,8 +4037,19 @@ const char * kGlowSource =
     "    float2 uv = px / p.size.xy; float t = dist(p, d);\n"
     "    return float3((uv.x * 2.0 - 1.0) * t / p.proj.x, (1.0 - uv.y * 2.0) * t / p.proj.y, t);\n"
     "}\n"
+    // Metal only so far: what is drawn with the see-through layers (the rift obelisk) is already in the
+    // depth but not yet in the scene, where the lit ground behind it still shows, and would give
+    // off that ground's light. drawn: last frame's picture with those layers, half size (scale.x: there is
+    // one); where it is much darker than the scene, its colour is the one taken.
+    "float3 gicolor(texture2d<float> scene, texture2d<float> drawn, constant P & p, float2 px) {\n"
+    "    float3 s = scene.read(uint2(px)).rgb;\n"
+    "    if (p.scale.x < 0.5) return s;\n"
+    "    float3 f = drawn.read(uint2(px) / 2).rgb;\n"
+    "    const float3 luma = float3(0.299, 0.587, 0.114);\n"
+    "    return mix(f, s, smoothstep(0.4, 0.7, dot(f, luma) / max(dot(s, luma), 1e-4)));\n"
+    "}\n"
     "fragment float4 gi_fragment(V v [[stage_in]], texture2d<float> scene [[texture(0)]], depth2d<float> dt [[texture(1)]],\n"
-    "                            constant P & p [[buffer(0)]]) {\n"
+    "                            texture2d<float> drawn [[texture(2)]], constant P & p [[buffer(0)]]) {\n"
     "    float2 px = floor(v.position.xy) * 2.0 + 0.5;\n"
     "    float d = gdepth(dt, p, px);\n"
     "    if (d >= 0.99999) return float4(0.0, 0.0, 0.0, 1e4);\n"
@@ -4069,9 +4080,12 @@ const char * kGlowSource =
     "        if (len < 0.3) continue;\n"
     "        float facing = max(0.0, dot(n, w / len) - 0.1);\n"
     "        float fall = clamp(1.0 - len / R, 0.0, 1.0);\n"
-    "        sum += scene.read(uint2(sp)).rgb * (facing * fall);\n"
+    "        if (facing * fall > 0.0) sum += gicolor(scene, drawn, p, sp) * (facing * fall);\n"
     "    }\n"
     "    return float4(total > 0.0 ? sum * (2.0 / total) : float3(0.0), c.z);\n"
+    "}\n"
+    "fragment float4 gidrawn_fragment(V v [[stage_in]], texture2d<float> scene [[texture(0)]]) {\n"
+    "    return scene.read(uint2(v.position.xy) * 2);\n"
     "}\n"
     "fragment float4 giblur_fragment(V v [[stage_in]], texture2d<float> source [[texture(0)]], constant P & p [[buffer(0)]]) {\n"
     "    int2 ip = int2(v.position.xy);\n"
@@ -4332,6 +4346,33 @@ void LightFog(const D3LightShadows & s)
 // Bounce light (src/mods/light_shadows.cpp, setting ssgi): once the solid world is drawn, before
 // the light shadows; settings as the spell glow's (strength the bounce's).
 id<MTLTexture> g_giScene, g_gi, g_giBlur;
+// The scene with its see-through layers, kept at the end of a frame for the next one's gather.
+id<MTLTexture> g_giDrawn;
+NSUInteger g_giDrawnWidth, g_giDrawnHeight;                 // the part in use; 0: none kept
+
+void BounceLightDrawn(const D3SpellGlow & g)
+{
+    id<MTLTexture> color = Metal(g_color);
+    g_giDrawnWidth = g_giDrawnHeight = 0;
+    if (!color || g.width <= 0 || g.height <= 0)
+    {
+        return;
+    }
+    const NSUInteger w = static_cast<NSUInteger>(g.width) < color.width ? static_cast<NSUInteger>(g.width) : color.width;
+    const NSUInteger h = static_cast<NSUInteger>(g.height) < color.height ? static_cast<NSUInteger>(g.height) : color.height;
+    const NSUInteger hw = (w + 1) / 2, hh = (h + 1) / 2;
+    g_giDrawn = GlowTexture(g_giDrawn, color.pixelFormat, hw, hh, MTLTextureUsageShaderRead | MTLTextureUsageRenderTarget);
+    id<MTLRenderPipelineState> half = GlowPipeline(@"gidrawn_fragment", color.pixelFormat, 1, 0);
+    if (!g_giDrawn || !half)
+    {
+        return;
+    }
+    const float unused[4] = {};
+    FlushClears();                                          // ends the game's pass (resolving any MSAA)
+    GlowPass(half, g_giDrawn, false, hw, hh, color, nil, nil, unused, sizeof unused);
+    g_giDrawnWidth = w;
+    g_giDrawnHeight = h;
+}
 
 void BounceLight(const D3SpellGlow & g)
 {
@@ -4378,7 +4419,10 @@ void BounceLight(const D3SpellGlow & g)
     [blit copyFromTexture:color sourceSlice:0 sourceLevel:0 sourceOrigin:MTLOriginMake(0, 0, 0) sourceSize:MTLSizeMake(w, h, 1)
                 toTexture:g_giScene destinationSlice:0 destinationLevel:0 destinationOrigin:MTLOriginMake(0, 0, 0)];
     [blit endEncoding];
-    GlowPass(gather, g_gi, false, hw, hh, g_giScene, depthCopy, nil, &gpu, sizeof gpu);
+    const bool drawn = g_giDrawn && g_giDrawnWidth == w && g_giDrawnHeight == h && g_giDrawn.pixelFormat == color.pixelFormat;
+    gpu.scale[0] = drawn ? 1.0f : 0.0f;
+    GlowPass(gather, g_gi, false, hw, hh, g_giScene, depthCopy, drawn ? g_giDrawn : g_giScene, &gpu, sizeof gpu);
+    g_giDrawnWidth = g_giDrawnHeight = 0;                   // used once: never an older frame's
     gpu.scale[2] = 0;
     GlowPass(blur, g_giBlur, false, hw, hh, g_gi, nil, nil, &gpu, sizeof gpu);
     gpu.scale[2] = 1;
@@ -5508,6 +5552,17 @@ extern "C" void d3_bounce_light(const D3SpellGlow * gi)
         if (gi)
         {
             BounceLight(*gi);
+        }
+    }
+}
+
+extern "C" void d3_bounce_light_drawn(const D3SpellGlow * gi)
+{
+    @autoreleasepool
+    {
+        if (gi)
+        {
+            BounceLightDrawn(*gi);
         }
     }
 }

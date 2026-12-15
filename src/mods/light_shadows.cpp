@@ -80,6 +80,10 @@ extern "C" __attribute__((weak)) void d3_light_fog(const D3LightShadows * ptFog)
 // surface by it in its own colour. Drawn once the solid world is, before the shadows; settings as
 // the spell glow's (D3SpellGlow, strength the bounce's).
 extern "C" __attribute__((weak)) void d3_bounce_light(const D3SpellGlow * ptBounce);
+// The same picture once the see-through layers are drawn, for the next frame's bounce: some of what
+// they hold (the rift obelisk) is in the depth from the start but not in the colour the bounce is
+// gathered from, and would reflect the lit ground behind it onto the ground round it. Metal so far.
+extern "C" __attribute__((weak)) void d3_bounce_light_drawn(const D3SpellGlow * ptBounce);
 
 namespace {
 
@@ -329,6 +333,10 @@ void D3ModSpellGlowCapture(RWindow & tRWindow, const IRect2D & rectRender)
     if (sgflGlow > 0 && d3_spell_glow && sGlow(tRWindow, rectRender, tGlow, sgflGlow))
     {
         d3_spell_glow(&tGlow, 1);
+    }
+    if (sgflBounce > 0 && d3_bounce_light_drawn && sGlow(tRWindow, rectRender, tGlow, sgflBounce * kBounceGain))
+    {
+        d3_bounce_light_drawn(&tGlow);
     }
     // After the glow is taken, so the fog's light is not counted as a spell's.
     D3LightShadows tFog;
