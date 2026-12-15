@@ -42,9 +42,11 @@ void main()
         float u0 = max(-h, -b);
         float u1 = min(h, far - b);
         if (u1 <= u0) continue;
-        // Glow 1 - (c^2 + u^2) / r^2: full at the centre, 0 at the edge. Its sum over u, over the
-        // radius, so a ray through the middle of any light gets 4/3.
-        float s = ((1.0 - c2 / r2) * (u1 - u0) - (u1 * u1 * u1 - u0 * u0 * u0) / (3.0 * r2)) / r;
+        // Glow (1 - (c^2 + u^2) / r^2)^2: full at the centre, falling fast, 0 at the edge, so a
+        // halo hugs the light. Its sum over u, over the radius: a ray through the middle gets 16/15.
+        float A = 1.0 - c2 / r2, B = 1.0 / r2;
+        float s = (A * A * (u1 - u0) - 2.0 * A * B * (u1 * u1 * u1 - u0 * u0 * u0) / 3.0 +
+                   B * B * (u1 * u1 * u1 * u1 * u1 - u0 * u0 * u0 * u0 * u0) / 5.0) / r;
         uint packed = p.color[i];
         vec3 col = vec3(float(packed & 255u), float((packed >> 8) & 255u), float((packed >> 16) & 255u)) * (2.0 / 255.0);
         // How much of the way from here to the light, across the picture, is clear: a step finds
@@ -69,6 +71,6 @@ void main()
     }
     // Never more than about 0.2 added, eased towards it, so dark corners stay dark and several
     // lights or a bright one never turn the air white.
-    vec3 add = sum * (0.06 * p.size.z);
+    vec3 add = sum * (0.075 * p.size.z);
     result = vec4(0.2 * (1.0 - exp(-add / 0.2)), 0.0);
 }

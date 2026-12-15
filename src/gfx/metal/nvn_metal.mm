@@ -3980,7 +3980,9 @@ const char * kGlowSource =
     "        float u0 = max(-h, -b);\n"
     "        float u1 = min(h, far - b);\n"
     "        if (u1 <= u0) continue;\n"
-    "        float s = ((1.0 - c2 / r2) * (u1 - u0) - (u1 * u1 * u1 - u0 * u0 * u0) / (3.0 * r2)) / r;\n"
+    "        float A = 1.0 - c2 / r2, B = 1.0 / r2;\n"   // glow (1 - d^2/r^2)^2: a halo that hugs the light
+    "        float s = (A * A * (u1 - u0) - 2.0 * A * B * (u1 * u1 * u1 - u0 * u0 * u0) / 3.0 +\n"
+    "                   B * B * (u1 * u1 * u1 * u1 * u1 - u0 * u0 * u0 * u0 * u0) / 5.0) / r;\n"
     // Shafts: the glow is cut where something nearer than the light stands between here and it.
     "        float clear = 1.0;\n"
     "        if (L.z > 0.5) {\n"
@@ -3996,7 +3998,7 @@ const char * kGlowSource =
     "        }\n"
     "        sum += p.color[i].rgb * (s * clear * min(1.0, 25.0 / r));\n"   // huge lights: thinner air
     "    }\n"
-    "    float3 add = sum * (0.06 * p.size.z);\n"
+    "    float3 add = sum * (0.075 * p.size.z);\n"
     "    return float4(0.2 * (1.0 - exp(-add / 0.2)), 0.0);\n"   // at most about 0.2 added
     "}\n";
 

@@ -141,7 +141,7 @@ upscaling; on Windows and Linux (Vulkan) FSR 1 upscaling and RCAS sharpening.
     torches, lanterns, candles and other lights near the hero glows softly in their colour, like a
     dusty or smoky room. Uses the same lights as the light shadows (the four brightest within 90
     of the hero, not the hero's own). For each pixel the renderer works out how much of the ray from
-    the eye to the surface passes through each light's sphere, glowing most at the centre and
+    the eye to the surface passes through each light's sphere, glowing most at the centre (falling off fast, so the halo hugs the light) and
     nothing at the edge, in closed form (`post/fog.frag`), thinner for huge lights such as portals, and
     never more than about 0.2 added; 8 steps across the picture towards the
     light find what stands in its way (a pillar, a wall's edge, a monster), which cuts the glow into
