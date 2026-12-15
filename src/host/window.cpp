@@ -99,6 +99,10 @@ d3_pad_state g_others[kPlayers];  // players 2-4 (index 1-3), under g_lock
 // The rumble the game asked for, per player (d3_input_rumble): the low motor's strength in the
 // low 16 bits and the high motor's above, 0-65535 each. Sent to the controller by FollowRumble.
 std::atomic<uint32_t> g_rumble[kPlayers];
+// Toggle channelled skills (d3_input_channel_buttons): per player, the buttons that hold a
+// channelled skill now, and when the game last said so (SDL ticks).
+std::atomic<uint64_t> g_channelButtons[kPlayers];
+std::atomic<uint32_t> g_channelAt[kPlayers];
 char g_padKeys[kPlayers][80];     // each player's controller, d3_input_player_key; under g_lock
 int g_hotkeys;  // under g_lock
 
@@ -903,6 +907,30 @@ void Sample()
         if (both)
         {
             s.buttons &= ~sticks;
+        }
+    }
+
+    // Toggle channelled skills (setting channel_toggle, src/mods/channel_toggle.inc): the buttons
+    // the game names as holding a channelled skill are kept down from one press to the next.
+    // Without word from the game for a quarter of a second (a menu, a load) they are let go.
+    {
+        static uint64_t s_physical[kPlayers], s_latched[kPlayers];
+        d3_pad_state * players[kPlayers] = {&s, &others[1], &others[2], &others[3]};
+        const Uint32 now = SDL_GetTicks();
+        for (int p = 0; p < kPlayers; p++)
+        {
+            const uint64_t mask = now - g_channelAt[p].load(std::memory_order_relaxed) < 250
+                                      ? g_channelButtons[p].load(std::memory_order_relaxed) : 0;
+            uint64_t & buttons = players[p]->buttons;
+            const uint64_t pressed = buttons & ~s_physical[p];
+            s_physical[p] = buttons;
+            const uint64_t latched = (s_latched[p] ^ (pressed & mask)) & mask;
+            if (latched != s_latched[p])
+            {
+                fprintf(stderr, "channel toggle: player %d holds %04llx\n", p + 1, static_cast<unsigned long long>(latched));
+            }
+            s_latched[p] = latched;
+            buttons = (buttons & ~mask) | latched;
         }
     }
 
@@ -1802,6 +1830,16 @@ void d3_input_read_player(int player, struct d3_pad_state * out)
         return;
     }
     d3_input_read(out);
+}
+
+void d3_input_channel_buttons(int player, uint64_t mask)
+{
+    if (player < 0 || player >= kPlayers)
+    {
+        return;
+    }
+    g_channelButtons[player].store(mask, std::memory_order_relaxed);
+    g_channelAt[player].store(SDL_GetTicks(), std::memory_order_relaxed);
 }
 
 void d3_input_rumble(int player, float low, float high)

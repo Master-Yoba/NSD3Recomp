@@ -49,3 +49,9 @@ Options brought over from Diablo IV's accessibility settings:
   bright place) fades in over a second or two instead. Small bright things, the HUD, menus and
   the game's videos are left alone. Vulkan (`src/gfx/vulkan/post/strobe.frag`) and Metal.
   Costs about 0.05 ms a frame. It changes at once.
+- **Toggle channelled skills** (setting `channel_toggle`): skills that keep going while their
+  button is held (Whirlwind, Strafe, Disintegrate, Firebats, Siphon Blood, Arcane Torrent,
+  Rapid Fire, Ray of Frost and the rest) start with one press of their button and stop with
+  the next, so the button needn't be held. Works for the controller and for keys bound to
+  pad buttons. Opening a menu, pausing, a cutscene, death or leaving the game lets go.
+  `src/mods/channel_toggle.inc`. It changes at once.

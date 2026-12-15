@@ -100,7 +100,9 @@ BOOL CPlayerConsoleProcessHeldButton(const BufferedInput & tInput)
 # Auto-cast skills (issue #313, src/mods/autocast.inc): Mods: Auto-cast skills sets a skill
 # slot to cast by itself whenever it is ready, or when its buff is about to end, as the PC's
 # num-lock trick does. Once a frame for each local player, PlayerInputUpdate asks
-# sD3ModAutoCast, which casts through the same calls as pressing the skill's button.
+# sD3ModAutoCast, which casts through the same calls as pressing the skill's button. It also
+# asks sD3ModChannelToggle (src/mods/channel_toggle.inc, setting channel_toggle) which buttons
+# hold a channelled skill, for the host to keep them down between presses.
 @@ patch mod
 @@ find
 #include "CPlayerUtil.h"
@@ -117,6 +119,7 @@ void PlayerInputUpdate(
 {
 @@ replace
 #include "@PROJECT_SOURCE_DIR@/src/mods/autocast.inc"
+#include "@PROJECT_SOURCE_DIR@/src/mods/channel_toggle.inc"
 void PlayerInputUpdate(
     Player * ptPlayer)
 {
@@ -128,6 +131,7 @@ void PlayerInputUpdate(
     if (dwNow > ptPlayer->tClientInfo.dwTimeLastComboAttack
 @@ replace
     sD3ModAutoCast(ptPlayer);
+    sD3ModChannelToggle(ptPlayer);
 
     ScopedGlobalDefinitionLockR pdefGlobal;
     if (dwNow > ptPlayer->tClientInfo.dwTimeLastComboAttack

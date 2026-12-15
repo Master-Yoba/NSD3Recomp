@@ -273,6 +273,8 @@ static const char * const kD3ModAccessibilityRows[][3] = {
      "The left stick does the right stick's job and the other way round, clicks too. For one-handed play."},
     {"Vibration", "set vibration normal=Normal|light=Light|strong=Strong|off=Off",
      "How strongly the controller rumbles when the game shakes it."},
+    {"Toggle channelled skills", "on channel_toggle",
+     "Whirlwind, Strafe, Disintegrate and other held skills start with one press and stop with the next."},
     {"Sticky target lock", "on sticky_target_lock",
      "Target lock locks on with one press and lets go with the next, instead of only while held."},
     {"Pointer size", "set cursor_size normal=Normal|large=Large|huge=Huge",
