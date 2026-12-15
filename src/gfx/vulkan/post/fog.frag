@@ -53,7 +53,7 @@ void main()
         if (L.z > 0.5)
         {
             vec2 lp = vec2(L.x * p.proj.x / L.z * 0.5 + 0.5, 0.5 - L.y * p.proj.y / L.z * 0.5) * p.size.xy;
-            const int kSteps = 12;
+            const int kSteps = 8;
             float blocked = 0.0;
             for (int k = 0; k < kSteps; k++)
             {
@@ -64,9 +64,11 @@ void main()
             }
             clear = 1.0 - blocked / float(kSteps);
         }
-        sum += col * (s * clear);
+        // A huge light (a portal, a lit area) is not that much thicker air: weaker per unit than a candle.
+        sum += col * (s * clear * min(1.0, 25.0 / r));
     }
-    // Soft at the top end, so several lights or a bright one never turn the air white.
-    vec3 add = sum * (0.12 * p.size.z);
-    result = vec4(add / (1.0 + add), 0.0);
+    // Never more than about 0.2 added, eased towards it, so dark corners stay dark and several
+    // lights or a bright one never turn the air white.
+    vec3 add = sum * (0.06 * p.size.z);
+    result = vec4(0.2 * (1.0 - exp(-add / 0.2)), 0.0);
 }

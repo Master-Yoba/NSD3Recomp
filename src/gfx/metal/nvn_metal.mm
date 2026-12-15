@@ -3986,18 +3986,18 @@ const char * kGlowSource =
     "        if (L.z > 0.5) {\n"
     "            float2 lp = float2(L.x * p.proj.x / L.z * 0.5 + 0.5, 0.5 - L.y * p.proj.y / L.z * 0.5) * p.size.xy;\n"
     "            float blocked = 0.0;\n"
-    "            for (int k = 0; k < 12; k++) {\n"
-    "                float2 q = mix(px, lp, (float(k) + jitter) / 12.0);\n"
+    "            for (int k = 0; k < 8; k++) {\n"
+    "                float2 q = mix(px, lp, (float(k) + jitter) / 8.0);\n"
     "                if (any(q < float2(0.0)) || any(q >= p.size.xy)) continue;\n"
     "                float qd = dt.read(uint2(q));\n"
     "                if (qd < 0.99999 && p.proj.w / (qd - p.proj.z) < L.z - 0.15 * r) blocked += 1.0;\n"
     "            }\n"
-    "            clear = 1.0 - blocked / 12.0;\n"
+    "            clear = 1.0 - blocked / 8.0;\n"
     "        }\n"
-    "        sum += p.color[i].rgb * (s * clear);\n"
+    "        sum += p.color[i].rgb * (s * clear * min(1.0, 25.0 / r));\n"   // huge lights: thinner air
     "    }\n"
-    "    float3 add = sum * (0.12 * p.size.z);\n"
-    "    return float4(add / (1.0 + add), 0.0);\n"
+    "    float3 add = sum * (0.06 * p.size.z);\n"
+    "    return float4(0.2 * (1.0 - exp(-add / 0.2)), 0.0);\n"   // at most about 0.2 added
     "}\n";
 
 id<MTLLibrary> g_glowLibrary;
