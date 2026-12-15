@@ -42,7 +42,7 @@ namespace {
 D3_POST_INSTANCE(D3_POST_DECLARE)
 D3_POST_DEVICE(D3_POST_DECLARE)
 
-enum Program { kEasu, kRcas, kCopy, kAo, kFilter, kShadows, kShadowBlend, kEmit, kBlur, kGlow, kPrograms };
+enum Program { kEasu, kRcas, kCopy, kAo, kFilter, kShadows, kShadowBlend, kEmit, kBlur, kGlow, kFog, kPrograms };
 enum Blend { kReplace, kMultiply, kBrighten, kAdd };   // the colour: replaced; times the pass's; plus itself times the pass's; plus the pass's
 
 bool g_started, g_failed;
@@ -425,6 +425,7 @@ bool Start(PFN_vkGetInstanceProcAddr getInstanceProcAddr, VkInstance instance, V
     g_fragment[kEmit] = Module(kEmitSpirv, sizeof kEmitSpirv);
     g_fragment[kBlur] = Module(kBlurSpirv, sizeof kBlurSpirv);
     g_fragment[kGlow] = Module(kGlowSpirv, sizeof kGlowSpirv);
+    g_fragment[kFog] = Module(kFogSpirv, sizeof kFogSpirv);
     for (VkShaderModule m : g_fragment)
     {
         if (!m)
@@ -739,6 +740,47 @@ bool DrawLightShadows(VkCommandBuffer cb, const Source & color, VkImageView colo
     }
     return Draw(cb, kShadowBlend, colorAttach, color.format, VK_IMAGE_LAYOUT_GENERAL, 0, 0, w, h, g_shadow.view, depth.view, g_shadow.view,
                 &gpu, sizeof gpu, VK_SAMPLE_COUNT_1_BIT, kMultiply);
+}
+
+bool DrawLightFog(VkCommandBuffer cb, const Source & color, VkImageView colorAttach, const Source & depth, const LightShadows & s,
+                  VkImageView msaaAttach, VkSampleCountFlagBits msaaSamples)
+{
+    if (!g_started || !colorAttach || s.count <= 0 || s.strength <= 0)
+    {
+        return false;
+    }
+    const int w = s.width < color.width ? s.width : color.width;
+    const int h = s.height < color.height ? s.height : color.height;
+    if (w <= 0 || h <= 0 || depth.width < w || depth.height < h)
+    {
+        return false;
+    }
+    struct { float proj[4], size[4], reach[4], light[4][4]; uint32_t color[4]; } gpu = {};
+    static_assert(sizeof gpu == 128, "the push constants every GPU has");
+    memcpy(gpu.proj, s.proj, sizeof gpu.proj);
+    gpu.size[0] = static_cast<float>(w);
+    gpu.size[1] = static_cast<float>(h);
+    gpu.size[2] = s.strength;
+    gpu.size[3] = static_cast<float>(s.count > 4 ? 4 : s.count);
+    memcpy(gpu.light, s.light, sizeof gpu.light);
+    for (int i = 0; i < 4; i++)
+    {
+        uint32_t packed = 0;
+        for (int k = 0; k < 3; k++)
+        {
+            float f = s.color[i][k] * (255.0f / 2.0f) + 0.5f;
+            packed |= static_cast<uint32_t>(f < 0 ? 0 : f > 255 ? 255 : f) << (8 * k);
+        }
+        gpu.color[i] = packed;
+    }
+    // As the shadows: into the multisampled picture too, which the game resolves next.
+    if (msaaAttach && !Draw(cb, kFog, msaaAttach, color.format, VK_IMAGE_LAYOUT_GENERAL, 0, 0, w, h, depth.view, depth.view, depth.view,
+                            &gpu, sizeof gpu, msaaSamples, kAdd))
+    {
+        return false;
+    }
+    return Draw(cb, kFog, colorAttach, color.format, VK_IMAGE_LAYOUT_GENERAL, 0, 0, w, h, depth.view, depth.view, depth.view, &gpu,
+                sizeof gpu, VK_SAMPLE_COUNT_1_BIT, kAdd);
 }
 
 namespace {

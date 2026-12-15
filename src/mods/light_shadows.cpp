@@ -64,12 +64,21 @@ struct D3SpellGlow
 };
 extern "C" __attribute__((weak)) void d3_spell_glow(const D3SpellGlow * ptGlow, int nPhase);
 
+// Light fog (setting light_fog, 0 to 2, off unless set): the air round torches, lanterns, candles
+// and other lights near the hero glows softly in their colour, as in a dusty or smoky room. The
+// renderer works out, for each pixel, how much of the ray from the eye to the surface passes through
+// each light's sphere (a closed form, no steps) and adds that light. Drawn once the see-through layers
+// are, so effects and the world alike are seen through it; it only adds light, so nothing is hidden.
+// Same lights as the shadows (D3LightShadows, strength: the fog's), without the hero's own.
+extern "C" __attribute__((weak)) void d3_light_fog(const D3LightShadows * ptFog);
+
 namespace {
 
 const int kMost = 4;
 unsigned sgnSeen = ~0u;
 float sgflStrength;
 float sgflGlow;
+float sgflFog;
 float sgflLength = 12.0f, sgflThickness = 2.5f;
 
 void sReadSettings()
@@ -84,6 +93,8 @@ void sReadSettings()
     sgflStrength = fl < 0 ? 0 : fl > 3 ? 3 : fl;      // above 1: stronger and longer (see D3LightShadows)
     fl = d3_mod_float("spell_glow", 0.0f);
     sgflGlow = fl < 0 ? 0 : fl > 4 ? 4 : fl;
+    fl = d3_mod_float("light_fog", 0.0f);
+    sgflFog = fl < 0 ? 0 : fl > 4 ? 4 : fl;
     if (const char * sz = getenv("D3_LIGHT_SHADOWS_TUNE"))
     {
         float flLength, flThickness;
@@ -93,8 +104,8 @@ void sReadSettings()
             sgflThickness = flThickness;
         }
     }
-    fprintf(stderr, "light shadows: %.2f (reach %.1f, thickness %.1f), spell glow %.2f\n", sgflStrength, sgflLength, sgflThickness,
-            sgflGlow);
+    fprintf(stderr, "light shadows: %.2f (reach %.1f, thickness %.1f), spell glow %.2f, light fog %.2f\n", sgflStrength, sgflLength,
+            sgflThickness, sgflGlow, sgflFog);
 }
 
 struct Pick
@@ -109,12 +120,10 @@ struct Pick
 
 namespace {
 
-void sShadows(RWindow & tRWindow, const IRect2D & rectRender)
+// Up to four lights for the shadows (bFog false) or the light fog (true) into t; false when none.
+// The fog leaves out the hero's own light (it would fog the hero) and looks further from the hero.
+bool sPick(RWindow & tRWindow, const IRect2D & rectRender, bool bFog, float flStrength, D3LightShadows & t)
 {
-    if (sgflStrength <= 0 || !d3_light_shadows)
-    {
-        return;
-    }
     const Camera & tCamera = CameraManagerGetCamera(tRWindow.GetCameraIndex());
     const Matrix4x4 & v = tCamera.mView;
     const Matrix4x4 & m = tCamera.mProjection;
@@ -139,7 +148,11 @@ void sShadows(RWindow & tRWindow, const IRect2D & rectRender)
         // Its colour is often a dim night tint, so it gets a fixed, plain strength instead; and
         // its radius goes to the shader negative, so the hero's own body is never taken to
         // block it (that would put a black patch round the hero's feet).
-        const bool bHero = sgflStrength > 1.0f && flFromHero >= 0 && flFromHero < 12.0f && flRadius > 25.0f;
+        const bool bHero = !bFog && flStrength > 1.0f && flFromHero >= 0 && flFromHero < 12.0f && flRadius > 25.0f;
+        if (bFog && flFromHero >= 0 && flFromHero < 12.0f && flRadius > 25.0f)
+        {
+            continue;       // the hero's own light: fog round the hero would hide them
+        }
         if (bHero && flRadius > 40.0f)
         {
             flRadius = 40.0f;
@@ -150,7 +163,7 @@ void sShadows(RWindow & tRWindow, const IRect2D & rectRender)
         }
         // Lights well away from the hero (down a stairwell, in the next room) light little of what a
         // fight shows and are often hidden behind the floor the hero stands on.
-        if (flFromHero > 60.0f)
+        if (flFromHero > (bFog ? 90.0f : 60.0f))
         {
             continue;
         }
@@ -204,7 +217,7 @@ void sShadows(RWindow & tRWindow, const IRect2D & rectRender)
 
     static const bool s_bLog = getenv("D3_LIGHT_SHADOWS_LOG") && *getenv("D3_LIGHT_SHADOWS_LOG") == '1';
     static time_t s_tLogged;
-    if (s_bLog && time(nullptr) - s_tLogged >= 2)
+    if (s_bLog && !bFog && time(nullptr) - s_tLogged >= 2)
     {
         s_tLogged = time(nullptr);
         fprintf(stderr, "light shadows: %d point lights, %d chosen\n", nLights, nPicks);
@@ -217,26 +230,35 @@ void sShadows(RWindow & tRWindow, const IRect2D & rectRender)
     }
     if (!nPicks)
     {
-        return;
+        return false;
     }
 
-    D3LightShadows tShadows = {};
-    tShadows.proj[0] = m._11;
-    tShadows.proj[1] = m._22;
-    tShadows.proj[2] = m._34 < 0 ? -m._33 : m._33;
-    tShadows.proj[3] = m._43;
-    tShadows.width = rectRender.right - rectRender.left;
-    tShadows.height = rectRender.bottom - rectRender.top;
-    tShadows.strength = sgflStrength;
-    tShadows.length = sgflStrength > 1 ? sgflLength * 1.5f : sgflLength;
-    tShadows.thickness = sgflThickness;
-    tShadows.count = nPicks;
+    t = D3LightShadows{};
+    t.proj[0] = m._11;
+    t.proj[1] = m._22;
+    t.proj[2] = m._34 < 0 ? -m._33 : m._33;
+    t.proj[3] = m._43;
+    t.width = rectRender.right - rectRender.left;
+    t.height = rectRender.bottom - rectRender.top;
+    t.strength = flStrength;
+    t.length = flStrength > 1 ? sgflLength * 1.5f : sgflLength;
+    t.thickness = sgflThickness;
+    t.count = nPicks;
     for (int i = 0; i < nPicks; i++)
     {
-        memcpy(tShadows.light[i], atPicks[i].view, sizeof tShadows.light[i]);
-        memcpy(tShadows.color[i], atPicks[i].color, sizeof tShadows.color[i]);
+        memcpy(t.light[i], atPicks[i].view, sizeof t.light[i]);
+        memcpy(t.color[i], atPicks[i].color, sizeof t.color[i]);
     }
-    d3_light_shadows(&tShadows);
+    return true;
+}
+
+void sShadows(RWindow & tRWindow, const IRect2D & rectRender)
+{
+    D3LightShadows t;
+    if (sgflStrength > 0 && d3_light_shadows && sPick(tRWindow, rectRender, false, sgflStrength, t))
+    {
+        d3_light_shadows(&t);
+    }
 }
 
 // The spell glow's settings for this frame.
@@ -279,9 +301,19 @@ void D3ModLightShadows(RWindow & tRWindow, const IRect2D & rectRender)
 // Called by sSceneDraw once the see-through layers (spell effects, fire, glows) are drawn.
 void D3ModSpellGlowCapture(RWindow & tRWindow, const IRect2D & rectRender)
 {
+    if (tRWindow.GetRWindowID() != RWindowMainWindow)
+    {
+        return;
+    }
     D3SpellGlow tGlow;
-    if (tRWindow.GetRWindowID() == RWindowMainWindow && sGlow(tRWindow, rectRender, tGlow))
+    if (sGlow(tRWindow, rectRender, tGlow))
     {
         d3_spell_glow(&tGlow, 1);
+    }
+    // After the glow is taken, so the fog's light is not counted as a spell's.
+    D3LightShadows tFog;
+    if (sgflFog > 0 && d3_light_fog && sPick(tRWindow, rectRender, true, sgflFog, tFog))
+    {
+        d3_light_fog(&tFog);
     }
 }

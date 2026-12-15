@@ -207,6 +207,8 @@ static const char * const kD3ModVideoRows[][3] = {
      "Torches, candles and your hero's light cast short shadows. Spell effects and ground warnings stay as bright."},
     {"Spell glow", "set spell_glow 0=off|0.5=subtle|1=normal|2=strong",
      "Fire, lightning and other spell effects light up the ground, walls and monsters round them."},
+    {"Light fog", "set light_fog 0=off|0.5=subtle|1=normal|2=thick",
+     "The air round torches, lanterns and candles glows softly in their colour, like a dusty or smoky room."},
     {"Button prompts", "set* controller_icons Auto|Switch|Xbox|PlayStation",
      "Which controller's buttons are shown. Auto follows your controller; most PC pads, such as 8BitDo's, count as Xbox."},
     {"Text size", "set* text_size 0=normal|2=larger",
@@ -590,7 +592,7 @@ static const char * const kD3ModWorldRows[][3] = {
 // 2 MetalFX and Sharpen (src/gfx/metal/nvn_metal.mm), 4 FSR 1, RCAS sharpening and MSAA
 // (src/gfx/vulkan/nvn_vulkan.cpp), 8 temporal upscaling (the fsr3 setting: FSR 3 on Vulkan,
 // MetalFX's temporal scaler on Metal), 16 the GPU's frame time for dynamic resolution (both),
-// 32 MSAA (Metal), 64 the light shadows and 128 the spell glow (src/mods/light_shadows.cpp). Headless builds draw none of them.
+// 32 MSAA (Metal), 64 the light shadows, 128 the spell glow and 256 the light fog (src/mods/light_shadows.cpp). Headless builds draw none of them.
 extern "C" __attribute__((weak)) int d3_renderer_filters(void);
 
 // The hideout is built in only with the Loose Files mod (src/mods/hideout.cpp).
@@ -655,6 +657,10 @@ static inline bool sRowShown(const char * szCommand)
     if (strcmp(tRow.szName, "spell_glow") == 0)
     {
         return (nDrawn & 128) != 0;
+    }
+    if (strcmp(tRow.szName, "light_fog") == 0)
+    {
+        return (nDrawn & 256) != 0;
     }
     return strncmp(tRow.szName, "filter_", 7) != 0 || strcmp(tRow.szName, "filter_retro") == 0 || (nDrawn & 1);
 }

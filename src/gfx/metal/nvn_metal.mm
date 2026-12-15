@@ -3952,6 +3952,54 @@ const char * kGlowSource =
     "    float most = max(add.r, max(add.g, add.b));\n"
     "    if (most > 0.3) add *= 0.3 / most;\n"   // a very bright source lights round it, never blows it out
     "    return float4(add, 0.0);\n"
+    "}\n"
+    // The light fog (d3_light_fog; Vulkan's post/fog.frag, keep in step): how much of the ray from
+    // the eye to the surface passes through each light's sphere, glowing 1 - d^2/r^2, in closed form.
+    // F: as the shadows' P (size.z the fog's strength).
+    "struct F { float4 proj, size, reach; float4 light[4]; float4 color[4]; };\n"
+    "fragment float4 fog_fragment(V v [[stage_in]], depth2d<float> dt [[texture(1)]], constant F & p [[buffer(0)]]) {\n"
+    "    float2 px = floor(v.position.xy) + 0.5;\n"
+    "    float d = dt.read(uint2(px));\n"
+    "    float2 uv = px / p.size.xy;\n"
+    "    float3 at1 = float3((uv.x * 2.0 - 1.0) / p.proj.x, (1.0 - uv.y * 2.0) / p.proj.y, 1.0);\n"
+    "    float ahead = d >= 0.99999 ? 2000.0 : p.proj.w / (d - p.proj.z);\n"
+    "    float len = length(at1);\n"
+    "    float3 dir = at1 / len;\n"
+    "    float far = ahead * len;\n"
+    "    float3 sum = float3(0.0);\n"
+    "    int n = int(p.size.w);\n"
+    "    float jitter = fract(52.9829189 * fract(dot(v.position.xy, float2(0.06711056, 0.00583715))));\n"
+    "    for (int i = 0; i < n; i++) {\n"
+    "        float3 L = p.light[i].xyz;\n"
+    "        float r = abs(p.light[i].w);\n"
+    "        float b = dot(dir, L);\n"
+    "        float c2 = dot(L, L) - b * b;\n"
+    "        float r2 = r * r;\n"
+    "        if (c2 >= r2) continue;\n"
+    "        float h = sqrt(r2 - c2);\n"
+    "        float u0 = max(-h, -b);\n"
+    "        float u1 = min(h, far - b);\n"
+    "        if (u1 <= u0) continue;\n"
+    "        float A = 1.0 - c2 / r2, B = 1.0 / r2;\n"   // glow (1 - d^2/r^2)^2: a halo that hugs the light
+    "        float s = (A * A * (u1 - u0) - 2.0 * A * B * (u1 * u1 * u1 - u0 * u0 * u0) / 3.0 +\n"
+    "                   B * B * (u1 * u1 * u1 * u1 * u1 - u0 * u0 * u0 * u0 * u0) / 5.0) / r;\n"
+    // Shafts: the glow is cut where something nearer than the light stands between here and it.
+    "        float clear = 1.0;\n"
+    "        if (L.z > 0.5) {\n"
+    "            float2 lp = float2(L.x * p.proj.x / L.z * 0.5 + 0.5, 0.5 - L.y * p.proj.y / L.z * 0.5) * p.size.xy;\n"
+    "            float blocked = 0.0;\n"
+    "            for (int k = 0; k < 8; k++) {\n"
+    "                float2 q = mix(px, lp, (float(k) + jitter) / 8.0);\n"
+    "                if (any(q < float2(0.0)) || any(q >= p.size.xy)) continue;\n"
+    "                float qd = dt.read(uint2(q));\n"
+    "                if (qd < 0.99999 && p.proj.w / (qd - p.proj.z) < L.z - 0.15 * r) blocked += 1.0;\n"
+    "            }\n"
+    "            clear = 1.0 - blocked / 8.0;\n"
+    "        }\n"
+    "        sum += p.color[i].rgb * (s * clear * min(1.0, 25.0 / r));\n"   // huge lights: thinner air
+    "    }\n"
+    "    float3 add = sum * (0.075 * p.size.z);\n"
+    "    return float4(0.2 * (1.0 - exp(-add / 0.2)), 0.0);\n"   // at most about 0.2 added
     "}\n";
 
 id<MTLLibrary> g_glowLibrary;
@@ -4121,6 +4169,53 @@ void SpellGlow(const D3SpellGlow & g, int phase)
     gpu.scale[2] = 1;
     GlowPass(blur, g_glowWide, false, ew, eh, g_glowBlur, nil, nil, &gpu, sizeof gpu);
     g_glowReady = true;
+}
+
+// The light fog (src/mods/light_shadows.cpp d3_light_fog): once the see-through layers are drawn,
+// the air round the lights glows, added to the scene and, with MSAA, the multisampled one.
+void LightFog(const D3LightShadows & s)
+{
+    id<MTLTexture> color = Metal(g_color);
+    id<MTLTexture> depth = Metal(g_depth) ? Metal(g_depth) : Metal(g_lastDepth);
+    if (!color || !depth || s.count <= 0 || s.strength <= 0 || s.width <= 0 || s.height <= 0)
+    {
+        return;
+    }
+    const NSUInteger w = static_cast<NSUInteger>(s.width) < color.width ? static_cast<NSUInteger>(s.width) : color.width;
+    const NSUInteger h = static_cast<NSUInteger>(s.height) < color.height ? static_cast<NSUInteger>(s.height) : color.height;
+    if (depth.width < w || depth.height < h)
+    {
+        return;
+    }
+    id<MTLTexture> msaa = MsaaCurrent(g_color) ? (__bridge id<MTLTexture>)g_color->msaa : nil;
+    id<MTLRenderPipelineState> add = GlowPipeline(@"fog_fragment", color.pixelFormat, 1, true);
+    id<MTLRenderPipelineState> addMsaa = msaa ? GlowPipeline(@"fog_fragment", msaa.pixelFormat, msaa.sampleCount, true) : nil;
+    if (!add || (msaa && !addMsaa))
+    {
+        return;
+    }
+    struct { float proj[4], size[4], reach[4], light[4][4], color[4][4]; } gpu = {};
+    memcpy(gpu.proj, s.proj, sizeof gpu.proj);
+    gpu.size[0] = static_cast<float>(w);
+    gpu.size[1] = static_cast<float>(h);
+    gpu.size[2] = s.strength;
+    gpu.size[3] = static_cast<float>(s.count > 4 ? 4 : s.count);
+    memcpy(gpu.light, s.light, sizeof gpu.light);
+    for (int i = 0; i < 4; i++)
+    {
+        memcpy(gpu.color[i], s.color[i], sizeof s.color[i]);
+    }
+    FlushClears();                                          // ends the game's pass (resolving any MSAA)
+    id<MTLTexture> depthCopy = CopyOfDepth(depth);
+    if (msaa)
+    {
+        GlowPass(addMsaa, msaa, true, w, h, depthCopy, depthCopy, nil, &gpu, sizeof gpu);
+    }
+    GlowPass(add, color, true, w, h, depthCopy, depthCopy, nil, &gpu, sizeof gpu);
+    if (!msaa)
+    {
+        g_color->msaaFresh = false;
+    }
 }
 
 // MetalFX upscaling (the filters' "upscale"): the game's picture, HUD included, is scaled
@@ -5179,6 +5274,17 @@ extern "C" void d3_light_shadows(const D3LightShadows * shadows)
     }
 }
 
+extern "C" void d3_light_fog(const D3LightShadows * fog)
+{
+    @autoreleasepool
+    {
+        if (fog)
+        {
+            LightFog(*fog);
+        }
+    }
+}
+
 extern "C" void d3_spell_glow(const D3SpellGlow * glow, int phase)
 {
     @autoreleasepool
@@ -5200,8 +5306,8 @@ extern "C" void d3_set_upscale(int on)
 
 // The picture filters, Sharpen and MetalFX are this renderer's: the Options menu shows them.
 // 8: temporal upscaling (the fsr3 setting, MetalFX here) where this Mac's MetalFX has it.
-// 32: MSAA. 64: the light shadows. 128: the spell glow.
-extern "C" int d3_renderer_filters(void) { return 1 | 2 | (g_temporalPossible ? 8 : 0) | 16 | 32 | 64 | 128; }  // 16: d3_gpu_frame_us below
+// 32: MSAA. 64: the light shadows. 128: the spell glow. 256: the light fog.
+extern "C" int d3_renderer_filters(void) { return 1 | 2 | (g_temporalPossible ? 8 : 0) | 16 | 32 | 64 | 128 | 256; }  // 16: d3_gpu_frame_us below
 
 // The GPU's time for the last finished frame in microseconds, or -1 before the first: the
 // game's dynamic resolution goes by it (src/mods/dynamic_res.cpp).
