@@ -1,5 +1,15 @@
 # Patches to the decomp's src/X/Client/UserInterface/Interface/UIChatBalloons.cpp (docs/PATCHES.md).
 
+# D3ModSubtitleFontSize is defined in Cutscene.cpp (subtitle_style.inc); declared at file scope,
+# since a declaration inside namespace UIChatBalloons would name a different function.
+@@ patch mod
+@@ find
+#include "../../../Sigma/RefString.h"
+@@ replace
+#include "../../../Sigma/RefString.h"
+uint32 D3ModSubtitleFontSize(uint32);
+@@ end
+
 # Subtitle look (Mods: Accessibility): the quest dialogue bubbles over speakers' heads (the
 # "Quest subtitles" the Video page turns on) follow subtitle_size (large 1.3x, huge 1.6x) and
 # subtitle_color (yellow), like the film subtitles (Cutscene.cpp.patch). Each bubble's own size
@@ -17,7 +27,6 @@
                 snBaseSize[i] = tText.m_nFontSizeOriginal;
                 srgbaBase[i] = tText.m_rgbaText;
             }
-            uint32 D3ModSubtitleFontSize( uint32 );
             const int32 nSize = (int32)D3ModSubtitleFontSize( (uint32)snBaseSize[i] );
             tText.m_nFontSizeOriginal = nSize;
             tText.m_nFontSize = nSize;
