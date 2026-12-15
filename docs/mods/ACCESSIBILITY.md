@@ -65,6 +65,12 @@ Options brought over from Diablo IV's accessibility settings:
   film subtitles are drawn larger, in yellow and over a dark box. The quest dialogue shown over
   speakers' heads (Options > Video > Quest subtitles) follows the size and colour. Subtitles
   themselves are turned on in Options > Video. It changes at once.
+- **Enemy outline colour** (setting `outline_color`: `default` red, `yellow`, `cyan`, `magenta`
+  or `white`): the outline round the targeted enemy is drawn in that colour instead of red.
+  Friendly outlines (NPCs, items) keep the game's colour. It changes at once.
+- **Hero outline** (setting `hero_outline`: `off`, `white`, `cyan` or `gold`): each local
+  player's own hero is outlined all the time in that colour, so it stays easy to find among
+  effects and monsters. Uses the same outline the game draws round targets. It changes at once.
 - **Text size** (setting `text_size`: `0` normal, `2` larger, `4` largest; also on Options >
   Video; at the next start): menu and HUD text is drawn bigger. A one-line label with no room
   for the bigger size is stepped back down until it fits, never below its usual size, so labels
