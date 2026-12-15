@@ -50,6 +50,17 @@ size_t D3ModGraphicsBudget()
     {
         budget += 134217728;
     }
+    // HDR colour (setting hdr): the screen-sized colour buffers are 8 bytes a pixel, not 4; room
+    // for eight of them growing, at the render size (at least 1600x900).
+    if (d3_mod_start_int("hdr", 0) > 0)
+    {
+        const unsigned long long hdrPixels = pixels > 1440000 ? pixels : 1440000;
+        budget += (hdrPixels * 4 * 8 + 1048575) / 1048576 * 1048576;
+        if (budget > 2013265920)
+        {
+            budget = 2013265920;
+        }
+    }
     return static_cast<size_t>(budget);
 }
 

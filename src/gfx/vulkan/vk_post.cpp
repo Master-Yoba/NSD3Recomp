@@ -42,7 +42,7 @@ namespace {
 D3_POST_INSTANCE(D3_POST_DECLARE)
 D3_POST_DEVICE(D3_POST_DECLARE)
 
-enum Program { kEasu, kRcas, kCopy, kAo, kFilter, kShadows, kShadowBlend, kEmit, kBlur, kGlow, kFog, kStrobe, kStrobeApply, kPrograms };
+enum Program { kEasu, kRcas, kCopy, kAo, kFilter, kShadows, kShadowBlend, kEmit, kBlur, kGlow, kFog, kStrobe, kStrobeApply, kTone, kPrograms };
 enum Blend { kReplace, kMultiply, kBrighten, kAdd };   // the colour: replaced; times the pass's; plus itself times the pass's; plus the pass's
 
 bool g_started, g_failed;
@@ -78,6 +78,7 @@ Owned g_strobeSmall;        // reduce strobing: the picture blitted down to 64x3
 Owned g_strobeState[2];     // its gain and remembered brightness, last frame's and this one's
 int g_strobeNext;           // which of g_strobeState this frame writes
 float g_strobeLast = -1.0f; // the seconds of its last frame, or -1 to start again
+Owned g_toneCopy;   // the scene, copied for the tone map to read
 
 void Drop(Owned & o)
 {
@@ -432,6 +433,7 @@ bool Start(PFN_vkGetInstanceProcAddr getInstanceProcAddr, VkInstance instance, V
     g_fragment[kFog] = Module(kFogSpirv, sizeof kFogSpirv);
     g_fragment[kStrobe] = Module(kStrobeSpirv, sizeof kStrobeSpirv);
     g_fragment[kStrobeApply] = Module(kStrobeApplySpirv, sizeof kStrobeApplySpirv);
+    g_fragment[kTone] = Module(kToneSpirv, sizeof kToneSpirv);
     for (VkShaderModule m : g_fragment)
     {
         if (!m)
@@ -516,6 +518,7 @@ void Stop()
     Drop(g_strobeSmall);
     Drop(g_strobeState[0]);
     Drop(g_strobeState[1]);
+    Drop(g_toneCopy);
     for (auto & p : g_pipelines)
     {
         if (p.second) vkDestroyPipeline(g_device, p.second, nullptr);
@@ -852,6 +855,38 @@ bool DrawLightFog(VkCommandBuffer cb, const Source & color, VkImageView colorAtt
     }
     return Draw(cb, kFog, colorAttach, color.format, VK_IMAGE_LAYOUT_GENERAL, 0, 0, w, h, depth.view, depth.view, depth.view, &gpu,
                 sizeof gpu, VK_SAMPLE_COUNT_1_BIT, kAdd);
+}
+
+bool DrawToneMap(VkCommandBuffer cb, const Source & color, VkImageView colorAttach, int width, int height, float knee, VkImageView msaaAttach,
+                 VkSampleCountFlagBits msaaSamples)
+{
+    const int w = width < color.width ? width : color.width;
+    const int h = height < color.height ? height : color.height;
+    if (!g_started || !colorAttach || w <= 0 || h <= 0)
+    {
+        return false;
+    }
+    if (!Ensure(g_toneCopy, color.format, color.width, color.height, VK_IMAGE_USAGE_TRANSFER_DST_BIT))
+    {
+        return false;
+    }
+    ToGeneral(cb, g_toneCopy);
+    VkImageCopy copy = {};
+    copy.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+    copy.dstSubresource = copy.srcSubresource;
+    copy.extent = {static_cast<uint32_t>(w), static_cast<uint32_t>(h), 1};
+    vkCmdCopyImage(cb, color.image, VK_IMAGE_LAYOUT_GENERAL, g_toneCopy.image, VK_IMAGE_LAYOUT_GENERAL, 1, &copy);
+    Barrier(cb);
+    const float gpu[4] = {static_cast<float>(w), static_cast<float>(h), knee, 0};
+    // With MSAA, every sample of the multisampled picture gets the resolved, tone-mapped colour,
+    // so a later resolve gives the same picture.
+    if (msaaAttach && !Draw(cb, kTone, msaaAttach, color.format, VK_IMAGE_LAYOUT_GENERAL, 0, 0, w, h, g_toneCopy.view, VK_NULL_HANDLE,
+                            VK_NULL_HANDLE, gpu, sizeof gpu, msaaSamples))
+    {
+        return false;
+    }
+    return Draw(cb, kTone, colorAttach, color.format, VK_IMAGE_LAYOUT_GENERAL, 0, 0, w, h, g_toneCopy.view, VK_NULL_HANDLE, VK_NULL_HANDLE,
+                gpu, sizeof gpu);
 }
 
 namespace {
