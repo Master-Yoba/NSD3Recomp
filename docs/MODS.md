@@ -36,6 +36,7 @@ pages set the same things.
 | Your own rules: gold per kill, kill streaks, regeneration, anything you can write in Lua | Lua scripts | [Scripts](mods/SCRIPTS.md) |
 | Season themes, seasons offline, events | Season / Season themes | [World and Events](mods/WORLD-AND-EVENTS.md) |
 | Change controller buttons or keys | Controls / Keyboard and Mouse | [Controls](mods/CONTROLS.md), [Keyboard and Mouse](mods/KEYBOARD-AND-MOUSE.md) |
+| Lifetime statistics: kills by monster, deaths, gold, rifts, damage, skills | the F10 menu's Statistics page | [Statistics](mods/STATISTICS.md) |
 
 Not there yet: a bigger backpack (#103) and more than one follower at a time (#107).
 
@@ -97,6 +98,7 @@ Every row explains itself in the box below the list while it is chosen (issue #5
 | [Loot Filter](mods/LOOT-FILTER.md) | Pick up or salvage by rarity, the wishlist, auto pickup, Auto salvage and `salvage.txt` filters |
 | [Experimental](mods/EXPERIMENTAL.md) | Unfinished mods, such as the classless hero |
 | [Scripts](mods/SCRIPTS.md) | Your own mods as Lua scripts, loaded while the game runs, with examples |
+| [Statistics](mods/STATISTICS.md) (F10 menu only) | Lifetime counts for each hero: kills, deaths, gold, rifts, damage, skills |
 | [Options > Video and Multiplayer](mods/VIDEO-AND-MULTIPLAYER.md) | The PC's display settings, upscaling and anti-aliasing, button prompts, text size, LAN play (the game's own Options pages) |
 
 Not in the Mods menu:

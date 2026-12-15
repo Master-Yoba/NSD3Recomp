@@ -900,10 +900,20 @@ bool D3ModLootAutoPickup(const ActorCommonData & tPicker, const ActorCommonData 
     return sWished(tItem, tPicker, q, nAncient) != NULL;
 }
 
+void D3ModStatsItemDropped(ACDID idACDPlayer, int nQuality, int nAncient);  // src/mods/stats.cpp
+
 // Server thread, as an item drops for a player (X/Server/Flippies.cpp patch): a message when it
-// is on the wishlist.
+// is on the wishlist, and legendary and set drops count on the Statistics page (issue 442).
 void D3ModLootDropped(ACDID idACDPlayer, const ActorCommonData & tItem)
 {
+    if (tItem.IsItem() && ItemIsEquippable(tItem))
+    {
+        const unsigned q = sQualityOf(tItem);
+        if (q == Q_LEGENDARY || q == Q_SET)
+        {
+            D3ModStatsItemDropped(idACDPlayer, q == Q_SET ? 2 : 1, (int)ItemGetAncientRank(tItem));
+        }
+    }
     if (!sWishlistOn() || !tItem.IsItem() || !ItemIsEquippable(tItem))
     {
         return;

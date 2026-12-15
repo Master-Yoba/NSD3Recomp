@@ -732,6 +732,10 @@ list(APPEND D3_DECOMP_SOURCES "${PROJECT_SOURCE_DIR}/src/mods/cheats.cpp")
 # update (src/mods/scripts.cpp, docs/mods/SCRIPTS.md). The examples in docs/scripts/ are built
 # in as text, written to <save>/scripts/examples/ the first time the folder is made.
 list(APPEND D3_DECOMP_SOURCES "${PROJECT_SOURCE_DIR}/src/mods/scripts.cpp")
+# Statistics (issue 442): lifetime counts per hero for the F10 overlay's Statistics page, fed by
+# patches to SGameStats.cpp, SPlayer.cpp and the Lua script files, updated from the cheats'
+# server update (src/mods/stats.cpp, docs/mods/STATISTICS.md).
+list(APPEND D3_DECOMP_SOURCES "${PROJECT_SOURCE_DIR}/src/mods/stats.cpp")
 file(GLOB _script_examples CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/docs/scripts/*.lua")
 list(SORT _script_examples)
 set(_script_examples_inc "// Made by cmake/DecompSources.cmake from docs/scripts/*.lua.\n")

@@ -1,0 +1,12 @@
+# Patches to the decomp's src/X/Server/SGameStats.cpp (docs/PATCHES.md).
+
+# Everything the game counts for a player (damage, healing, deaths, bounties, crafting, vendors
+# and so on) also goes to the Statistics page's counts (issue 442, src/mods/stats.cpp).
+@@ patch mod
+@@ find
+void SGameStatsPlayerCounterIncrement(Player * ptPlayer, StatCounterType eType, int32 nParam0, int32 nParam1, float flValue)
+{
+@@ replace
+void SGameStatsPlayerCounterIncrement(Player * ptPlayer, StatCounterType eType, int32 nParam0, int32 nParam1, float flValue)
+{ if (ptPlayer != NULL) { void D3ModStatsCounter(const Player *, int, int, int, float); D3ModStatsCounter(ptPlayer, (int)eType, nParam0, nParam1, flValue); }
+@@ end
