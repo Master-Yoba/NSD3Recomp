@@ -249,9 +249,11 @@ void sPageTitle(LPCSTR szTitle, CRefString & sOut)
 // and the rest each action's button (src/mods/controls.cpp). Each player's pad has a layout of
 // its own; the page starts on the player whose pad opened the Options menu. After them comes
 // Video's "Button prompts" row again (CONTROLS_PROMPTS, the same setting; sModRow), since the
-// layout row only moves buttons and players looked here for the pictures (issue #189).
+// layout row only moves buttons and players looked here for the pictures (issue #189). Last,
+// "Background controller input" (CONTROLS_BACKGROUND, setting background_input, issue #443:
+// src/host/window.cpp lets controllers play while the window doesn't have the focus).
 enum { CONTROLS_PLAYER = 0, CONTROLS_LAYOUT = 1, CONTROLS_ACTION = 2, CONTROLS_PLAYERS = 4,
-       CONTROLS_PROMPTS = 90 };
+       CONTROLS_PROMPTS = 90, CONTROLS_BACKGROUND = 91 };
 int32 sgnControlsPlayer;
 
 // The page's row an option id stands for, or -1.
@@ -743,12 +745,22 @@ void sFillList(int32 nPage)
         D3ModRow tRow;
         const char * szLabel = "";
         const OptionID ePrompts = (OptionID)(MOD_ROW + nPage * 100 + CONTROLS_PROMPTS);
-        if (sModRow(ePrompts, tRow, &szLabel))
+        const bool bPrompts = sModRow(ePrompts, tRow, &szLabel);
+        if (bPrompts)
         {
             Selection tSelection;
             tSelection.Initialize(SELECTOR, "", "", ePrompts);
             sLabel(tRow, szLabel, tSelection.m_sDisplayText);
             tList.push_back(tSelection);
+        }
+        Selection tBackground;
+        tBackground.Initialize(CHECKBOX, "", "", (OptionID)(MOD_ROW + nPage * 100 + CONTROLS_BACKGROUND));
+        tBackground.m_sDisplayText = "Background controller input";
+        sTitleCase(tBackground.m_sDisplayText);
+        tBackground.m_bChecked = d3_mod_on("background_input") != 0;
+        tList.push_back(tBackground);
+        if (bPrompts)
+        {
             sAddRestart(tList, nPage);
         }
         return;
@@ -1219,6 +1231,14 @@ void D3ModOptionsChose(Selection & tSelection, int32 nIndex)
 // OnCheckboxToggle: one of our checkboxes was pressed.
 void D3ModOptionsToggled(Selection & tSelection, UICheckBox & tCheckbox)
 {
+    if (tSelection.m_eOptionID == (OptionID)(MOD_ROW + PAGE_CONTROLS * 100 + CONTROLS_BACKGROUND))
+    {
+        const bool bOn = tCheckbox.IsChecked() != FALSE;
+        d3_mod_set("background_input", bOn ? "1" : "0");
+        fprintf(stderr, "options: background_input %s\n", bOn ? "on" : "off");
+        sRefresh(tSelection);
+        return;
+    }
     if (sKeysRow(tSelection.m_eOptionID) == KEYS_PC_ON)
     {
         const bool bOn = tCheckbox.IsChecked() != FALSE;
@@ -1363,6 +1383,11 @@ CRefString D3ModOptionsTooltip(const Selection & tSelection)
         CRefString sText;
         sControlsDescription(nControls, sText);
         return sText;
+    }
+    if (tSelection.m_eOptionID == (OptionID)(MOD_ROW + PAGE_CONTROLS * 100 + CONTROLS_BACKGROUND))
+    {
+        return CRefString("Controllers keep working while another window is in front. "
+                          "The keyboard and mouse still need the game's window.");
     }
     D3ModRow tRow;
     const char * szHelp = NULL;

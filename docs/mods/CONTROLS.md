@@ -20,7 +20,14 @@ the PS4's on the PlayStation/Xbox one. Settings `controls`, `controls_p2` to
 `controls_p4` in `mods.txt`: `switch`, `playstation`, or a layout with changes, such as
 `playstation:potion=rb,skill5=lb` (buttons named as on an Xbox pad: `a b x y lb rb lt rt
 right`). `src/mods/controls.cpp`. The layout only moves buttons: which controller's
-pictures the prompts show is **Button Prompts**, the page's last row (the same setting as
+pictures the prompts show is **Button Prompts**, the row after the buttons (the same setting as
 Options > Video's, issue #189). Its Auto picks by the controller, and most PC pads, such
 as 8BitDo's in their X-input mode, count as Xbox; choose PlayStation for PlayStation
 pictures.
+
+**Background Controller Input** (setting `background_input`, issue #443), the page's last
+row, lets controllers keep playing the game while its window doesn't have the focus, such
+as while a browser or a chat window is in front, like the "background input" setting most
+emulators have. It takes effect at once. The keyboard and mouse still only play the game
+while its window is in front. Off by default. Not on Android or iOS. `src/host/window.cpp`
+(FollowBackgroundInput).
