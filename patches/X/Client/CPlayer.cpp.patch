@@ -167,6 +167,7 @@ static void sSubmitItemText(
 @@ replace
     sItemPickupTextUpdate();
     { void D3ModLootPing(); D3ModLootPing(); }
+    { void D3ModObjectivePing(); D3ModObjectivePing(); }
 }
 @@ end
 

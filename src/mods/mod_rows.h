@@ -283,6 +283,8 @@ static const char * const kD3ModAccessibilityRows[][3] = {
      "Puts a dark box behind film subtitles so they stay readable over bright scenes."},
     {"Loot ping", "set loot_ping off=Off|legendary=Legendary|rare=Rare and up|magic=Magic and up",
      "Every 2 seconds the best item lying on screen plays its drop sound again from where it lies."},
+    {"Objective ping", "on objective_ping",
+     "A chime plays from the direction of the nearest quest objective every few seconds, faster when close."},
     {"Toggle channelled skills", "on channel_toggle",
      "Whirlwind, Strafe, Disintegrate and other held skills start with one press and stop with the next."},
     {"Sticky target lock", "on sticky_target_lock",
