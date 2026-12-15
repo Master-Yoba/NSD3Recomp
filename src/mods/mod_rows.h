@@ -267,6 +267,16 @@ static const char * const kD3ModCrusaderRows[][3] = {
 static const char * const kD3ModAccessibilityRows[][3] = {
     {"No hit flash", "item qol NoHitFlash",
      "Monsters don't flash bright when hit, for players sensitive to flashing light."},
+    {"No screen shake", "on no_screen_shake",
+     "Turns off the camera's shaking from blasts, quakes and big hits."},
+    {"Swap sticks", "on swap_sticks",
+     "The left stick does the right stick's job and the other way round, clicks too. For one-handed play."},
+    {"Vibration", "set vibration normal=Normal|light=Light|strong=Strong|off=Off",
+     "How strongly the controller rumbles when the game shakes it."},
+    {"Sticky target lock", "on sticky_target_lock",
+     "Target lock locks on with one press and lets go with the next, instead of only while held."},
+    {"Pointer size", "set cursor_size normal=Normal|large=Large|huge=Huge",
+     "Draws the mouse pointer twice or three times as big."},
     {"Colour-blind filter", "set filter_colorblind none=Off|protanopia=Protanopia|deuteranopia=Deuteranopia|tritanopia=Tritanopia|sim_protanopia=Sim Protan|sim_deuteranopia=Sim Deutan|sim_tritanopia=Sim Tritan",
      "The PC game's colour-blind correction. Sim modes show what a colour-blind player sees. The HUD keeps its colours."},
 };

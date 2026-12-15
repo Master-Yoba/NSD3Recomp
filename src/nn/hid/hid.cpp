@@ -4,7 +4,8 @@
 // The port presents up to four controllers, as Pro Controllers in player slots 1-4
 // (src/host/window.cpp): the first is fed by the host's keyboard and first game
 // controller and is connected whenever the window exists; each further game controller
-// fills the next slot. Motion sensors and rumble are absent.
+// fills the next slot. Motion sensors are absent; rumble goes to the host's controller
+// (d3_input_rumble), one vibration device per player.
 #include "hid_host.h"
 
 #include "host/window.h"
@@ -72,9 +73,16 @@ struct NpadJoyLeftState;
 struct NpadJoyRightState;
 struct SixAxisSensorState;
 struct SixAxisSensorHandle;
-struct VibrationDeviceHandle;
-struct VibrationDeviceInfo;
-struct VibrationValue;
+struct VibrationDeviceHandle {
+    uint32_t storage;  // here: the player, 0-3
+};
+struct VibrationDeviceInfo {
+    int deviceType;    // 1 linear resonant actuator
+    int position;      // 0 none
+};
+struct VibrationValue {
+    float amplitudeLow, frequencyLow, amplitudeHigh, frequencyHigh;
+};
 // The controller-applet arguments (0x430 bytes in the SDK 2.7.7 links). Only the
 // defaults are needed: the applet itself is not shown (ShowControllerSupport below).
 struct ControllerSupportArg {
@@ -161,10 +169,30 @@ void StartSixAxisSensor(const SixAxisSensorHandle &) {}
 void StopSixAxisSensor(const SixAxisSensorHandle &) {}
 int GetSixAxisSensorStates(SixAxisSensorState *, int, const SixAxisSensorHandle &) { return 0; }
 
-int GetVibrationDeviceHandles(VibrationDeviceHandle *, int, const unsigned int &, NpadStyleSet) { return 0; }
+// One vibration device per connected player; its handle is the player. The host decides
+// whether the controller can rumble at all.
+int GetVibrationDeviceHandles(VibrationDeviceHandle * out, int count, const unsigned int & id, NpadStyleSet)
+{
+    if (!out || count < 1 || id >= kPlayers)
+    {
+        return 0;
+    }
+    out[0].storage = id;
+    return 1;
+}
 void InitializeVibrationDevice(const VibrationDeviceHandle &) {}
-void GetVibrationDeviceInfo(VibrationDeviceInfo *, const VibrationDeviceHandle &) {}
-void SendVibrationValue(const VibrationDeviceHandle &, const VibrationValue &) {}
+void GetVibrationDeviceInfo(VibrationDeviceInfo * out, const VibrationDeviceHandle &)
+{
+    if (out)
+    {
+        out->deviceType = 1;
+        out->position = 0;
+    }
+}
+void SendVibrationValue(const VibrationDeviceHandle & handle, const VibrationValue & value)
+{
+    d3_input_rumble(static_cast<int>(handle.storage), value.amplitudeLow, value.amplitudeHigh);
+}
 
 // System screens for pairing controllers; there is nothing to show.
 Result ShowControllerSupport(const ControllerSupportArg &) { return ResultSuccess(); }

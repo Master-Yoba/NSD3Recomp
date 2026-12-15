@@ -161,3 +161,28 @@ bool D3ModWrathNoInterrupt(SNO snoPower);
 BOOL CPlayerCanUsePowerOnTarget(
     const RActor * ptPlayerRActor,
 @@ end
+
+# Sticky target lock (setting sticky_target_lock, Mods: Accessibility; Diablo IV's "Persist
+# Target Lock"): the Target lock button (Mods: Controls) locks on with one press and lets go
+# with the next, instead of only while it is held. A lock still ends when its target dies or
+# can't be targeted (ConsoleTargetComponent::ResolveLockedTarget).
+@@ patch mod
+@@ find
+    if (ptACDLockedTarget && ptControllingPlayer->tTargetComponent.GetLockedTargetType() == ConsoleTargetComponent::TARGETLOCK_HARD)
+    {
+        if (tInput.eInputMsg == INPUTMSG_CONTROLLERBUTTONUP)
+@@ replace
+    if (d3_mod_on("sticky_target_lock"))
+    {
+        if (tInput.eInputMsg != INPUTMSG_CONTROLLERBUTTONDOWN)
+            return TRUE;
+        if (ptACDLockedTarget && ptControllingPlayer->tTargetComponent.GetLockedTargetType() == ConsoleTargetComponent::TARGETLOCK_HARD)
+        {
+            ptControllingPlayer->tTargetComponent.ClearLockedTarget();
+            return TRUE;
+        }
+    }
+    if (ptACDLockedTarget && ptControllingPlayer->tTargetComponent.GetLockedTargetType() == ConsoleTargetComponent::TARGETLOCK_HARD)
+    {
+        if (tInput.eInputMsg == INPUTMSG_CONTROLLERBUTTONUP)
+@@ end

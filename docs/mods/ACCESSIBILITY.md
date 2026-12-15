@@ -24,3 +24,22 @@ Items of the quality-of-life setting `qol` (build option `D3_MOD_QOL`, described
   sees, to check the correction; the game's `sim_protanomaly`, `sim_deuteranomaly`,
   `sim_tritanomaly`, `sim_achromatopsia` and `sim_achromatomaly` can be set with
   `--set filter_colorblind=...` or in a `D3_FILTERS` file. It changes at once.
+
+Options brought over from Diablo IV's accessibility settings:
+
+- **No screen shake** (setting `no_screen_shake`): the camera no longer shakes from blasts,
+  quakes and big hits. The game already had this setting (the PC's "disable screen shake")
+  but the console menus never showed it. It changes at once.
+- **Swap sticks** (setting `swap_sticks`): on every controller the left stick does the right
+  stick's job and the other way round, the stick clicks too, for playing with one hand. The
+  keyboard's sticks stay as they are. It changes at once.
+- **Vibration** (setting `vibration`: `normal`, `light`, `strong` or `off`): the controller
+  rumbles where the console game made it rumble (hits, explosions, quakes), at that strength.
+  Earlier releases never rumbled. Unset is Normal. Needs a controller SDL can rumble (Xbox,
+  PlayStation, Switch Pro and most others). It changes at once.
+- **Sticky target lock** (setting `sticky_target_lock`): the Target lock button (on L in the
+  Switch layout, L2 in the PlayStation/Xbox one; [Controls](CONTROLS.md) moves it) locks on
+  with one press and lets go with the next, instead of only while it is held. The lock still
+  ends when the target dies. It changes at once.
+- **Pointer size** (setting `cursor_size`: `normal`, `large` or `huge`): the mouse pointer
+  is drawn two or three times as big. It changes at once.
