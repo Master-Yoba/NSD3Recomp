@@ -51,10 +51,13 @@ target_compile_options(d3_decomp_flags INTERFACE -fsigned-char -fno-strict-alias
 # sSSceneDelete empties a dead scene's player list. Newer clang (23) drops those stores as
 # dead (lifetime DSE), so the late clear walks and frees the map's freed nodes again: the
 # crash on Leave Game in issue 440. Compilers without the flag don't do that optimisation.
-include(CheckCXXCompilerFlag)
-check_cxx_compiler_flag(-fno-lifetime-dse D3_HAS_NO_LIFETIME_DSE)
-if(D3_HAS_NO_LIFETIME_DSE)
-    target_compile_options(d3_decomp_flags INTERFACE $<$<COMPILE_LANGUAGE:CXX>:-fno-lifetime-dse>)
+# (Not in script mode: tools/patch_check runs this file with cmake -P, without a compiler.)
+if(NOT CMAKE_SCRIPT_MODE_FILE)
+    include(CheckCXXCompilerFlag)
+    check_cxx_compiler_flag(-fno-lifetime-dse D3_HAS_NO_LIFETIME_DSE)
+    if(D3_HAS_NO_LIFETIME_DSE)
+        target_compile_options(d3_decomp_flags INTERFACE $<$<COMPILE_LANGUAGE:CXX>:-fno-lifetime-dse>)
+    endif()
 endif()
 
 # One target for game and middleware, with the sources in the original link order:
