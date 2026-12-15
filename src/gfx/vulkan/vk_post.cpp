@@ -42,7 +42,7 @@ namespace {
 D3_POST_INSTANCE(D3_POST_DECLARE)
 D3_POST_DEVICE(D3_POST_DECLARE)
 
-enum Program { kEasu, kRcas, kCopy, kAo, kFilter, kShadows, kShadowBlend, kEmit, kBlur, kGlow, kFog, kTone, kPrograms };
+enum Program { kEasu, kRcas, kCopy, kAo, kFilter, kShadows, kShadowBlend, kEmit, kBlur, kGlow, kFog, kTone, kGi, kGiBlur, kGiApply, kPrograms };
 enum Blend { kReplace, kMultiply, kBrighten, kAdd };   // the colour: replaced; times the pass's; plus itself times the pass's; plus the pass's
 
 bool g_started, g_failed;
@@ -74,7 +74,8 @@ Owned g_shadow;     // what the light shadows leave of each pixel's light, befor
 Owned g_before;     // the scene before its see-through layers (spell glow)
 Owned g_emit, g_emitBlur, g_emitWide;   // the light they gave off, a quarter size; blurred one way; blurred both ways
 bool g_glowReady;
-Owned g_toneCopy;   // the scene, copied for the tone map to read   // g_emit holds a frame's light, at the size the scene still has
+Owned g_toneCopy;   // the scene, copied for the tone map to read
+Owned g_giScene, g_gi, g_giBlur;   // bounce light: the scene copied; half-size light; blurred one way   // g_emit holds a frame's light, at the size the scene still has
 
 void Drop(Owned & o)
 {
@@ -428,6 +429,9 @@ bool Start(PFN_vkGetInstanceProcAddr getInstanceProcAddr, VkInstance instance, V
     g_fragment[kGlow] = Module(kGlowSpirv, sizeof kGlowSpirv);
     g_fragment[kFog] = Module(kFogSpirv, sizeof kFogSpirv);
     g_fragment[kTone] = Module(kToneSpirv, sizeof kToneSpirv);
+    g_fragment[kGi] = Module(kGiSpirv, sizeof kGiSpirv);
+    g_fragment[kGiBlur] = Module(kGiBlurSpirv, sizeof kGiBlurSpirv);
+    g_fragment[kGiApply] = Module(kGiApplySpirv, sizeof kGiApplySpirv);
     for (VkShaderModule m : g_fragment)
     {
         if (!m)
@@ -510,6 +514,9 @@ void Stop()
     Drop(g_emitBlur);
     Drop(g_emitWide);
     Drop(g_toneCopy);
+    Drop(g_giScene);
+    Drop(g_gi);
+    Drop(g_giBlur);
     for (auto & p : g_pipelines)
     {
         if (p.second) vkDestroyPipeline(g_device, p.second, nullptr);
@@ -786,6 +793,68 @@ bool DrawLightFog(VkCommandBuffer cb, const Source & color, VkImageView colorAtt
                 sizeof gpu, VK_SAMPLE_COUNT_1_BIT, kAdd);
 }
 
+namespace {
+struct GlowGpu { float proj[4], size[4], scale[4]; };
+}  // namespace
+
+bool DrawBounceLight(VkCommandBuffer cb, const Source & color, VkImageView colorAttach, const Source & depth, const SpellGlow & g,
+                     VkImageView msaaAttach, VkSampleCountFlagBits msaaSamples)
+{
+    const int w = g.width < color.width ? g.width : color.width;
+    const int h = g.height < color.height ? g.height : color.height;
+    if (!g_started || !colorAttach || g.strength <= 0 || w <= 0 || h <= 0 || depth.width < w || depth.height < h)
+    {
+        return false;
+    }
+    const int hw = (w + 1) / 2, hh = (h + 1) / 2;
+    const VkImageUsageFlags use = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+    if (!Ensure(g_giScene, color.format, color.width, color.height, VK_IMAGE_USAGE_TRANSFER_DST_BIT) ||
+        !Ensure(g_gi, VK_FORMAT_R16G16B16A16_SFLOAT, hw, hh, use) || !Ensure(g_giBlur, VK_FORMAT_R16G16B16A16_SFLOAT, hw, hh, use))
+    {
+        return false;
+    }
+    ToGeneral(cb, g_giScene);
+    ToGeneral(cb, g_gi);
+    ToGeneral(cb, g_giBlur);
+    VkImageCopy copy = {};
+    copy.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+    copy.dstSubresource = copy.srcSubresource;
+    copy.extent = {static_cast<uint32_t>(w), static_cast<uint32_t>(h), 1};
+    vkCmdCopyImage(cb, color.image, VK_IMAGE_LAYOUT_GENERAL, g_giScene.image, VK_IMAGE_LAYOUT_GENERAL, 1, &copy);
+    Barrier(cb);
+    GlowGpu gpu = {};
+    memcpy(gpu.proj, g.proj, sizeof gpu.proj);
+    gpu.size[0] = static_cast<float>(w);
+    gpu.size[1] = static_cast<float>(h);
+    gpu.size[2] = static_cast<float>(hw);
+    gpu.size[3] = static_cast<float>(hh);
+    gpu.scale[3] = g.strength;
+    if (!Draw(cb, kGi, g_gi.view, g_gi.format, VK_IMAGE_LAYOUT_GENERAL, 0, 0, hw, hh, g_giScene.view, depth.view, VK_NULL_HANDLE, &gpu,
+              sizeof gpu))
+    {
+        return false;
+    }
+    gpu.scale[2] = 0;
+    if (!Draw(cb, kGiBlur, g_giBlur.view, g_giBlur.format, VK_IMAGE_LAYOUT_GENERAL, 0, 0, hw, hh, g_gi.view, VK_NULL_HANDLE, VK_NULL_HANDLE,
+              &gpu, sizeof gpu))
+    {
+        return false;
+    }
+    gpu.scale[2] = 1;
+    if (!Draw(cb, kGiBlur, g_gi.view, g_gi.format, VK_IMAGE_LAYOUT_GENERAL, 0, 0, hw, hh, g_giBlur.view, VK_NULL_HANDLE, VK_NULL_HANDLE,
+              &gpu, sizeof gpu))
+    {
+        return false;
+    }
+    if (msaaAttach && !Draw(cb, kGiApply, msaaAttach, color.format, VK_IMAGE_LAYOUT_GENERAL, 0, 0, w, h, g_gi.view, depth.view,
+                            VK_NULL_HANDLE, &gpu, sizeof gpu, msaaSamples, kBrighten))
+    {
+        return false;
+    }
+    return Draw(cb, kGiApply, colorAttach, color.format, VK_IMAGE_LAYOUT_GENERAL, 0, 0, w, h, g_gi.view, depth.view, VK_NULL_HANDLE, &gpu,
+                sizeof gpu, VK_SAMPLE_COUNT_1_BIT, kBrighten);
+}
+
 bool DrawToneMap(VkCommandBuffer cb, const Source & color, VkImageView colorAttach, int width, int height, float knee, VkImageView msaaAttach,
                  VkSampleCountFlagBits msaaSamples)
 {
@@ -820,7 +889,6 @@ bool DrawToneMap(VkCommandBuffer cb, const Source & color, VkImageView colorAtta
 
 namespace {
 
-struct GlowGpu { float proj[4], size[4], scale[4]; };
 
 GlowGpu GlowConstants(const Source & color, const SpellGlow & g, int w, int h)
 {

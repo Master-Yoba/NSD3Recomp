@@ -203,6 +203,8 @@ static const char * const kD3ModVideoRows[][3] = {
      "Smooths the edges of the world's shapes with more samples a pixel. 4x is slowest."},
     {"Ambient occlusion", "set filter_ao 0=off|0.5|1",
      "Soft shading where surfaces meet, worked out from the depth of the picture."},
+    {"Bounce light", "set ssgi 0=off|0.5=subtle|1=normal|2=strong",
+     "Light bounces off lit floors and walls onto what is round them, picking up their colour."},
     {"Light shadows", "set light_shadows 0=off|1=subtle|2=medium|3=strong",
      "Torches, candles and your hero's light cast short shadows. Spell effects and ground warnings stay as bright."},
     {"Spell glow", "set spell_glow 0=off|0.5=subtle|1=normal|2=strong",
@@ -594,7 +596,7 @@ static const char * const kD3ModWorldRows[][3] = {
 // 2 MetalFX and Sharpen (src/gfx/metal/nvn_metal.mm), 4 FSR 1, RCAS sharpening and MSAA
 // (src/gfx/vulkan/nvn_vulkan.cpp), 8 temporal upscaling (the fsr3 setting: FSR 3 on Vulkan,
 // MetalFX's temporal scaler on Metal), 16 the GPU's frame time for dynamic resolution (both),
-// 32 MSAA (Metal), 64 the light shadows, 128 the spell glow, 256 the light fog and 512 HDR colour (src/mods/light_shadows.cpp). Headless builds draw none of them.
+// 32 MSAA (Metal), 64 the light shadows, 128 the spell glow, 256 the light fog, 512 HDR colour and 1024 the bounce light (src/mods/light_shadows.cpp). Headless builds draw none of them.
 extern "C" __attribute__((weak)) int d3_renderer_filters(void);
 
 // The hideout is built in only with the Loose Files mod (src/mods/hideout.cpp).
@@ -667,6 +669,10 @@ static inline bool sRowShown(const char * szCommand)
     if (strcmp(tRow.szName, "hdr") == 0)
     {
         return (nDrawn & 512) != 0;
+    }
+    if (strcmp(tRow.szName, "ssgi") == 0)
+    {
+        return (nDrawn & 1024) != 0;
     }
     return strncmp(tRow.szName, "filter_", 7) != 0 || strcmp(tRow.szName, "filter_retro") == 0 || (nDrawn & 1);
 }

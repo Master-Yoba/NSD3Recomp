@@ -80,6 +80,13 @@ bool DrawLightShadows(VkCommandBuffer cb, const Source & color, VkImageView colo
 bool DrawLightFog(VkCommandBuffer cb, const Source & color, VkImageView colorAttach, const Source & depth, const LightShadows & s,
                   VkImageView msaaAttach = VK_NULL_HANDLE, VkSampleCountFlagBits msaaSamples = VK_SAMPLE_COUNT_1_BIT);
 
+// Bounce light (setting ssgi; settings as the spell glow's, strength the bounce's): light the
+// solid world round each point gives it, gathered at half size from the picture and its depth,
+// smoothed, then each surface brightened by it in its own colour (and the multisampled picture).
+struct SpellGlow;
+bool DrawBounceLight(VkCommandBuffer cb, const Source & color, VkImageView colorAttach, const Source & depth, const SpellGlow & g,
+                     VkImageView msaaAttach = VK_NULL_HANDLE, VkSampleCountFlagBits msaaSamples = VK_SAMPLE_COUNT_1_BIT);
+
 // The HDR tone map (setting hdr): the scene's 16-bit `color`, `width` x `height` of it, eased back
 // under white above `knee` (post/tone.frag), drawn over itself from a copy. Single-sampled: after
 // the MSAA resolve.

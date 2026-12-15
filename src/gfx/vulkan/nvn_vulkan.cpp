@@ -6207,6 +6207,31 @@ extern "C" void d3_light_shadows(const void * shadows)
 
 // The light fog (src/mods/light_shadows.cpp d3_light_fog): once the see-through layers are drawn,
 // the air round the lights glows, added to the scene (and its multisampled picture, with MSAA).
+// Bounce light (src/mods/light_shadows.cpp, setting ssgi): once the solid world is drawn, before
+// the light shadows. `gi`: as the spell glow's settings, strength the bounce's.
+extern "C" void d3_bounce_light(const void * gi)
+{
+    std::lock_guard<std::recursive_mutex> lock(g_lock);
+    Image * color = ImageOf(g_color);
+    Image * depth = ImageOf(g_depth) && ImageOf(g_depth)->isDepth ? ImageOf(g_depth) : g_lastDepth;
+    if (!g_post || !gi || !color || !color->attachView || color->isDepth || !depth || !depth->view)
+    {
+        return;
+    }
+    const bool msaa = MsaaCurrent(color) && color->msaa->attachView;
+    FlushClears();
+    const d3post::Source scene = {color->image, color->attachView, color->format, color->width, color->height};
+    const d3post::Source sceneDepth = {depth->image, depth->view, depth->format, depth->width, depth->height};
+    Checkpoint(FrameCmd(), "the bounce light");
+    if (d3post::DrawBounceLight(FrameCmd(), scene, color->attachView, sceneDepth, *static_cast<const d3post::SpellGlow *>(gi),
+                                msaa ? color->msaa->attachView : VK_NULL_HANDLE,
+                                msaa ? static_cast<VkSampleCountFlagBits>(color->msaaSamples) : VK_SAMPLE_COUNT_1_BIT) &&
+        !msaa)
+    {
+        color->msaaFresh = false;
+    }
+}
+
 // The HDR tone map (src/mods/light_shadows.cpp D3ModToneMap, setting hdr): once the scene and its
 // outlines are drawn, before FXAA and the copy to the screen. `tone`: width, height (ints), knee.
 extern "C" void d3_tone_map(const void * tone)
@@ -6296,7 +6321,7 @@ extern "C" void d3_set_upscale(int) {}      // MetalFX's setting; FSR 1 has its 
 // What the Options menu offers with this renderer (src/mods/mod_rows.h): the picture filters
 // (1) and the Vulkan passes, FSR 1, RCAS and MSAA (4); not MetalFX or the Metal sharpen (2).
 // 8: FSR 3 (src/mods/fsr3.cpp draws the 3D picture smaller and calls d3_fsr3_upscale).
-extern "C" int d3_renderer_filters(void) { return (g_post ? 1 | 4 | 64 | 128 | 256 | 512 : 0) | (g_fsr3 ? 8 : 0) | 16; }  // 16: d3_gpu_frame_us; 64: d3_light_shadows; 128: d3_spell_glow; 256: d3_light_fog; 512: d3_tone_map
+extern "C" int d3_renderer_filters(void) { return (g_post ? 1 | 4 | 64 | 128 | 256 | 512 | 1024 : 0) | (g_fsr3 ? 8 : 0) | 16; }  // 16: d3_gpu_frame_us; 64: d3_light_shadows; 128: d3_spell_glow; 256: d3_light_fog; 512: d3_tone_map; 1024: d3_bounce_light
 
 // The GPU's time for the last finished frame in microseconds (from the frame's timestamp
 // queries), or -1 before the first or where the GPU has no timestamps: the game's dynamic
