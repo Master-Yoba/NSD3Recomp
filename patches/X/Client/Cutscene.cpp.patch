@@ -41,3 +41,41 @@ namespace SoundManager { BOOL IsInitialized(); } float CutsceneAudioBuffered(Cut
     {
         uint32 dwFakeAudioHead
 @@ end
+
+# Subtitle look (Mods: Accessibility; Diablo IV's subtitle size, colour and background): the
+# film subtitles can be drawn larger (subtitle_size large = 1.3x, huge = 1.6x of the game's 19),
+# in yellow (subtitle_color yellow) and over a dark box (subtitle_background on), so they stay
+# readable over bright scenes. Quest dialogue bubbles follow the size and colour
+# (UIChatBalloons.cpp.patch).
+@@ patch mod
+@@ find
+                    const uint32 dwFontSize = 19;
+@@ replace
+                    uint32 D3ModSubtitleFontSize(uint32); const uint32 dwFontSize = D3ModSubtitleFontSize(19);
+@@ end
+
+@@ patch mod
+@@ find
+                    FontStringDrawCenteredUIC(tProps, tTxtSubtitle.GetText(), vecUIC, crgbaWhite, &crgbaBlack, cflZSubtitles, RENDERLAYER_INVALID, TRUE);
+@@ replace
+                    if (d3_mod_on("subtitle_background"))
+                    {
+                        Vector2D vecSizeUIC;
+                        FontStringGetRenderedSizeUIC(tProps, tTxtSubtitle.GetText(), vecSizeUIC);
+                        const float flPad = (float)dwFontSize * 0.5f;
+                        Rect2D rectBox(vecUIC.x - vecSizeUIC.x * 0.5f - flPad, vecUIC.y - vecSizeUIC.y * 0.5f - flPad * 0.5f,
+                                       vecUIC.x + vecSizeUIC.x * 0.5f + flPad, vecUIC.y + vecSizeUIC.y * 0.5f + flPad * 0.5f);
+                        if (vecSizeUIC.x > 0.0f)
+                            GfxRectDrawDeferred(rectBox, RGBAColor(0, 0, 0, 170), 0.00005f, RENDERLAYER_INVALID, TRUE);
+                    }
+                    FontStringDrawCenteredUIC(tProps, tTxtSubtitle.GetText(), vecUIC, d3_mod_has("subtitle_color", "yellow") ? crgbaYellow : crgbaWhite, &crgbaBlack, cflZSubtitles, RENDERLAYER_INVALID, TRUE);
+@@ end
+
+@@ append mod
+uint32 D3ModSubtitleFontSize(uint32 dwSize)
+{
+    if (d3_mod_has("subtitle_size", "huge")) return (dwSize * 8 + 2) / 5;
+    if (d3_mod_has("subtitle_size", "large")) return (dwSize * 13 + 5) / 10;
+    return dwSize;
+}
+@@ end
