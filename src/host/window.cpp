@@ -1192,6 +1192,40 @@ void FollowCursorHiding()
     }
 }
 
+// The Background controller input mod (setting background_input, issue #443; off by
+// default): while it is on, controllers keep playing the game when its window doesn't have
+// the focus, as emulators' "background input" settings do. SDL drops joystick events while
+// none of its windows has the keyboard focus unless SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS
+// is set (SDL_PrivateJoystickShouldIgnoreEvent); the hint is read again each time it is set,
+// so a change on the Options page takes effect at once. Windows' raw input already reads in
+// the background, and SDL asks macOS's GameController framework to as well. The keyboard
+// and mouse still only play the game while it has the focus. Once a frame, on the thread that
+// owns the window.
+void FollowBackgroundInput()
+{
+#if TARGET_OS_IPHONE || defined(__ANDROID__)
+    return;   // a phone's app in the background is not drawn or played
+#endif
+    static unsigned s_generation;
+    static int s_on = -1;
+    const unsigned generation = d3_mod_generation();
+    if (s_on >= 0 && generation == s_generation)
+    {
+        return;
+    }
+    s_generation = generation;
+    const int on = d3_mod_on("background_input") != 0 ? 1 : 0;
+    if (on != s_on)
+    {
+        SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, on ? "1" : "0");
+        if (s_on >= 0 || on)
+        {
+            fprintf(stderr, "controller: background input %s\n", on ? "on" : "off");
+        }
+        s_on = on;
+    }
+}
+
 // Bigger mouse pointer (setting cursor_size, Mods: Accessibility; as Diablo IV's "Cursor
 // Scale"): large or huge draws the pointer as an arrow 2 or 3 times the usual size; anything else
 // leaves the system's own. The F10 overlay sets its own pointers while it is open, so the big
@@ -1502,6 +1536,7 @@ int d3_window_pump(void)
     {
         FollowWindowedSetting();
         FollowCursorHiding();
+        FollowBackgroundInput();
         FollowCursorSize();
         FollowRumble();
     }
