@@ -8,3 +8,67 @@
         { int D3ModTargetMarker(); if (!(D3ModTargetMarker() & 1) && RActorIsHostile(ptOwnerRActor)) { return FALSE; } }
         return ACDCanBeHighlighted(ptACD);
 @@ end
+
+# Outline colour and hero outline (Mods: Accessibility; Diablo IV's "Enemy outline colour" and
+# "Player outline"). The targeted actor's outline takes its colour here, per actor, from two
+# texels of the highlight texture (hostile red, friendly green-gold), shaded by the actor's
+# lighting. outline_color (yellow, cyan, magenta, white) draws hostile outlines in that colour
+# instead, for players who can't tell the red from the ground. hero_outline (white, cyan, gold)
+# keeps each local player's own hero outlined all the time in that colour, so the hero can
+# always be found in a busy fight. Both change at once.
+@@ patch mod
+@@ find
+void sGetHightlightColor(const RActor * ptRActor, RGBAColor * rgbaColor)
+{
+    BOOL fIsHostile = RActorIsHostile(ptRActor);
+@@ replace
+static thread_local BOOL sgbD3HeroOutline = FALSE;
+static BOOL sD3ModOutlineColor(const char * szSetting, RGBAColor * prgba)
+{
+    if (d3_mod_has(szSetting, "yellow")) { *prgba = RGBAColor(255, 230, 0); return TRUE; }
+    if (d3_mod_has(szSetting, "cyan")) { *prgba = RGBAColor(0, 230, 255); return TRUE; }
+    if (d3_mod_has(szSetting, "magenta")) { *prgba = RGBAColor(255, 40, 220); return TRUE; }
+    if (d3_mod_has(szSetting, "white")) { *prgba = RGBAColor(255, 255, 255); return TRUE; }
+    if (d3_mod_has(szSetting, "gold")) { *prgba = RGBAColor(255, 190, 60); return TRUE; }
+    return FALSE;
+}
+static BOOL sD3ModIsLocalHero(const RActor * ptRActor)
+{
+    if (!d3_mod_on("hero_outline"))
+        return FALSE;
+    const uint32 nLocal = PlayerGetLocalPlayerCount();
+    for (uint32 i = 0; i < nLocal; i++)
+    {
+        const ACDID idACD = LocalPlayersACDGetByIndex((int32)i);
+        if (idACD != ACDID_INVALID && idACD == ptRActor->idACD)
+            return TRUE;
+    }
+    return FALSE;
+}
+void sGetHightlightColor(const RActor * ptRActor, RGBAColor * rgbaColor)
+{
+    if (sgbD3HeroOutline && sD3ModOutlineColor("hero_outline", rgbaColor))
+    {
+        rgbaColor->a = 0xff;
+        return;
+    }
+    if (RActorIsHostile(ptRActor) && sD3ModOutlineColor("outline_color", rgbaColor))
+    {
+        rgbaColor->a = 0xff;
+        return;
+    }
+    BOOL fIsHostile = RActorIsHostile(ptRActor);
+@@ end
+
+@@ patch mod
+@@ find
+    BOOL fRActorDrawsHighlighted = fRActorCanBeHighlighted && (ptOwnerRActor->dwFlags & (1 << RACTOR_HIGHLIGHT_BIT));
+@@ replace
+    BOOL fRActorDrawsHighlighted = fRActorCanBeHighlighted && (ptOwnerRActor->dwFlags & (1 << RACTOR_HIGHLIGHT_BIT));
+    sgbD3HeroOutline = FALSE;
+    if (fRActorCanBeHighlighted && sD3ModIsLocalHero(ptOwnerRActor))
+    {
+        fRActorDrawsHighlighted = TRUE;
+        sgbD3HeroOutline = TRUE;
+    }
+@@ end

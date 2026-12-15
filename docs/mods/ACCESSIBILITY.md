@@ -45,7 +45,7 @@ Options brought over from Diablo IV's accessibility settings:
   is drawn two or three times as big. It changes at once.
 - **Reduce strobing** (setting `reduce_strobing`): sudden jumps in how bright the whole 3D
   picture is (lightning, big blasts, screen-wide flashes) are held back: a frame may be at most
-  about a quarter brighter than the last moments were, and a lasting change (walking into a
+  about a tenth brighter than the last moments were, and a lasting change (walking into a
   bright place) fades in over a second or two instead. Small bright things, the HUD, menus and
   the game's videos are left alone. Vulkan (`src/gfx/vulkan/post/strobe.frag`) and Metal.
   Costs about 0.05 ms a frame. It changes at once.
@@ -55,3 +55,31 @@ Options brought over from Diablo IV's accessibility settings:
   the next, so the button needn't be held. Works for the controller and for keys bound to
   pad buttons. Opening a menu, pausing, a cutscene, death or leaving the game lets go.
   `src/mods/channel_toggle.inc`. It changes at once.
+- **Loot ping** (setting `loot_ping`: `off`, `legendary`, `rare` or `magic`): every two seconds
+  the best item lying on screen of that quality or better (set items count as legendary) plays
+  its drop sound again from where it lies, so it can be found by ear; with headphones the sound
+  says which side it is on. The game already plays each item's drop sound once as it lands.
+  It changes at once.
+- **Subtitle size, colour and background** (settings `subtitle_size`: `normal`, `large` (1.3x)
+  or `huge` (1.6x); `subtitle_color`: `white` or `yellow`; `subtitle_background`: on or off):
+  film subtitles are drawn larger, in yellow and over a dark box. The quest dialogue shown over
+  speakers' heads (Options > Video > Quest subtitles) follows the colour; its font has no bigger
+  sizes, so it keeps its size. Subtitles
+  themselves are turned on in Options > Video. It changes at once.
+- **Enemy outline colour** (setting `outline_color`: `default` red, `yellow`, `cyan`, `magenta`
+  or `white`): the outline round the targeted enemy is drawn in that colour instead of red.
+  Friendly outlines (NPCs, items) keep the game's colour. It changes at once.
+- **Hero outline** (setting `hero_outline`: `off`, `white`, `cyan` or `gold`): each local
+  player's own hero is outlined all the time in that colour, so it stays easy to find among
+  effects and monsters. Uses the same outline the game draws round targets. It changes at once.
+- **Objective ping** (setting `objective_ping`, on or off): every three seconds a chime plays
+  20 units from the hero in the direction of the current objective, every 1.5 seconds within
+  30 units, and stops once the hero reaches it. It points at the minimap's objective marker
+  when there is one, else at the nearest quest target or quest giver the minimap knows (bounty
+  targets, NPCs with something to say), else at a quest map marker. Vendors and waypoints are
+  left out. With headphones the sound says which side to go. It changes at once.
+- **Text size** (setting `text_size`: `0` normal, `2` larger, `4` largest; also on Options >
+  Video; at the next start): menu and HUD text is drawn bigger. A label with no room for the
+  bigger size (too wide for a one-line label, too tall for wrapped text) is stepped back down
+  until it fits, never below its usual size, so labels no longer run out of their boxes. Long
+  texts that scroll, such as skill descriptions, stay big and scroll further.

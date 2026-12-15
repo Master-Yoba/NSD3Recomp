@@ -155,3 +155,22 @@ static void sSubmitItemText(
         else if (!ItemHasLabel(ptACD->hGB.gbid, ITL_GOLD)) bShowItem = TRUE;
         if (bShowItem)
 @@ end
+
+# Loot ping (setting loot_ping, Mods: Accessibility; Diablo IV's "Play Audio on Ambient Loot"):
+# every two seconds, the best item lying on screen of the chosen quality or better (magic, rare,
+# legendary; set items count as legendary) plays its landing sound again from where it lies, so
+# a player who can't see it well can hear where it is. Called after the item names are placed.
+@@ patch mod
+@@ find
+    sItemPickupTextUpdate();
+}
+@@ replace
+    sItemPickupTextUpdate();
+    { void D3ModLootPing(); D3ModLootPing(); }
+    { void D3ModObjectivePing(); D3ModObjectivePing(); }
+}
+@@ end
+
+@@ append mod
+#include "@PROJECT_SOURCE_DIR@/src/mods/loot_ping.inc"
+@@ end

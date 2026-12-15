@@ -173,13 +173,11 @@ upscaling; on Windows and Linux (Vulkan) FSR 1 upscaling and RCAS sharpening.
   From PS4 data alone ([docs/PS4-ONLY.md](../PS4-ONLY.md)) nothing is drawn: the prompts
   use Blizzard's own pictures from the PS4's archives, the PS4's for PlayStation and the
   Xbox One's (unused on the PS4, named in the pack's `index.txt`) for Xbox.
-- Text size (setting `text_size`, on Options > Video, at the next start): `2` (larger)
-  is added to the size of every text in the menus and HUD. The game's fonts come in
-  fixed sizes, so text takes the next size up that the font has; text that must fit its
-  box (the game's shrink-to-fit) still steps back down to fit. Some boxes don't shrink:
-  "Equipped" under an item's name in the inventory is cut off at the bottom. `4` can be
-  written in mods.txt but clips much more (the skill buttons' labels run off the bottom
-  of the HUD, Game Settings' cards overflow), so the menu doesn't offer it.
+- Text size (setting `text_size`, on Options > Video and Mods > Accessibility, at the next
+  start): `2` (larger) or `4` (largest) is added to the size of every text in the menus and
+  HUD. The game's fonts come in fixed sizes, so text takes the next size up that the font has;
+  text that must fit its box (the game's shrink-to-fit) still steps back down to fit, and so
+  does any other one-line label that would run past its box (never below its usual size).
 
 Items of the quality-of-life setting `qol` (build option `D3_MOD_QOL`, described on
 [Gameplay](GAMEPLAY.md#quality-of-life)) that sit on this page:
