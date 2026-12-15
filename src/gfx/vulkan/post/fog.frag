@@ -2,7 +2,9 @@
 // Light fog (src/mods/light_shadows.cpp): the air round each of up to four lights glows in its
 // colour. For each pixel, the ray from the eye to the surface (or far off, for the sky) is followed
 // through each light's sphere, with the glow fading from the centre to nothing at the radius; the
-// sum along the ray has a closed form, so there are no steps. The blend adds the result to the scene
+// sum along the ray has a closed form. Shafts: what stands between the eye and a light (a pillar,
+// a wall's edge, a monster) is found by stepping across the picture from the pixel towards the
+// light, and the glow is cut where it is; so light falls in beams round things. The blend adds the result to the scene
 // (ONE, ONE). Metal's is fog_fragment in src/gfx/metal/nvn_metal.mm; keep the two in step.
 // proj, light, color: as shadows.frag; size: the 3D picture's width and height, strength, light count.
 layout(push_constant) uniform Constants { vec4 proj, size, reach; vec4 light[4]; uvec4 color; } p;
@@ -10,6 +12,7 @@ layout(set = 0, binding = 1) uniform sampler2D depthTexture;
 layout(location = 0) out vec4 result;
 
 float dist(float d) { return p.proj.w / (d - p.proj.z); }
+float noise(vec2 q) { return fract(52.9829189 * fract(dot(q, vec2(0.06711056, 0.00583715)))); }
 
 void main()
 {
@@ -24,6 +27,7 @@ void main()
     float far = ahead * len;            // along the ray
     vec3 sum = vec3(0.0);
     int n = int(p.size.w);
+    float jitter = noise(gl_FragCoord.xy);
     for (int i = 0; i < n; i++)
     {
         vec3 L = p.light[i].xyz;
@@ -43,7 +47,24 @@ void main()
         float s = ((1.0 - c2 / r2) * (u1 - u0) - (u1 * u1 * u1 - u0 * u0 * u0) / (3.0 * r2)) / r;
         uint packed = p.color[i];
         vec3 col = vec3(float(packed & 255u), float((packed >> 8) & 255u), float((packed >> 16) & 255u)) * (2.0 / 255.0);
-        sum += col * s;
+        // How much of the way from here to the light, across the picture, is clear: a step finds
+        // something in the way when the depth there is nearer than the light by a margin.
+        float clear = 1.0;
+        if (L.z > 0.5)
+        {
+            vec2 lp = vec2(L.x * p.proj.x / L.z * 0.5 + 0.5, 0.5 - L.y * p.proj.y / L.z * 0.5) * p.size.xy;
+            const int kSteps = 12;
+            float blocked = 0.0;
+            for (int k = 0; k < kSteps; k++)
+            {
+                vec2 q = mix(px, lp, (float(k) + jitter) / float(kSteps));
+                if (any(lessThan(q, vec2(0.0))) || any(greaterThanEqual(q, p.size.xy))) continue;
+                float qd = texelFetch(depthTexture, ivec2(q), 0).r;
+                if (qd < 0.99999 && dist(qd) < L.z - 0.15 * r) blocked += 1.0;
+            }
+            clear = 1.0 - blocked / float(kSteps);
+        }
+        sum += col * (s * clear);
     }
     // Soft at the top end, so several lights or a bright one never turn the air white.
     vec3 add = sum * (0.12 * p.size.z);
