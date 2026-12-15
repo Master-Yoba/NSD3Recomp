@@ -1384,6 +1384,7 @@ void D3ModClasslessUpdate();   // src/mods/classless.cpp
 
 void D3ModAutoSalvageUpdate();  // src/mods/salvage.cpp
 void D3ModScriptsUpdate();      // src/mods/scripts.cpp
+void D3ModStatsUpdate();        // src/mods/stats.cpp
 
 // A command line run at once for player one, from a mod script's d3.command (src/mods/scripts.cpp,
 // on this same server thread); false with no hero in the game.
@@ -1407,6 +1408,7 @@ void D3ModCheatsUpdate()
     D3ModFollowersUpdate();
     D3ModClasslessUpdate();
     D3ModScriptsUpdate();
+    D3ModStatsUpdate();
     static bool listed;
     static unsigned updates;
     if (!listed)

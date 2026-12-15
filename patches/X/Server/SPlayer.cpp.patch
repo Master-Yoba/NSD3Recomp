@@ -46,3 +46,19 @@ bool D3ModNoParagonReset();
 @@ replace
     ServerUpdateWasCalled(ptServerPlayerGlobals->tPlayerUpdateData); { void D3ModServerUpdate(); D3ModServerUpdate(); }
 @@ end
+
+# Currency picked up (gold, blood shards, crafting materials) and health globes count on the
+# Statistics page (issue 442, src/mods/stats.cpp).
+@@ patch mod
+@@ find
+        ptPlayer->tStats.m_uTotalCurrencyPickedUp[eCurrencyType] += uCurrencyPickedUp;
+@@ replace
+        ptPlayer->tStats.m_uTotalCurrencyPickedUp[eCurrencyType] += uCurrencyPickedUp; { void D3ModStatsCurrency(ACDID, uint64, int); D3ModStatsCurrency(idACDPlayer, uCurrencyPickedUp, (int)eCurrencyType); }
+@@ end
+
+@@ patch mod
+@@ find
+        ptPlayer->tStats.m_flTotalHealthPickedUp += flAmountHealed;
+@@ replace
+        ptPlayer->tStats.m_flTotalHealthPickedUp += flAmountHealed; { void D3ModStatsHealthGlobe(ACDID); D3ModStatsHealthGlobe(idACDPlayer); }
+@@ end

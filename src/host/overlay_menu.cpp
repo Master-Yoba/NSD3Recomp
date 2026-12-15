@@ -49,6 +49,7 @@ __attribute__((weak)) void D3ModScriptsList(std::vector<D3ModScripts::Listed> & 
 using namespace D3ModRows;
 
 void D3OverlayLootWishlist();  // src/host/overlay_loot.cpp
+void D3OverlayStats();         // src/host/overlay_stats.cpp
 
 namespace {
 
@@ -489,6 +490,11 @@ void Load()
     AddBuiltIn("Map Overlay", kD3ModMapOverlayRows);
     AddBuiltIn("Auto-cast skills", kD3ModAutoCastRows);
     AddBuiltIn("Experimental", kD3ModExperimentalRows);
+    {
+        Page stats;  // no rows: overlay_stats.cpp draws it (issue 442)
+        stats.name = "Statistics";
+        g_pages.push_back(stats);
+    }
     AddScripts();
     g_builtIn = g_pages.size();
 
@@ -745,6 +751,10 @@ void DrawPage(const Page & page)
     if (page.file.empty() && page.name == "Loot Filter")
     {
         D3OverlayLootWishlist();
+    }
+    if (page.file.empty() && page.name == "Statistics")
+    {
+        D3OverlayStats();
     }
 }
 

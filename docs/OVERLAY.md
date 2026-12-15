@@ -11,6 +11,9 @@ simple text file.
   Up and down move through a page's rows; left and right, or L1 and R1, change page.
 - While it is open the game gets no keys, mouse or controller input. The game keeps running.
 
+The **Statistics** page shows lifetime counts for each hero: kills, deaths, gold, rifts,
+damage and more ([Statistics](mods/STATISTICS.md)).
+
 Changes take effect as they do on the Options pages: most at once, a few (marked "takes
 effect when the game restarts") at the next start. **Restart now** restarts the game.
 
