@@ -83,6 +83,7 @@ static_assert(sizeof(CommonInfo) == 0x40, "CommonInfo");
 static_assert(sizeof(RegisterInfo) == 0x100, "RegisterInfo");
 static_assert(sizeof(ModelInfo) == 0x40, "ModelInfo");
 enum ModelType { ModelType_Amiibo };
+enum MountTarget { MountTarget_Rom = 1, MountTarget_Ram = 2, MountTarget_All = 3 };
 enum DeviceState {
     DeviceState_Init = 0,
     DeviceState_Search = 1,
@@ -343,6 +344,12 @@ Result Mount(const DeviceHandle & handle, ModelType)
     }
     reader->state = DeviceState_Mount;
     return ResultSuccess();
+}
+
+// 2.7.7 names the part of the figure to mount. The pretend reader has only one.
+Result Mount(const DeviceHandle & handle, ModelType eModel, MountTarget)
+{
+    return Mount(handle, eModel);
 }
 
 Result Unmount(const DeviceHandle & handle)
