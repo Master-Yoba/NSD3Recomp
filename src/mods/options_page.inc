@@ -1386,7 +1386,7 @@ CRefString D3ModOptionsTooltip(const Selection & tSelection)
     }
     if (tSelection.m_eOptionID == (OptionID)(MOD_ROW + PAGE_CONTROLS * 100 + CONTROLS_BACKGROUND))
     {
-        return CRefString("Controllers keep playing the game while another window is in front, as in emulators. "
+        return CRefString("Controllers keep working while another window is in front. "
                           "The keyboard and mouse still need the game's window.");
     }
     D3ModRow tRow;
