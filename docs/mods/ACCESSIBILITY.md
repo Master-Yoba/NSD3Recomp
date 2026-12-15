@@ -72,10 +72,11 @@ Options brought over from Diablo IV's accessibility settings:
   player's own hero is outlined all the time in that colour, so it stays easy to find among
   effects and monsters. Uses the same outline the game draws round targets. It changes at once.
 - **Objective ping** (setting `objective_ping`, on or off): every three seconds a chime plays
-  20 units from the hero in the direction of the nearest quest objective (the markers the map
-  points to with edge arrows; quest markers before others), every 1.5 seconds within 30 units,
-  and stops once the hero reaches it. With headphones the sound says which side to go. It
-  changes at once.
+  20 units from the hero in the direction of the current objective, every 1.5 seconds within
+  30 units, and stops once the hero reaches it. It points at the minimap's objective marker
+  when there is one, else at the nearest quest target or quest giver the minimap knows (bounty
+  targets, NPCs with something to say), else at a quest map marker. Vendors and waypoints are
+  left out. With headphones the sound says which side to go. It changes at once.
 - **Text size** (setting `text_size`: `0` normal, `2` larger, `4` largest; also on Options >
   Video; at the next start): menu and HUD text is drawn bigger. A one-line label with no room
   for the bigger size is stepped back down until it fits, never below its usual size, so labels

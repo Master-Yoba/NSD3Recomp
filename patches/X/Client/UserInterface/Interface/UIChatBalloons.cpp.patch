@@ -21,15 +21,23 @@ uint32 D3ModSubtitleFontSize(uint32);
 @@ replace
         {
             static int32 snBaseSize[MAX_CHAT_BALLOONS];
+            static int32 snBaseFallback[MAX_CHAT_BALLOONS];
             static RGBAColor srgbaBase[MAX_CHAT_BALLOONS];
             if ( snBaseSize[i] == 0 )
             {
                 snBaseSize[i] = tText.m_nFontSizeOriginal;
+                snBaseFallback[i] = tText.m_nFontSizeFallback;
                 srgbaBase[i] = tText.m_rgbaText;
             }
             const int32 nSize = (int32)D3ModSubtitleFontSize( (uint32)snBaseSize[i] );
+            if ( tText.m_nFontSizeOriginal != nSize )
+                tText.SetText( "", FALSE );    // the same text again would keep its old layout
             tText.m_nFontSizeOriginal = nSize;
             tText.m_nFontSize = nSize;
+            // A line too wide for the bubble is drawn at the fallback size, word-wrapped
+            // (UIText::sApplyFormattingForCurrentDimensions): scale that one too.
+            if ( snBaseFallback[i] != 0 )
+                tText.m_nFontSizeFallback = (int32)D3ModSubtitleFontSize( (uint32)snBaseFallback[i] );
             tText.SetTextColor( d3_mod_has( "subtitle_color", "yellow" ) ? crgbaYellow : srgbaBase[i] );
         }
         tText.SetText( sText, FALSE );

@@ -59,8 +59,8 @@
 @@ end
 
 # Objective ping (setting objective_ping, Mods: Accessibility; Diablo IV's "Audio Navigation
-# Assist"): every three seconds a chime plays from the direction of the nearest quest objective
-# (the markers the map shows as edge arrows; quest ones before others), 20 units from the hero
+# Assist"): every three seconds a chime plays from the direction of the current objective (how it
+# is chosen: src/mods/objective_ping.inc), 20 units from the hero
 # towards it, so the way can be found by ear; with headphones the sound says which side it is
 # on, and it comes faster (every 1.5 s) within 30 units. Called from CPlayersFixedUpdate
 # (CPlayer.cpp.patch). Nothing plays once the hero stands at the marker.

@@ -1,10 +1,17 @@
 // Appended to the decomp's X/Client/UserInterface/Interface/UIMinimap.cpp by patches/X/Client/UserInterface/Interface/UIMinimap.cpp.patch.
+//
+// Objective ping (setting objective_ping): picks where to point, best first:
+//   3  the objective marker the server sets for the minimap's objective arrow (tObjectiveMarker),
+//   2  the nearest actor the minimap knows that is a quest objective or quest monster, or has a
+//      conversation for this player (the "!" over quest givers): bounty targets, campaign NPCs,
+//   1  the nearest quest marker of the server's map markers.
+// Plain map markers (vendors, waypoints) are left out, so towns don't chime at every stall.
 #include "X/Client/Sound/Sound.h"
 #include <stdio.h>
 #include <math.h>
 void D3ModObjectivePing()
 {
-    if (!d3_mod_on("objective_ping") || !sgtMinimapGlobals || !sgtMinimapGlobals->ptListServerMarkers)
+    if (!d3_mod_on("objective_ping") || !sgtMinimapGlobals)
         return;
     static uint32 s_dwNext;
     const uint32 dwNow = CGameGetClientTicks();
@@ -13,42 +20,73 @@ void D3ModObjectivePing()
     s_dwNext = dwNow + 180;
     ActorCommonData * ptACDPlayer = ACDTryToGet(LocalPlayerACDGet());
     const RActor * ptRActorPlayer = RActorTryToGet(LocalPlayerRActorGet());
-    if (!ptACDPlayer || !ptRActorPlayer)
+    Player * ptPlayer = LocalPlayerGet();
+    if (!ptACDPlayer || !ptRActorPlayer || !ptPlayer)
         return;
     const WorldPlace tPlayerLoc = ptACDPlayer->GetPlace();
     const SWorldID idSWorld = CGameGetCurrentSWorldID();
-    MarkerInfoList * ptList = sgtMinimapGlobals->ptListServerMarkers;
-    POS pos = ptList->GetStartAssoc();
-    uint32 nKey;
-    MarkerInfo tMarker;
-    BOOL fFound = FALSE, fBestQuest = FALSE;
+
+    int nBestTier = 0;
     float flBestSq = 0.0f;
     Vector3D wpBest;
-    while (pos)
+    auto consider = [&](int nTier, const Vector3D & wp)
     {
-        ptList->GetNextAssoc(pos, nKey, tMarker);
-        if (tMarker.tPlace.idSWorld != idSWorld || !tMarker.m_bCanBecomeArrow || tMarker.m_bIsPing)
-            continue;
-        const BOOL fQuest = tMarker.m_snoQuestSource != SNO_NONE;
-        const float dx = tMarker.tPlace.wp.x - tPlayerLoc.wp.x, dy = tMarker.tPlace.wp.y - tPlayerLoc.wp.y;
+        const float dx = wp.x - tPlayerLoc.wp.x, dy = wp.y - tPlayerLoc.wp.y;
         const float flSq = dx * dx + dy * dy;
-        if (fFound && (fBestQuest && !fQuest))
-            continue;
-        if (!fFound || (fQuest && !fBestQuest) || flSq < flBestSq)
+        if (nTier > nBestTier || (nTier == nBestTier && flSq < flBestSq))
         {
-            fFound = TRUE;
-            fBestQuest = fQuest;
+            nBestTier = nTier;
             flBestSq = flSq;
-            wpBest = tMarker.tPlace.wp;
+            wpBest = wp;
+        }
+    };
+
+    if (sgtMinimapGlobals->tObjectiveMarker.tPlace.idSWorld == idSWorld)
+        consider(3, sgtMinimapGlobals->tObjectiveMarker.tPlace.wp);
+
+    if (sgtMinimapGlobals->ptListMarkers)
+    {
+        const int32 nPlayerIndex = ptPlayer->nPlayerIndex;
+        POS pos = sgtMinimapGlobals->ptListMarkers->GetHeadPosition();
+        while (pos)
+        {
+            const ACDNetworkName ann = (ACDNetworkName)sgtMinimapGlobals->ptListMarkers->GetNext(pos);
+            const ActorCommonData * ptACD = ACDTryToGet(ACDFromANN(ann));
+            if (!ptACD || ptACD == ptACDPlayer || ptACD->GetLocationType() != AL_WORLD)
+                continue;
+            const WorldPlace tPlace = ptACD->GetPlace();
+            if (tPlace.idSWorld != idSWorld)
+                continue;
+            if (ptACD->IsMonster() && !ptACD->fIsAlive)
+                continue;
+            if (sIsQuestActor(ptACD) || sHasConversation(ptACD, nPlayerIndex))
+                consider(2, tPlace.wp);
         }
     }
-    static int s_nLogged = -1;
-    if (s_nLogged != (fFound ? 1 : 0))
+
+    if (sgtMinimapGlobals->ptListServerMarkers)
     {
-        s_nLogged = fFound ? 1 : 0;
-        fprintf(stderr, "objective ping: %s\n", fFound ? (fBestQuest ? "quest objective" : "map marker") : "nothing to point at");
+        MarkerInfoList * ptList = sgtMinimapGlobals->ptListServerMarkers;
+        POS pos = ptList->GetStartAssoc();
+        uint32 nKey;
+        MarkerInfo tMarker;
+        while (pos)
+        {
+            ptList->GetNextAssoc(pos, nKey, tMarker);
+            if (tMarker.tPlace.idSWorld == idSWorld && !tMarker.m_bIsPing && tMarker.m_snoQuestSource != SNO_NONE)
+                consider(1, tMarker.tPlace.wp);
+        }
     }
-    if (!fFound || flBestSq < 6.0f * 6.0f)
+
+    static int s_nLogged = -1;
+    if (s_nLogged != nBestTier)
+    {
+        s_nLogged = nBestTier;
+        static const char * const kWhat[] = {"nothing to point at", "a quest map marker", "a quest actor or speaker",
+                                             "the objective marker"};
+        fprintf(stderr, "objective ping: %s\n", kWhat[nBestTier]);
+    }
+    if (nBestTier == 0 || flBestSq < 6.0f * 6.0f)
         return;
     if (flBestSq < 30.0f * 30.0f)
         s_dwNext = dwNow + 90;
