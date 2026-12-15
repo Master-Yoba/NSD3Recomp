@@ -7,7 +7,58 @@ own computer from their Switch copy; iOS is sideload only and will never be on t
 as it is.
 
 
-## Latest release: v0.4.64
+## Latest release: v0.4.65
+
+Released on 2026-12-15. New since v0.4.64:
+
+- **Statistics page in the F10 overlay**
+  ([#446](https://github.com/loremipsum1077/NSD3Recomp/pull/446) and
+  [#448](https://github.com/loremipsum1077/NSD3Recomp/pull/448), issue
+  [#442](https://github.com/loremipsum1077/NSD3Recomp/issues/442); guide in
+  [docs/mods/STATISTICS.md](mods/STATISTICS.md)). Lifetime counts for each hero played on this
+  machine, or all heroes together: time played, kills by type and by monster, deaths, gold and
+  blood shards, legendary/set/ancient/primal drops, rifts, Greater Rift best, bounties, damage,
+  crits, healing, potions, crafting, Kanai's Cube, gems, vendors, and uses and damage per skill.
+  Saved in `statistics.txt` in the save folder. Only heroes in a game running on this machine
+  count (solo, local co-op and the host's own heroes), not a hero who joins someone else's game.
+  Also fixed: after a game text prompt (such as a new hero's name) closed, the overlay's search
+  boxes ignored typing.
+- **Fix: crash on Leave Game with a soul shard in the bag**
+  ([#444](https://github.com/loremipsum1077/NSD3Recomp/pull/444), issue
+  [#440](https://github.com/loremipsum1077/NSD3Recomp/issues/440)). The soul shard's affix map was
+  freed twice. The game's code is now built with `-fno-lifetime-dse`, which also covers the same
+  pattern elsewhere in the game.
+- **Fix: surfaces missing for a moment after a waypoint with PS4 data**
+  ([#447](https://github.com/loremipsum1077/NSD3Recomp/pull/447), issue
+  [#439](https://github.com/loremipsum1077/NSD3Recomp/issues/439)). The loading screen now also
+  waits for the area's files from the Loose Files folder (up to 3 s), and files still loading
+  after that come in with what is on screen first. The loading screen may stay up a fraction of
+  a second longer. Switch data is unchanged. Not yet tried on a real Steam Deck.
+- **Fix: faint boxes round fire, dust and Earthquake with Vulkan MSAA**
+  ([#441](https://github.com/loremipsum1077/NSD3Recomp/pull/441), issue
+  [#334](https://github.com/loremipsum1077/NSD3Recomp/issues/334)). Heat haze now draws its two
+  stencil passes at the same sample count. Tested with PS4 data only.
+- **Background Controller Input** on Mods > Controls
+  ([#445](https://github.com/loremipsum1077/NSD3Recomp/pull/445), issue
+  [#443](https://github.com/loremipsum1077/NSD3Recomp/issues/443)). Off by default. When on,
+  controllers keep playing the game while its window is in the background. Keyboard and mouse
+  still need the window in front. Tested with a simulated controller, not yet a real pad.
+- **Newer curl in the decomp**
+  ([#438](https://github.com/loremipsum1077/NSD3Recomp/pull/438) with decomp
+  [#324](https://github.com/loremipsum1077/NSDiablo3Decomp/pull/324)). The decomp's curl moves from
+  7.42.1 to 7.55.1 and is built on macOS, Linux and iOS. The game's network code that uses curl
+  has not been exercised with it yet.
+- **Pre-order Diablo IV entry** stays hidden from the main menu, now ahead of the decomp's own
+  case for it ([#449](https://github.com/loremipsum1077/NSD3Recomp/pull/449) with decomp
+  [#384](https://github.com/loremipsum1077/NSDiablo3Decomp/pull/384)). No change in play.
+- **Decomp:** 63 more decomp PRs, mostly matched functions
+  ([#318](https://github.com/loremipsum1077/NSDiablo3Decomp/pull/318) to
+  [#384](https://github.com/loremipsum1077/NSDiablo3Decomp/pull/384)).
+- **Not tested in this release:** iOS, a Mac build with the new curl, and the curl network code.
+  The changes above were tested on Windows (PS4 data, most also Switch data); the Steam Deck
+  fixes (#440, #439) still need a check on a real Deck.
+
+## v0.4.64
 
 Released on 2026-12-15. New since v0.4.63:
 
@@ -1698,7 +1749,7 @@ passes on a clean checkout, not before. Last reviewed 2026-12-05.
 | 5 | In game | Create a hero, enter the first area, move and fight | Done: campaign played into Act V, Adventure Mode and rifts work |
 | 6 | Sound | Music, effects and voice play | Done, with reverb and effects; no voice priorities |
 | 7 | Keeps progress | Saves and settings survive a restart | Done |
-| 8 | Release quality | A full act played without a crash; packaged for players | In progress: releases for every system, installable from RecompLauncher; v0.4.64 released |
+| 8 | Release quality | A full act played without a crash; packaged for players | In progress: releases for every system, installable from RecompLauncher; v0.4.65 released |
 | 9 | More platforms | Linux, then Windows, then phones and tablets | In progress: Windows plays; Linux and the Steam Deck draw in a container, not yet played on real hardware (the Linux setup in v0.4.2 and v0.4.3 was broken, [#27](https://github.com/loremipsum1077/NSD3Recomp/issues/27), fixed in v0.4.4); Android (beta) reaches hero creation in the emulator; iOS (beta, sideload only) runs on an iPhone 18 Pro |
 
 ## 0. Foundations
