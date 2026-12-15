@@ -34,9 +34,9 @@ void UIText::SetText(
     }
 @@ end
 
-# Bigger text that still fits (text_size above, "larger", also on Mods: Accessibility):
-# with a boost, a one-line label that doesn't wrap, isn't a typing field and doesn't resize to its
-# text is stepped back down while it is wider or taller than its box, at most to the size it has without
+# Bigger text that still fits (text_size above, offered up to "largest" on Mods: Accessibility):
+# with a boost, a label that isn't a typing field and doesn't resize to its text is stepped back
+# down while it is wider (one-line labels) or taller (all, wrapped text included) than its box, at most to the size it has without
 # the boost, as shrink-to-fit labels already are. So a label never ends up smaller than the
 # game's own size, and no longer runs past its box (the inventory's "Equipped" did). The size
 # it was stepped down from is kept per label, so a shorter text later is drawn big again.
@@ -48,7 +48,7 @@ void UIText::ShrinkToFit()
 #include <unordered_map>
 void UIText::ShrinkToFit()
 {
-    if (gnFontBoost > 0 && !((m_uTCFlags >> UITCF_SHRINK_TO_FIT_BIT) & 1) && !((m_uTCFlags >> UITCF_WORDWRAP_BIT) & 1) &&
+    if (gnFontBoost > 0 && !((m_uTCFlags >> UITCF_SHRINK_TO_FIT_BIT) & 1) &&
         !(m_uTCFlags & ((1 << UITCF_RESIZE_TO_FIT_HORIZONTAL_BIT) | (1 << UITCF_RESIZE_TO_FIT_VERTICAL_BIT))) && !IsType(UIT_EDIT))
     {
         // label -> (the size it was stepped down from, the size it was left at)
@@ -63,13 +63,15 @@ void UIText::ShrinkToFit()
         if (m_nTextAllocLen <= 0)
             return;
         const int32 nStart = m_nFontSize;
+        const bool bD3Wrapped = ((m_uTCFlags >> UITCF_WORDWRAP_BIT) & 1) != 0;
         Rect2D rectD3Region;
         GetTextRegionRectUIC(rectD3Region);
         for (int32 i = 0; i < 10; i++)
         {
             Vector2D vecD3Size;
             GetTextRenderedSizeUIC(vecD3Size, FALSE);
-            if (vecD3Size.x <= rectD3Region.Width() + 0.5f && vecD3Size.y <= rectD3Region.Height() + 0.5f)
+            // A word-wrapped text only has to fit its height (it wraps to the width).
+            if ((bD3Wrapped || vecD3Size.x <= rectD3Region.Width() + 0.5f) && vecD3Size.y <= rectD3Region.Height() + 0.5f)
                 break;
             const int32 nSmaller = FontGetNextSmallestFontSize(GetFont(), m_nFontSize);
             if (nSmaller >= m_nFontSize || nSmaller + gnFontBoost < nStart)

@@ -78,7 +78,8 @@ Options brought over from Diablo IV's accessibility settings:
   when there is one, else at the nearest quest target or quest giver the minimap knows (bounty
   targets, NPCs with something to say), else at a quest map marker. Vendors and waypoints are
   left out. With headphones the sound says which side to go. It changes at once.
-- **Text size** (setting `text_size`: `0` normal or `2` larger; also on Options >
-  Video; at the next start): menu and HUD text is drawn bigger. A one-line label with no room
-  for the bigger size is stepped back down until it fits, never below its usual size, so labels
-  no longer run out of their boxes.
+- **Text size** (setting `text_size`: `0` normal, `2` larger, `4` largest; also on Options >
+  Video; at the next start): menu and HUD text is drawn bigger. A label with no room for the
+  bigger size (too wide for a one-line label, too tall for wrapped text) is stepped back down
+  until it fits, never below its usual size, so labels no longer run out of their boxes. Long
+  texts that scroll, such as skill descriptions, stay big and scroll further.
