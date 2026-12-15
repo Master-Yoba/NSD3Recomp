@@ -53,6 +53,7 @@ def main():
             sys.exit(f"{args.source}: expected exactly one '{old}', found {text.count(old)}")
         text = text.replace(old, new)
     for line in args.append:
+        line = line.replace("@D3_PATCH_NEWLINE@", "\n")
         text += ("" if text.endswith("\n") else "\n") + line + "\n"
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(f"// A patched copy of {args.source.name}, made by tools/patch_source.py. Do not edit.\n" + text)

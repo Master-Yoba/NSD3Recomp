@@ -3477,7 +3477,7 @@ const char * kFilterSource =
     "    }\n"
     "    float seen = sum / 2304.0;\n"
     "    float before = a.y > 0.5 ? seen : history.read(uint2(0)).g;\n"
-    "    float allowed = before * 1.25 + 0.04;\n"
+    "    float allowed = before * 1.1 + 0.015;\n"
     "    float gain = seen > allowed ? allowed / seen : 1.0;\n"
     "    gain = mix(1.0, gain, saturate(a.z));\n"
     "    float shown = seen * gain;\n"

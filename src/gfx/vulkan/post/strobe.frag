@@ -2,7 +2,7 @@
 // Reduce strobing (setting reduce_strobing, Mods: Accessibility), first pass: one pixel that
 // keeps the picture's brightness. It averages a small copy of the 3D picture (blitted down by
 // vk_post.cpp) and compares it with how bright the last frames looked: a sudden jump (lightning,
-// a big blast, a flash) is held to at most a quarter above that, and the brightness it is
+// a big blast, a flash) is held to at most a tenth above that, and the brightness it is
 // allowed rises over about half a second, so a lasting change still comes through, smoothly.
 // Writes the gain (in the picture's own units) to red and the new brightness to green; the
 // second pass (strobeapply.frag) multiplies the picture by the gain. Metal's is strobe_fragment
@@ -27,7 +27,7 @@ void main()
     }
     float seen = sum / float(n.x * n.y);
     float before = p.a.y > 0.5 ? seen : texelFetch(history, ivec2(0), 0).g;
-    float allowed = before * 1.25 + 0.04;
+    float allowed = before * 1.1 + 0.015;
     float gain = seen > allowed ? allowed / seen : 1.0;
     gain = mix(1.0, gain, clamp(p.a.z, 0.0, 1.0));
     float shown = seen * gain;

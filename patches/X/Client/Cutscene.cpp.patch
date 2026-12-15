@@ -72,10 +72,5 @@ namespace SoundManager { BOOL IsInitialized(); } float CutsceneAudioBuffered(Cut
 @@ end
 
 @@ append mod
-uint32 D3ModSubtitleFontSize(uint32 dwSize)
-{
-    if (d3_mod_has("subtitle_size", "huge")) return (dwSize * 8 + 2) / 5;
-    if (d3_mod_has("subtitle_size", "large")) return (dwSize * 13 + 5) / 10;
-    return dwSize;
-}
+#include "@PROJECT_SOURCE_DIR@/src/mods/subtitle_style.inc"
 @@ end

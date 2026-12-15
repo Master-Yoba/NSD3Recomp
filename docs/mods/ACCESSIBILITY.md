@@ -45,7 +45,7 @@ Options brought over from Diablo IV's accessibility settings:
   is drawn two or three times as big. It changes at once.
 - **Reduce strobing** (setting `reduce_strobing`): sudden jumps in how bright the whole 3D
   picture is (lightning, big blasts, screen-wide flashes) are held back: a frame may be at most
-  about a quarter brighter than the last moments were, and a lasting change (walking into a
+  about a tenth brighter than the last moments were, and a lasting change (walking into a
   bright place) fades in over a second or two instead. Small bright things, the HUD, menus and
   the game's videos are left alone. Vulkan (`src/gfx/vulkan/post/strobe.frag`) and Metal.
   Costs about 0.05 ms a frame. It changes at once.
