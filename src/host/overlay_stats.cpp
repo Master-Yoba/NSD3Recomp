@@ -154,10 +154,11 @@ void Row(const char * name, const std::string & value)
     ImGui::TextUnformatted(value.c_str());
 }
 
-// The width of the number columns, the same in every table so they line up.
+// The width of the number columns, the same in every table so they line up: room for
+// "123.4 quadrillion", or less in a small window so the names keep most of the room.
 float NumberWidth()
 {
-    return ImGui::GetFontSize() * 11.0f;
+    return std::min(ImGui::GetFontSize() * 11.0f, ImGui::GetContentRegionAvail().x * 0.24f);
 }
 
 bool BeginRows(const char * id)
