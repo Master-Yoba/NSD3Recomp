@@ -2755,13 +2755,28 @@ id<MTLDepthStencilState> DepthState()
 
 // The game's final gamma pass reads the picture and writes it back to the same
 // texture, which the Switch's GPU allows when each pixel only reads itself. Metal
-// does not, so a draw that samples its own target reads from a copy made just before.
-id<MTLTexture> g_feedbackCopy;
+// does not, so a draw that samples its own target reads from a copy made just before. Two
+// copies, so a frame whose scene and window texture differ in format (the hdr setting) keeps one
+// of each instead of making both again every frame.
+id<MTLTexture> g_feedbackCopies[2];
+int g_feedbackLast;
 
 id<MTLTexture> CopyOfTarget(id<MTLTexture> target)
 {
-    if (!g_feedbackCopy || g_feedbackCopy.width != target.width || g_feedbackCopy.height != target.height ||
-        g_feedbackCopy.pixelFormat != target.pixelFormat)
+    int k = 0;
+    while (k < 2 && !(g_feedbackCopies[k] && g_feedbackCopies[k].width == target.width && g_feedbackCopies[k].height == target.height &&
+                      g_feedbackCopies[k].pixelFormat == target.pixelFormat))
+    {
+        k++;
+    }
+    if (k == 2)
+    {
+        k = !g_feedbackCopies[0] ? 0 : !g_feedbackCopies[1] ? 1 : 1 - g_feedbackLast;
+    }
+    g_feedbackLast = k;
+    id<MTLTexture> __strong & copy = g_feedbackCopies[k];
+    if (!copy || copy.width != target.width || copy.height != target.height ||
+        copy.pixelFormat != target.pixelFormat)
     {
         MTLTextureDescriptor * d = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:target.pixelFormat
                                                                                       width:target.width
@@ -2769,15 +2784,15 @@ id<MTLTexture> CopyOfTarget(id<MTLTexture> target)
                                                                                   mipmapped:NO];
         d.usage = MTLTextureUsageShaderRead;
         d.storageMode = MTLStorageModePrivate;
-        g_feedbackCopy = [g_device newTextureWithDescriptor:d];
+        copy = [g_device newTextureWithDescriptor:d];
     }
     FlushClears();          // the copy must see everything drawn so far
     id<MTLBlitCommandEncoder> blit = [Commands() blitCommandEncoder];
     [blit copyFromTexture:target sourceSlice:0 sourceLevel:0 sourceOrigin:MTLOriginMake(0, 0, 0)
                sourceSize:MTLSizeMake(target.width, target.height, 1)
-                toTexture:g_feedbackCopy destinationSlice:0 destinationLevel:0 destinationOrigin:MTLOriginMake(0, 0, 0)];
+                toTexture:copy destinationSlice:0 destinationLevel:0 destinationOrigin:MTLOriginMake(0, 0, 0)];
     [blit endEncoding];
-    return g_feedbackCopy;
+    return copy;
 }
 
 // The same for depth. Soft particles (glows, fog, fire) fade out where they meet

@@ -3953,7 +3953,10 @@ void MakeBlanks()
 
 // A draw that samples its own colour target (the gamma pass) or the depth buffer it is
 // tested against (soft particles) reads from a copy taken just before (see the Metal driver).
-Image * g_feedbackCopy;
+// Two copies, so a frame whose scene and window texture differ in format (16-bit float scene
+// with the hdr setting, 8-bit window) keeps one of each instead of making both again every frame.
+Image * g_feedbackCopy[2];
+int g_feedbackLast;
 Image * g_depthCopy;
 Image * g_depthCopyOf;
 
@@ -4045,7 +4048,18 @@ void DrawElementsBaseVertex(void * cb, int primitive, int indexType, int count, 
             Image * bound = ImageOf(g_draw.textures[stage][i].texture);
             if (bound && bound == color && !selfCopy)
             {
-                selfCopy = CopyOf(color, g_feedbackCopy);
+                int k = 0;
+                while (k < 2 && !(g_feedbackCopy[k] && g_feedbackCopy[k]->format == color->format &&
+                                  g_feedbackCopy[k]->width == color->width && g_feedbackCopy[k]->height == color->height))
+                {
+                    k++;
+                }
+                if (k == 2)
+                {
+                    k = !g_feedbackCopy[0] ? 0 : !g_feedbackCopy[1] ? 1 : 1 - g_feedbackLast;
+                }
+                g_feedbackLast = k;
+                selfCopy = CopyOf(color, g_feedbackCopy[k]);
             }
             if (bound && bound == depth && !depthCopy)
             {
