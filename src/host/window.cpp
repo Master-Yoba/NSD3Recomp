@@ -1253,7 +1253,12 @@ void FollowRumble()
             continue;
         }
 #if SDL_VERSION_ATLEAST(2, 0, 9)
-        SDL_GameControllerRumble(c, static_cast<Uint16>(want & 0xffff), static_cast<Uint16>(want >> 16), want ? 2500 : 0);
+        const int failed = SDL_GameControllerRumble(c, static_cast<Uint16>(want & 0xffff), static_cast<Uint16>(want >> 16), want ? 2500 : 0);
+        if ((want == 0) != (s_sent[p] == 0))
+        {
+            fprintf(stderr, "rumble: player %d %s %u/%u%s\n", p + 1, want ? "on" : "off", want & 0xffff, want >> 16,
+                failed ? " (controller can't rumble)" : "");
+        }
 #endif
         s_sent[p] = want;
         s_sentAt[p] = now;
