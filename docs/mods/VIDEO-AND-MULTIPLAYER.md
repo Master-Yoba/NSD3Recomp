@@ -174,7 +174,7 @@ upscaling; on Windows and Linux (Vulkan) FSR 1 upscaling and RCAS sharpening.
   use Blizzard's own pictures from the PS4's archives, the PS4's for PlayStation and the
   Xbox One's (unused on the PS4, named in the pack's `index.txt`) for Xbox.
 - Text size (setting `text_size`, on Options > Video and Mods > Accessibility, at the next
-  start): `2` (larger) or `4` (largest) is added to the size of every text in the menus and
+  start): `2` (larger) is added to the size of every text in the menus and
   HUD. The game's fonts come in fixed sizes, so text takes the next size up that the font has;
   text that must fit its box (the game's shrink-to-fit) still steps back down to fit, and so
   does any other one-line label that would run past its box (never below its usual size).

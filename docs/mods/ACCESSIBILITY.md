@@ -63,7 +63,8 @@ Options brought over from Diablo IV's accessibility settings:
 - **Subtitle size, colour and background** (settings `subtitle_size`: `normal`, `large` (1.3x)
   or `huge` (1.6x); `subtitle_color`: `white` or `yellow`; `subtitle_background`: on or off):
   film subtitles are drawn larger, in yellow and over a dark box. The quest dialogue shown over
-  speakers' heads (Options > Video > Quest subtitles) follows the size and colour. Subtitles
+  speakers' heads (Options > Video > Quest subtitles) follows the colour; its font has no bigger
+  sizes, so it keeps its size. Subtitles
   themselves are turned on in Options > Video. It changes at once.
 - **Enemy outline colour** (setting `outline_color`: `default` red, `yellow`, `cyan`, `magenta`
   or `white`): the outline round the targeted enemy is drawn in that colour instead of red.
@@ -77,7 +78,7 @@ Options brought over from Diablo IV's accessibility settings:
   when there is one, else at the nearest quest target or quest giver the minimap knows (bounty
   targets, NPCs with something to say), else at a quest map marker. Vendors and waypoints are
   left out. With headphones the sound says which side to go. It changes at once.
-- **Text size** (setting `text_size`: `0` normal, `2` larger, `4` largest; also on Options >
+- **Text size** (setting `text_size`: `0` normal or `2` larger; also on Options >
   Video; at the next start): menu and HUD text is drawn bigger. A one-line label with no room
   for the bigger size is stepped back down until it fits, never below its usual size, so labels
   no longer run out of their boxes.

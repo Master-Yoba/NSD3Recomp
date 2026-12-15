@@ -1,43 +1,23 @@
 # Patches to the decomp's src/X/Client/UserInterface/Interface/UIChatBalloons.cpp (docs/PATCHES.md).
 
-# D3ModSubtitleFontSize is defined in Cutscene.cpp (subtitle_style.inc); declared at file scope,
-# since a declaration inside namespace UIChatBalloons would name a different function.
-@@ patch mod
-@@ find
-#include "../../../Sigma/RefString.h"
-@@ replace
-#include "../../../Sigma/RefString.h"
-uint32 D3ModSubtitleFontSize(uint32);
-@@ end
-
 # Subtitle look (Mods: Accessibility): the quest dialogue bubbles over speakers' heads (the
-# "Quest subtitles" the Video page turns on) follow subtitle_size (large 1.3x, huge 1.6x) and
-# subtitle_color (yellow), like the film subtitles (Cutscene.cpp.patch). Each bubble's own size
-# and colour are kept the first time it is seen, so choosing "normal" again puts them back.
+# "Quest subtitles" the Video page turns on) follow subtitle_color (yellow), like the film
+# subtitles (Cutscene.cpp.patch). Each bubble's own colour is kept the first time it is seen, so
+# choosing white again puts it back. Their font has no bigger point sizes, so subtitle_size
+# can't reach them (a bigger size falls back to the same one).
 @@ patch mod
 @@ find
         tText.SetText( sText, FALSE );
         tText.GetWindowRect( rectTextUIC );
 @@ replace
         {
-            static int32 snBaseSize[MAX_CHAT_BALLOONS];
-            static int32 snBaseFallback[MAX_CHAT_BALLOONS];
+            static BOOL sfBaseKept[MAX_CHAT_BALLOONS];
             static RGBAColor srgbaBase[MAX_CHAT_BALLOONS];
-            if ( snBaseSize[i] == 0 )
+            if ( !sfBaseKept[i] )
             {
-                snBaseSize[i] = tText.m_nFontSizeOriginal;
-                snBaseFallback[i] = tText.m_nFontSizeFallback;
+                sfBaseKept[i] = TRUE;
                 srgbaBase[i] = tText.m_rgbaText;
             }
-            const int32 nSize = (int32)D3ModSubtitleFontSize( (uint32)snBaseSize[i] );
-            if ( tText.m_nFontSizeOriginal != nSize )
-                tText.SetText( "", FALSE );    // the same text again would keep its old layout
-            tText.m_nFontSizeOriginal = nSize;
-            tText.m_nFontSize = nSize;
-            // A line too wide for the bubble is drawn at the fallback size, word-wrapped
-            // (UIText::sApplyFormattingForCurrentDimensions): scale that one too.
-            if ( snBaseFallback[i] != 0 )
-                tText.m_nFontSizeFallback = (int32)D3ModSubtitleFontSize( (uint32)snBaseFallback[i] );
             tText.SetTextColor( d3_mod_has( "subtitle_color", "yellow" ) ? crgbaYellow : srgbaBase[i] );
         }
         tText.SetText( sText, FALSE );
