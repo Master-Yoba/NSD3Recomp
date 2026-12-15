@@ -6,11 +6,16 @@
 // normal from the neighbouring depths) and by distance. So a lit red carpet tints the wall beside
 // it and a bright floor lifts what stands on it. glow, alpha: this pixel's distance, for the blur.
 // Metal's is gi_fragment in src/gfx/metal/nvn_metal.mm; keep the two in step.
-// proj: as shadows.frag; size: the 3D picture's width and height, this image's; scale: unused,
-// unused, blur direction, strength.
+// proj: as shadows.frag; size: the 3D picture's width and height, this image's; scale: 1 when
+// `drawn` holds last frame's picture, unused, blur direction, strength.
 layout(push_constant) uniform Constants { vec4 proj, size, scale; } p;
 layout(set = 0, binding = 0) uniform sampler2D scene;
 layout(set = 0, binding = 1) uniform sampler2D depthTexture;
+// What is drawn with the see-through layers (the rift obelisk) is already in the depth but not yet in
+// the scene, where the lit ground behind it still shows, and would give off that ground's light.
+// drawn: last frame's picture with those layers, half size (gidrawn.frag); where it is much darker
+// than the scene, its colour is the one taken.
+layout(set = 0, binding = 2) uniform sampler2D drawn;
 layout(location = 0) out vec4 result;
 
 float dist(float d) { return p.proj.w / (d - p.proj.z); }
@@ -23,6 +28,14 @@ vec3 viewpos(vec2 px, float d)
     vec2 uv = px / p.size.xy;
     float t = dist(d);
     return vec3((uv.x * 2.0 - 1.0) * t / p.proj.x, (1.0 - uv.y * 2.0) * t / p.proj.y, t);
+}
+vec3 gicolor(vec2 px)
+{
+    vec3 s = texelFetch(scene, ivec2(px), 0).rgb;
+    if (p.scale.x < 0.5) return s;
+    vec3 f = texelFetch(drawn, ivec2(px) / 2, 0).rgb;
+    const vec3 luma = vec3(0.299, 0.587, 0.114);
+    return mix(f, s, smoothstep(0.4, 0.7, dot(f, luma) / max(dot(s, luma), 1e-4)));
 }
 float noise(vec2 q) { return fract(52.9829189 * fract(dot(q, vec2(0.06711056, 0.00583715)))); }
 
@@ -61,7 +74,7 @@ void main()
         // Facing this surface, and near: a point behind it or far off gives nothing.
         float facing = max(0.0, dot(n, w / len) - 0.1);
         float fall = clamp(1.0 - len / R, 0.0, 1.0);
-        sum += texelFetch(scene, ivec2(sp), 0).rgb * (facing * fall);
+        if (facing * fall > 0.0) sum += gicolor(sp) * (facing * fall);
     }
     result = vec4(total > 0.0 ? sum * (2.0 / total) : vec3(0.0), c.z);
 }

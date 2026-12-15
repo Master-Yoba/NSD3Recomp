@@ -449,6 +449,25 @@ int main(int argc, char ** argv)
         SubmitCb();
         printf("14-bounce-light: %s\n", done ? "drawn" : "not drawn");
         Save(src, VK_IMAGE_LAYOUT_GENERAL, out + "/14-bounce-light.ppm");
+
+        // Last frame's picture with its see-through layers drawn black over everything: then every
+        // point is taken in that colour and the bounce adds nothing (15 = the plain picture).
+        BeginCb();
+        VkClearColorValue black = {};
+        VkImageSubresourceRange all = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+        vkCmdClearColorImage(cb, src.image, VK_IMAGE_LAYOUT_GENERAL, &black, 1, &all);
+        SubmitCb();
+        BeginCb();
+        bool kept = d3post::BounceLightDrawn(cb, source, g);
+        SubmitCb();
+        upload();
+        BeginCb();
+        done = d3post::DrawBounceLight(cb, source, src.view, d, g);
+        SubmitCb();
+        printf("15-bounce-light-drawn: %s, %s\n", kept ? "kept" : "not kept", done ? "drawn" : "not drawn");
+        Save(src, VK_IMAGE_LAYOUT_GENERAL, out + "/15-bounce-light-drawn.ppm");
+        upload();
+        Save(src, VK_IMAGE_LAYOUT_GENERAL, out + "/15-plain.ppm");
     }
     return 0;
 }

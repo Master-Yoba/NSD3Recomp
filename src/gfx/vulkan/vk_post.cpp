@@ -42,7 +42,7 @@ namespace {
 D3_POST_INSTANCE(D3_POST_DECLARE)
 D3_POST_DEVICE(D3_POST_DECLARE)
 
-enum Program { kEasu, kRcas, kCopy, kAo, kFilter, kShadows, kShadowBlend, kEmit, kBlur, kGlow, kFog, kTone, kGi, kGiBlur, kGiApply, kPrograms };
+enum Program { kEasu, kRcas, kCopy, kAo, kFilter, kShadows, kShadowBlend, kEmit, kBlur, kGlow, kFog, kTone, kGi, kGiBlur, kGiApply, kGiDrawn, kPrograms };
 enum Blend { kReplace, kMultiply, kBrighten, kAdd };   // the colour: replaced; times the pass's; plus itself times the pass's; plus the pass's
 
 bool g_started, g_failed;
@@ -75,6 +75,8 @@ Owned g_before;     // the scene before its see-through layers (spell glow)
 Owned g_emit, g_emitBlur, g_emitWide;   // the light they gave off, a quarter size; blurred one way; blurred both ways
 bool g_glowReady;
 Owned g_toneCopy;   // the scene, copied for the tone map to read
+Owned g_giDrawn;    // bounce light: the scene with its see-through layers, half size, for the next frame
+int g_giDrawnWidth, g_giDrawnHeight;   // the part of the scene it stands for; 0: none kept
 Owned g_giScene, g_gi, g_giBlur;   // bounce light: the scene copied; half-size light; blurred one way   // g_emit holds a frame's light, at the size the scene still has
 
 void Drop(Owned & o)
@@ -432,6 +434,7 @@ bool Start(PFN_vkGetInstanceProcAddr getInstanceProcAddr, VkInstance instance, V
     g_fragment[kGi] = Module(kGiSpirv, sizeof kGiSpirv);
     g_fragment[kGiBlur] = Module(kGiBlurSpirv, sizeof kGiBlurSpirv);
     g_fragment[kGiApply] = Module(kGiApplySpirv, sizeof kGiApplySpirv);
+    g_fragment[kGiDrawn] = Module(kGiDrawnSpirv, sizeof kGiDrawnSpirv);
     for (VkShaderModule m : g_fragment)
     {
         if (!m)
@@ -517,6 +520,8 @@ void Stop()
     Drop(g_giScene);
     Drop(g_gi);
     Drop(g_giBlur);
+    Drop(g_giDrawn);
+    g_giDrawnWidth = g_giDrawnHeight = 0;
     for (auto & p : g_pipelines)
     {
         if (p.second) vkDestroyPipeline(g_device, p.second, nullptr);
@@ -797,6 +802,32 @@ namespace {
 struct GlowGpu { float proj[4], size[4], scale[4]; };
 }  // namespace
 
+bool BounceLightDrawn(VkCommandBuffer cb, const Source & color, const SpellGlow & g)
+{
+    g_giDrawnWidth = g_giDrawnHeight = 0;
+    const int w = g.width < color.width ? g.width : color.width;
+    const int h = g.height < color.height ? g.height : color.height;
+    if (!g_started || g.strength <= 0 || w <= 0 || h <= 0)
+    {
+        return false;
+    }
+    const int hw = (w + 1) / 2, hh = (h + 1) / 2;
+    if (!Ensure(g_giDrawn, color.format, hw, hh, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT))
+    {
+        return false;
+    }
+    ToGeneral(cb, g_giDrawn);
+    const float unused[4] = {};
+    if (!Draw(cb, kGiDrawn, g_giDrawn.view, g_giDrawn.format, VK_IMAGE_LAYOUT_GENERAL, 0, 0, hw, hh, color.view, VK_NULL_HANDLE,
+              VK_NULL_HANDLE, unused, sizeof unused))
+    {
+        return false;
+    }
+    g_giDrawnWidth = w;
+    g_giDrawnHeight = h;
+    return true;
+}
+
 bool DrawBounceLight(VkCommandBuffer cb, const Source & color, VkImageView colorAttach, const Source & depth, const SpellGlow & g,
                      VkImageView msaaAttach, VkSampleCountFlagBits msaaSamples)
 {
@@ -829,8 +860,12 @@ bool DrawBounceLight(VkCommandBuffer cb, const Source & color, VkImageView color
     gpu.size[2] = static_cast<float>(hw);
     gpu.size[3] = static_cast<float>(hh);
     gpu.scale[3] = g.strength;
-    if (!Draw(cb, kGi, g_gi.view, g_gi.format, VK_IMAGE_LAYOUT_GENERAL, 0, 0, hw, hh, g_giScene.view, depth.view, VK_NULL_HANDLE, &gpu,
-              sizeof gpu))
+    // Last frame's picture with its see-through layers, when it was kept at this size and format.
+    const bool drawn = g_giDrawn.image && g_giDrawnWidth == w && g_giDrawnHeight == h && g_giDrawn.format == color.format;
+    gpu.scale[0] = drawn ? 1.0f : 0.0f;
+    g_giDrawnWidth = g_giDrawnHeight = 0;               // used once: never an older frame's
+    if (!Draw(cb, kGi, g_gi.view, g_gi.format, VK_IMAGE_LAYOUT_GENERAL, 0, 0, hw, hh, g_giScene.view, depth.view,
+              drawn ? g_giDrawn.view : g_giScene.view, &gpu, sizeof gpu))
     {
         return false;
     }

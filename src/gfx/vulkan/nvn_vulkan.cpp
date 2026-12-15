@@ -6232,6 +6232,22 @@ extern "C" void d3_bounce_light(const void * gi)
     }
 }
 
+// The bounce light's picture of the scene with its see-through layers (src/mods/light_shadows.cpp
+// d3_bounce_light_drawn, after the bloom), for the next frame's gather.
+extern "C" void d3_bounce_light_drawn(const void * gi)
+{
+    std::lock_guard<std::recursive_mutex> lock(g_lock);
+    Image * color = ImageOf(g_color);
+    if (!g_post || !gi || !color || !color->attachView || color->isDepth)
+    {
+        return;
+    }
+    FlushClears();
+    const d3post::Source scene = {color->image, color->attachView, color->format, color->width, color->height};
+    Checkpoint(FrameCmd(), "the bounce light's capture");
+    d3post::BounceLightDrawn(FrameCmd(), scene, *static_cast<const d3post::SpellGlow *>(gi));
+}
+
 // The HDR tone map (src/mods/light_shadows.cpp D3ModToneMap, setting hdr): once the scene and its
 // outlines are drawn, before FXAA and the copy to the screen. `tone`: width, height (ints), knee.
 extern "C" void d3_tone_map(const void * tone)

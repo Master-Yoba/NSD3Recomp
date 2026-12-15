@@ -86,6 +86,10 @@ bool DrawLightFog(VkCommandBuffer cb, const Source & color, VkImageView colorAtt
 struct SpellGlow;
 bool DrawBounceLight(VkCommandBuffer cb, const Source & color, VkImageView colorAttach, const Source & depth, const SpellGlow & g,
                      VkImageView msaaAttach = VK_NULL_HANDLE, VkSampleCountFlagBits msaaSamples = VK_SAMPLE_COUNT_1_BIT);
+// The scene's `color` once its see-through layers are drawn (single-sampled, resolved), kept at half
+// size for the next frame's bounce light: what those layers draw over solid depth (the rift obelisk)
+// then gives off its own colour, not the lit ground behind it.
+bool BounceLightDrawn(VkCommandBuffer cb, const Source & color, const SpellGlow & g);
 
 // The HDR tone map (setting hdr): the scene's 16-bit `color`, `width` x `height` of it, eased back
 // under white above `knee` (post/tone.frag), drawn over itself from a copy. Single-sampled: after

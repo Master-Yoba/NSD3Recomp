@@ -4037,7 +4037,7 @@ const char * kGlowSource =
     "    float2 uv = px / p.size.xy; float t = dist(p, d);\n"
     "    return float3((uv.x * 2.0 - 1.0) * t / p.proj.x, (1.0 - uv.y * 2.0) * t / p.proj.y, t);\n"
     "}\n"
-    // Metal only so far: what is drawn with the see-through layers (the rift obelisk) is already in the
+    // What is drawn with the see-through layers (the rift obelisk) is already in the
     // depth but not yet in the scene, where the lit ground behind it still shows, and would give
     // off that ground's light. drawn: last frame's picture with those layers, half size (scale.x: there is
     // one); where it is much darker than the scene, its colour is the one taken.
