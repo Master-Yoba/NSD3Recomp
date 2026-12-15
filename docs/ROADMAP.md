@@ -19,14 +19,15 @@ Released on 2026-12-15. New since v0.4.63:
 - **Accessibility options** on Mods > Accessibility
   ([#434](https://github.com/loremipsum1077/NSD3Recomp/pull/434) and
   [#432](https://github.com/loremipsum1077/NSD3Recomp/pull/432); guide in
-  [docs/mods/ACCESSIBILITY.md](mods/ACCESSIBILITY.md)). All off by default and they change at once:
+  [docs/mods/ACCESSIBILITY.md](mods/ACCESSIBILITY.md)). All off by default except Vibration
+  (Normal), and they change at once except Text size, which needs a restart:
   - No screen shake, Swap sticks, Vibration strength (the game's rumble now reaches the
     controller), Sticky target lock, Pointer size, Toggle channelled skills.
   - Reduce strobing (Vulkan, Metal): sudden jumps in brightness are held back.
   - Loot ping: the best item lying in sight replays its drop sound from where it lies.
   - Objective ping: a chime from the direction of the current objective.
   - Subtitle size, colour and background for films; quest bubbles follow the colour.
-  - Text size "Largest": labels with no room step back down until they fit.
+  - Text size "Largest" (at the next start): labels with no room step back down until they fit.
   - Enemy outline colour and an always-on Hero outline.
   - Known limits: quest dialogue bubbles don't get bigger (their font has no bigger sizes), and
     some bounty steps have no objective to ping.
