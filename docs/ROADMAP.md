@@ -7,7 +7,48 @@ own computer from their Switch copy; iOS is sideload only and will never be on t
 as it is.
 
 
-## Latest release: v0.4.63
+## Latest release: v0.4.64
+
+Released on 2026-12-15. New since v0.4.63:
+
+- **Fix: Left/Right on Options changed the wrong row**
+  ([#430](https://github.com/loremipsum1077/NSD3Recomp/pull/430)). On a long Options page such as
+  Video, after the list wrapped from the top to the bottom and scrolled, Left/Right changed a
+  different row (often Text size) instead of the highlighted one. This came from the original
+  game and is fixed.
+- **Accessibility options** on Mods > Accessibility
+  ([#434](https://github.com/loremipsum1077/NSD3Recomp/pull/434) and
+  [#432](https://github.com/loremipsum1077/NSD3Recomp/pull/432); guide in
+  [docs/mods/ACCESSIBILITY.md](mods/ACCESSIBILITY.md)). All off by default and they change at once:
+  - No screen shake, Swap sticks, Vibration strength (the game's rumble now reaches the
+    controller), Sticky target lock, Pointer size, Toggle channelled skills.
+  - Reduce strobing (Vulkan, Metal): sudden jumps in brightness are held back.
+  - Loot ping: the best item lying in sight replays its drop sound from where it lies.
+  - Objective ping: a chime from the direction of the current objective.
+  - Subtitle size, colour and background for films; quest bubbles follow the colour.
+  - Text size "Largest": labels with no room step back down until they fit.
+  - Enemy outline colour and an always-on Hero outline.
+  - Known limits: quest dialogue bubbles don't get bigger (their font has no bigger sizes), and
+    some bounty steps have no objective to ping.
+- **HDR colour (Vulkan, Metal)**
+  ([#433](https://github.com/loremipsum1077/NSD3Recomp/pull/433)). New Options > Video row, off by
+  default, takes effect at the next start. The world is drawn in 16-bit colour and eased back
+  under white, so stacked bright spells keep their colour instead of going flat white. The
+  screen itself is still 8-bit.
+- **Light fog (Vulkan, Metal)**
+  ([#431](https://github.com/loremipsum1077/NSD3Recomp/pull/431)). New Options > Video row, off by
+  default: subtle, normal or thick. The air round torches, candles and lanterns glows softly in
+  their colour, and pillars and monsters in the way cut it into light shafts.
+- **Bounce light (Vulkan, Metal)**
+  ([#435](https://github.com/loremipsum1077/NSD3Recomp/pull/435)). New Options > Video row, off by
+  default: subtle, normal or strong. Lit surfaces light what is next to them, so a bright floor
+  lifts what stands on it and a lit carpet tints the wall beside it. About 1 ms of GPU time at
+  1080p. Works together with Light shadows, Spell glow, Light fog and HDR colour.
+- **Decomp:** 34 more decomp PRs, mostly matched functions
+  ([#284](https://github.com/loremipsum1077/NSDiablo3Decomp/pull/284) to
+  [#317](https://github.com/loremipsum1077/NSDiablo3Decomp/pull/317)).
+
+## v0.4.63
 
 Released on 2026-12-15. New since v0.4.62:
 
@@ -1656,7 +1697,7 @@ passes on a clean checkout, not before. Last reviewed 2026-12-05.
 | 5 | In game | Create a hero, enter the first area, move and fight | Done: campaign played into Act V, Adventure Mode and rifts work |
 | 6 | Sound | Music, effects and voice play | Done, with reverb and effects; no voice priorities |
 | 7 | Keeps progress | Saves and settings survive a restart | Done |
-| 8 | Release quality | A full act played without a crash; packaged for players | In progress: releases for every system, installable from RecompLauncher; v0.4.63 released |
+| 8 | Release quality | A full act played without a crash; packaged for players | In progress: releases for every system, installable from RecompLauncher; v0.4.64 released |
 | 9 | More platforms | Linux, then Windows, then phones and tablets | In progress: Windows plays; Linux and the Steam Deck draw in a container, not yet played on real hardware (the Linux setup in v0.4.2 and v0.4.3 was broken, [#27](https://github.com/loremipsum1077/NSD3Recomp/issues/27), fixed in v0.4.4); Android (beta) reaches hero creation in the emulator; iOS (beta, sideload only) runs on an iPhone 18 Pro |
 
 ## 0. Foundations
