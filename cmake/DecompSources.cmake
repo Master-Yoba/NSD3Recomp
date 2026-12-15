@@ -539,8 +539,9 @@ if(D3_MOD_HIDE_ONLINE_ENTRIES)
     message(STATUS "Mod: no store or server entries on the main or pause menu")
     # Kind: mod.
     d3_patch_source("X/Client/UserInterface/Console/UIConsoleMainMenu.cpp"
-        --replace "        return eMenuLevel == MenuLevel::MAIN && !sbHaveNecroLicense$<SEMICOLON>"
-                  "        return eMenuLevel == MenuLevel::MAIN && !sbHaveNecroLicense$<SEMICOLON> case OPTION_UNK_11: return FALSE$<SEMICOLON>"
+        # Before the switch, so it builds whether or not the decomp's switch has this case.
+        --replace "    MenuLevel eMenuLevel,@D3_PATCH_NEWLINE@    int32 nItem)@D3_PATCH_NEWLINE@{"
+                  "    MenuLevel eMenuLevel,@D3_PATCH_NEWLINE@    int32 nItem)@D3_PATCH_NEWLINE@{ if (nItem == OPTION_UNK_11) return FALSE$<SEMICOLON>"
         --replace "::Console::Online::LobbyService::ShouldShowReconnectOption(nProfileUserIdx))"
                   "FALSE)")
 endif()
