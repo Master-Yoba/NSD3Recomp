@@ -1,0 +1,12 @@
+# Patches to the decomp's src/X/Client/Shake.cpp (docs/PATCHES.md).
+
+# Screen shake off (setting no_screen_shake, Mods: Accessibility; Diablo IV's "Screen Shake
+# Effects"): the camera no longer shakes. The game has a preference for this
+# (VideoPrefs::bDisableScreenShake, the PC's option) that the console menus never show; the
+# console camera's shake (ConsoleViewController's ShakeComponent) reads it here.
+@@ patch mod
+@@ find
+    if (!Prefs::GetVideoPrefs().GetDisableScreenShake())
+@@ replace
+    if (!Prefs::GetVideoPrefs().GetDisableScreenShake() && !d3_mod_on("no_screen_shake"))
+@@ end

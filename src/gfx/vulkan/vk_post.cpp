@@ -42,7 +42,7 @@ namespace {
 D3_POST_INSTANCE(D3_POST_DECLARE)
 D3_POST_DEVICE(D3_POST_DECLARE)
 
-enum Program { kEasu, kRcas, kCopy, kAo, kFilter, kShadows, kShadowBlend, kEmit, kBlur, kGlow, kFog, kTone, kPrograms };
+enum Program { kEasu, kRcas, kCopy, kAo, kFilter, kShadows, kShadowBlend, kEmit, kBlur, kGlow, kFog, kStrobe, kStrobeApply, kTone, kPrograms };
 enum Blend { kReplace, kMultiply, kBrighten, kAdd };   // the colour: replaced; times the pass's; plus itself times the pass's; plus the pass's
 
 bool g_started, g_failed;
@@ -73,8 +73,12 @@ Owned g_ao;         // ambient occlusion, half size
 Owned g_shadow;     // what the light shadows leave of each pixel's light, before smoothing
 Owned g_before;     // the scene before its see-through layers (spell glow)
 Owned g_emit, g_emitBlur, g_emitWide;   // the light they gave off, a quarter size; blurred one way; blurred both ways
-bool g_glowReady;
-Owned g_toneCopy;   // the scene, copied for the tone map to read   // g_emit holds a frame's light, at the size the scene still has
+bool g_glowReady;   // g_emit holds a frame's light, at the size the scene still has
+Owned g_strobeSmall;        // reduce strobing: the picture blitted down to 64x36
+Owned g_strobeState[2];     // its gain and remembered brightness, last frame's and this one's
+int g_strobeNext;           // which of g_strobeState this frame writes
+float g_strobeLast = -1.0f; // the seconds of its last frame, or -1 to start again
+Owned g_toneCopy;   // the scene, copied for the tone map to read
 
 void Drop(Owned & o)
 {
@@ -427,6 +431,8 @@ bool Start(PFN_vkGetInstanceProcAddr getInstanceProcAddr, VkInstance instance, V
     g_fragment[kBlur] = Module(kBlurSpirv, sizeof kBlurSpirv);
     g_fragment[kGlow] = Module(kGlowSpirv, sizeof kGlowSpirv);
     g_fragment[kFog] = Module(kFogSpirv, sizeof kFogSpirv);
+    g_fragment[kStrobe] = Module(kStrobeSpirv, sizeof kStrobeSpirv);
+    g_fragment[kStrobeApply] = Module(kStrobeApplySpirv, sizeof kStrobeApplySpirv);
     g_fragment[kTone] = Module(kToneSpirv, sizeof kToneSpirv);
     for (VkShaderModule m : g_fragment)
     {
@@ -509,6 +515,9 @@ void Stop()
     Drop(g_emit);
     Drop(g_emitBlur);
     Drop(g_emitWide);
+    Drop(g_strobeSmall);
+    Drop(g_strobeState[0]);
+    Drop(g_strobeState[1]);
     Drop(g_toneCopy);
     for (auto & p : g_pipelines)
     {
@@ -620,6 +629,51 @@ bool Present(VkCommandBuffer cb, const Source & source, VkImage target, VkFormat
     return drawn;
 }
 
+// Reduce strobing (Filters::strobe): the picture is blitted down to 64x36, one pixel works out
+// how much a sudden jump in its brightness is held back (strobe.frag), and the picture is
+// multiplied by that (strobeapply.frag). Before the HUD, so menus and text keep their colours.
+static bool StrobeLimit(VkCommandBuffer cb, const Source & color, VkImageView colorAttach, float strength, float seconds)
+{
+    const int sw = 64, sh = 36;
+    const VkImageUsageFlags stateUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+    if (!Ensure(g_strobeSmall, VK_FORMAT_R8G8B8A8_UNORM, sw, sh, VK_IMAGE_USAGE_TRANSFER_DST_BIT) ||
+        !Ensure(g_strobeState[0], VK_FORMAT_R16G16B16A16_SFLOAT, 1, 1, stateUsage) ||
+        !Ensure(g_strobeState[1], VK_FORMAT_R16G16B16A16_SFLOAT, 1, 1, stateUsage))
+    {
+        return false;
+    }
+    const bool fresh = !g_strobeState[0].general || !g_strobeState[1].general;
+    ToGeneral(cb, g_strobeSmall);
+    ToGeneral(cb, g_strobeState[0]);
+    ToGeneral(cb, g_strobeState[1]);
+    VkImageBlit blit = {};
+    blit.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+    blit.srcOffsets[1] = {color.width, color.height, 1};
+    blit.dstSubresource = blit.srcSubresource;
+    blit.dstOffsets[1] = {sw, sh, 1};
+    vkCmdBlitImage(cb, color.image, VK_IMAGE_LAYOUT_GENERAL, g_strobeSmall.image, VK_IMAGE_LAYOUT_GENERAL, 1, &blit, VK_FILTER_LINEAR);
+    Barrier(cb);
+    // A gap of more than a second (a loading screen, a pause) starts again from what is shown.
+    const float dt = seconds - g_strobeLast;
+    const bool restart = fresh || g_strobeLast < 0.0f || dt < 0.0f || dt > 1.0f;
+    g_strobeLast = seconds;
+    const bool linear = color.format == VK_FORMAT_R8G8B8A8_SRGB || color.format == VK_FORMAT_B8G8R8A8_SRGB;
+    struct { float a[4]; } gpu = {{restart ? 0.0f : dt, restart ? 1.0f : 0.0f, strength, linear ? 1.0f : 0.0f}};
+    Owned & before = g_strobeState[g_strobeNext ^ 1];
+    Owned & now = g_strobeState[g_strobeNext];
+    g_strobeNext ^= 1;
+    if (!Draw(cb, kStrobe, now.view, now.format, VK_IMAGE_LAYOUT_GENERAL, 0, 0, 1, 1, g_strobeSmall.view, before.view, VK_NULL_HANDLE,
+              &gpu, sizeof gpu))
+    {
+        return false;
+    }
+    return Draw(cb, kStrobeApply, colorAttach, color.format, VK_IMAGE_LAYOUT_GENERAL, 0, 0, color.width, color.height, now.view,
+                VK_NULL_HANDLE, VK_NULL_HANDLE, &gpu, sizeof gpu, VK_SAMPLE_COUNT_1_BIT, kMultiply);
+}
+
+static bool PictureFilters(VkCommandBuffer cb, const Source & color, VkImageView colorAttach, const Source * depth, const Filters & f,
+                    float seconds, int debug);
+
 bool SceneFilters(VkCommandBuffer cb, const Source & color, VkImageView colorAttach, const Source * depth, const Filters & f,
                   float seconds, int debug)
 {
@@ -627,6 +681,23 @@ bool SceneFilters(VkCommandBuffer cb, const Source & color, VkImageView colorAtt
     {
         return false;
     }
+    const bool any = (f.look && f.strength > 0) || f.vignette || f.grain || f.fringe || f.crt || f.pixel || f.tiltshift || f.ao ||
+                     f.fog || f.outline || f.colorblind || debug;
+    bool drawn = any && PictureFilters(cb, color, colorAttach, depth, f, seconds, debug);
+    if (f.strobe > 0.0f)
+    {
+        drawn = StrobeLimit(cb, color, colorAttach, f.strobe, seconds) || drawn;
+    }
+    else
+    {
+        g_strobeLast = -1.0f;
+    }
+    return drawn;
+}
+
+static bool PictureFilters(VkCommandBuffer cb, const Source & color, VkImageView colorAttach, const Source * depth, const Filters & f,
+                    float seconds, int debug)
+{
     if (depth && (depth->width < f.width || depth->height < f.height))
     {
         depth = nullptr;        // not the scene's

@@ -30,6 +30,7 @@ struct Filters
     float proj[4];
     int width, height;
     int colorblind;
+    float strobe;           // reduce strobing: 0 off, 1 full
 };
 
 // Loads the functions and makes the shaders. False (and every call after does nothing) when

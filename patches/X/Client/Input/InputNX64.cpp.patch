@@ -13,3 +13,19 @@
 @@ replace
     { void D3ModMouseUpdate(); void D3ModOptionsKeysPoll(); void D3ModPcControlsUpdate(); bool D3ModExiting(); if (!D3ModExiting()) { D3ModOptionsKeysPoll(); D3ModPcControlsUpdate(); D3ModMouseUpdate(); } } if ( sCSAIsActive() )
 @@ end
+
+# Toggle channelled skills (src/mods/channel_toggle.inc): the controller's buttons (nn::hid's
+# button bits) that the game reads as one of its InputButtons while playing.
+@@ append mod
+uint64_t D3ModNpadMaskForButton(int32 eButton)
+{
+    uint64_t qwMask = 0;
+    for ( int i = 0; i < MAX_BUTTON; i++ )
+    {
+        const NpadButtonMap & tMap = NPAD_JOY_FULL_MAP[MAP_GAME][i];
+        if ( (int32)tMap.uButtonIndex == eButton )
+            qwMask |= (uint64_t)tMap.tNpadMask._storage[0];
+    }
+    return qwMask;
+}
+@@ end

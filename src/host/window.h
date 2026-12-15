@@ -58,6 +58,13 @@ void d3_input_read(struct d3_pad_state * out);
 // Player <player>'s controller (0-3; 0 is d3_input_read's). Not connected when that player
 // has none.
 void d3_input_read_player(int player, struct d3_pad_state * out);
+// Toggle channelled skills (src/mods/channel_toggle.inc): the buttons (D3_PAD_* bits) that
+// hold a channelled skill for player <player> (0-3) now, said once a frame while playing. Any thread.
+void d3_input_channel_buttons(int player, uint64_t mask);
+// The game's rumble for player <player>'s controller (0-3): each motor's amplitude, 0-1, as
+// nn::hid gives it. Scaled by the setting vibration (normal, light, strong or off) and sent once a
+// frame by d3_window_pump. Any thread.
+void d3_input_rumble(int player, float low, float high);
 // 1 when player one last used the keyboard or mouse, 0 a controller. Before either, 1 when no
 // controller is attached. Any thread.
 int d3_input_last_keyboard(void);
