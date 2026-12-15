@@ -50,10 +50,11 @@ std::string Whole(double v)
     return out;
 }
 
-// Damage and the like: 12.3 thousand, million, billion...
+// Damage and the like, short enough for a narrow column: 12.3 K, M (million), B (billion),
+// T, Qa (quadrillion), Qi (quintillion).
 std::string Big(double v)
 {
-    static const char * const units[] = {"", " thousand", " million", " billion", " trillion", " quadrillion", " quintillion"};
+    static const char * const units[] = {"", " K", " M", " B", " T", " Qa", " Qi"};
     int u = 0;
     while (fabs(v) >= 1000.0 && u < 6)
     {
@@ -154,11 +155,12 @@ void Row(const char * name, const std::string & value)
     ImGui::TextUnformatted(value.c_str());
 }
 
-// The width of the number columns, the same in every table so they line up: room for
-// "123.4 quadrillion", or less in a small window so the names keep most of the room.
-float NumberWidth()
+// The width of the number columns, the same in tables alike so they line up: room for
+// "1,234,567,890" or "12 (34.5%)", or a share of the width in a small window so the names keep
+// the rest. share: of the table's width, for each number column.
+float NumberWidth(float share)
 {
-    return std::min(ImGui::GetFontSize() * 11.0f, ImGui::GetContentRegionAvail().x * 0.24f);
+    return std::min(ImGui::GetFontSize() * 9.0f, ImGui::GetContentRegionAvail().x * share);
 }
 
 bool BeginRows(const char * id)
@@ -168,7 +170,7 @@ bool BeginRows(const char * id)
         return false;
     }
     ImGui::TableSetupColumn("name", ImGuiTableColumnFlags_WidthStretch);
-    ImGui::TableSetupColumn("value", ImGuiTableColumnFlags_WidthFixed, NumberWidth());
+    ImGui::TableSetupColumn("value", ImGuiTableColumnFlags_WidthFixed, NumberWidth(0.4f));
     return true;
 }
 
@@ -225,8 +227,9 @@ void List(const char * id, const std::vector<Entry> & entries, const char * name
         return;
     }
     ImGui::TableSetupColumn(nameColumn, ImGuiTableColumnFlags_WidthStretch);
-    ImGui::TableSetupColumn(countColumn, ImGuiTableColumnFlags_WidthFixed, NumberWidth());
-    if (secondColumn) ImGui::TableSetupColumn(secondColumn, ImGuiTableColumnFlags_WidthFixed, NumberWidth());
+    const float width = NumberWidth(secondColumn ? 0.27f : 0.4f);
+    ImGui::TableSetupColumn(countColumn, ImGuiTableColumnFlags_WidthFixed, width);
+    if (secondColumn) ImGui::TableSetupColumn(secondColumn, ImGuiTableColumnFlags_WidthFixed, width);
     ImGui::TableHeadersRow();
     size_t shown = 0, matched = 0;
     for (const Entry & e : entries)
@@ -343,7 +346,7 @@ void D3OverlayStats()
         const double hits = Get(v, "hits");
         char rate[32];
         snprintf(rate, sizeof rate, "%.1f%%", hits > 0 ? 100.0 * Get(v, "crits") / hits : 0.0);
-        Row("Critical hits", Whole(Get(v, "crits")) + "  (" + rate + " of hits)");
+        Row("Critical hits (share of hits)", Whole(Get(v, "crits")) + " (" + rate + ")");
         Row("Damage taken", Big(Get(v, "damage_taken")));
         Row("Healing received", Big(Get(v, "healing_received")));
         Row("Potions drunk", Whole(Get(v, "potions")));
