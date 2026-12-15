@@ -1849,6 +1849,18 @@ if(D3_NO_SWITCH)
 endif()
 set_property(SOURCE ${_unsigned_char} TARGET_DIRECTORY d3_decomp APPEND PROPERTY COMPILE_OPTIONS -funsigned-char)
 
+# curl 7.55.1 (decomp 2.7.7) is upstream source configured by its own lib/curl_config.h, with
+# the socket headers Nintendo's SDK gives it in siglo/include. The older decomp curl needs none
+# of this, so it is only added when that config file is there.
+if(NOT (WIN32 OR ANDROID) AND EXISTS "${_src}/Externals/curl/lib/curl_config.h")
+    file(GLOB_RECURSE _curl_sources CONFIGURE_DEPENDS "${_src_glob}/Externals/curl/*.c")
+    set_property(SOURCE ${_curl_sources} TARGET_DIRECTORY d3_decomp APPEND PROPERTY
+        COMPILE_DEFINITIONS HAVE_CONFIG_H BUILDING_LIBCURL CURL_STATICLIB)
+    set_property(SOURCE ${_curl_sources} TARGET_DIRECTORY d3_decomp APPEND PROPERTY
+        INCLUDE_DIRECTORIES "${_src}/Externals/curl/siglo/include" "${_src}/Externals/curl/lib"
+        "${_src}/Externals/curl" "${_src}/Programs/Eris/Outputs/Include" "${_contrib}/Zlib")
+endif()
+
 file(GLOB _pcre CONFIGURE_DEPENDS "${_contrib_glob}/PCRE/*.c")
 set_source_files_properties(${_pcre} TARGET_DIRECTORY d3_decomp PROPERTIES
     COMPILE_DEFINITIONS HAVE_CONFIG_H
