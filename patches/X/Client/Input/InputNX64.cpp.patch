@@ -13,3 +13,9 @@
 @@ replace
     { void D3ModMouseUpdate(); void D3ModOptionsKeysPoll(); void D3ModPcControlsUpdate(); bool D3ModExiting(); if (!D3ModExiting()) { D3ModOptionsKeysPoll(); D3ModPcControlsUpdate(); D3ModMouseUpdate(); } } if ( sCSAIsActive() )
 @@ end
+
+# Toggle channelled skills (src/mods/channel_toggle.inc): the controller's buttons (nn::hid's
+# button bits) that the game reads as one of its InputButtons while playing.
+@@ append mod
+#include "@PROJECT_SOURCE_DIR@/src/mods/npad_mask_for_button.inc"
+@@ end

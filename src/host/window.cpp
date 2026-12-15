@@ -39,6 +39,7 @@ extern "C" void d3_ios_attach_window(SDL_Window * window);
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 #include <algorithm>
 #include <atomic>
@@ -95,6 +96,13 @@ std::atomic<int> g_lastKeyboard{-1};
 // (setting hide_cursor, issue #399; on by default) hides the pointer while it is set (FollowCursorHiding).
 std::atomic<bool> g_padSinceMouse{false};
 d3_pad_state g_others[kPlayers];  // players 2-4 (index 1-3), under g_lock
+// The rumble the game asked for, per player (d3_input_rumble): the low motor's strength in the
+// low 16 bits and the high motor's above, 0-65535 each. Sent to the controller by FollowRumble.
+std::atomic<uint32_t> g_rumble[kPlayers];
+// Toggle channelled skills (d3_input_channel_buttons): per player, the buttons that hold a
+// channelled skill now, and when the game last said so (SDL ticks).
+std::atomic<uint64_t> g_channelButtons[kPlayers];
+std::atomic<uint32_t> g_channelAt[kPlayers];
 char g_padKeys[kPlayers][80];     // each player's controller, d3_input_player_key; under g_lock
 int g_hotkeys;  // under g_lock
 
@@ -606,6 +614,7 @@ void TuneStick(int & x, int & y)
 // A controller's buttons and sticks, added to what s already holds.
 void AddController(SDL_GameController * c, d3_pad_state & s)
 {
+    const uint64_t before = s.buttons;
     for (const PadButton & b : g_scheme == D3_SCHEME_SWITCH ? kFaceSwitch : kFaceBottomConfirms)
     {
         if (SDL_GameControllerGetButton(c, b.from))
@@ -647,6 +656,25 @@ void AddController(SDL_GameController * c, d3_pad_state & s)
     // SDL's Y axes point down; the Switch's point up.
     int lx = SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_LEFTX), ly = -SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_LEFTY);
     int rx = SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_RIGHTX), ry = -SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_RIGHTY);
+    // Swap sticks (setting swap_sticks, Mods: Accessibility): the left stick does what the right
+    // one did and the other way round, clicks too, for playing with one hand (as Diablo IV's
+    // "Swap Left and Right Sticks"). Only controllers: the keyboard's sticks stay.
+    if (d3_mod_on("swap_sticks"))
+    {
+        std::swap(lx, rx);
+        std::swap(ly, ry);
+        const uint64_t l3 = 1ull << D3_PAD_STICK_L, r3 = 1ull << D3_PAD_STICK_R;
+        uint64_t clicks = before & (l3 | r3);  // the keyboard's, or another controller's
+        if (SDL_GameControllerGetButton(c, SDL_CONTROLLER_BUTTON_LEFTSTICK))
+        {
+            clicks |= r3;
+        }
+        if (SDL_GameControllerGetButton(c, SDL_CONTROLLER_BUTTON_RIGHTSTICK))
+        {
+            clicks |= l3;
+        }
+        s.buttons = (s.buttons & ~(l3 | r3)) | clicks;
+    }
     TuneStick(lx, ly);
     TuneStick(rx, ry);
     s.leftX = Clamp(s.leftX + lx);
@@ -879,6 +907,30 @@ void Sample()
         if (both)
         {
             s.buttons &= ~sticks;
+        }
+    }
+
+    // Toggle channelled skills (setting channel_toggle, src/mods/channel_toggle.inc): the buttons
+    // the game names as holding a channelled skill are kept down from one press to the next.
+    // Without word from the game for a quarter of a second (a menu, a load) they are let go.
+    {
+        static uint64_t s_physical[kPlayers], s_latched[kPlayers];
+        d3_pad_state * players[kPlayers] = {&s, &others[1], &others[2], &others[3]};
+        const Uint32 now = SDL_GetTicks();
+        for (int p = 0; p < kPlayers; p++)
+        {
+            const uint64_t mask = now - g_channelAt[p].load(std::memory_order_relaxed) < 250
+                                      ? g_channelButtons[p].load(std::memory_order_relaxed) : 0;
+            uint64_t & buttons = players[p]->buttons;
+            const uint64_t pressed = buttons & ~s_physical[p];
+            s_physical[p] = buttons;
+            const uint64_t latched = (s_latched[p] ^ (pressed & mask)) & mask;
+            if (latched != s_latched[p])
+            {
+                fprintf(stderr, "channel toggle: player %d holds %04llx\n", p + 1, static_cast<unsigned long long>(latched));
+            }
+            s_latched[p] = latched;
+            buttons = (buttons & ~mask) | latched;
         }
     }
 
@@ -1140,6 +1192,107 @@ void FollowCursorHiding()
     }
 }
 
+// Bigger mouse pointer (setting cursor_size, Mods: Accessibility; as Diablo IV's "Cursor
+// Scale"): large or huge draws the pointer as an arrow 2 or 3 times the usual size; anything else
+// leaves the system's own. The F10 overlay sets its own pointers while it is open, so the big
+// one is put back each frame it isn't. Once a frame, on the thread that owns the window.
+void FollowCursorSize()
+{
+#if TARGET_OS_IPHONE || defined(__ANDROID__)
+    return;   // no pointer
+#endif
+    static const char * const kArrow[] = {
+        "B..........", "BB.........", "BWB........", "BWWB.......", "BWWWB......",
+        "BWWWWB.....", "BWWWWWB....", "BWWWWWWB...", "BWWWWWWWB..", "BWWWWWWWWB.",
+        "BWWWWWBBBBB", "BWWBWWB....", "BWB.BWWB...", "BB..BWWB...", "B....BWWB..",
+        ".....BWWB..", "......BWWB.", "......BWWB.", ".......BB..",
+    };
+    static unsigned s_generation;
+    static bool s_looked;
+    static int s_scale;
+    static SDL_Cursor * s_cursor;
+    const unsigned generation = d3_mod_generation();
+    if (!s_looked || generation != s_generation)
+    {
+        s_looked = true;
+        s_generation = generation;
+        const char * size = d3_mod_str("cursor_size");
+        const int scale = strcasecmp(size, "large") == 0 ? 2 : strcasecmp(size, "huge") == 0 ? 3 : 1;
+        if (scale != s_scale)
+        {
+            s_scale = scale;
+            SDL_Cursor * old = s_cursor;
+            s_cursor = nullptr;
+            if (scale > 1)
+            {
+                const int w = 11 * scale, h = 19 * scale;
+                SDL_Surface * surface = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_ARGB8888);
+                if (surface)
+                {
+                    for (int y = 0; y < h; y++)
+                    {
+                        Uint32 * row = reinterpret_cast<Uint32 *>(static_cast<Uint8 *>(surface->pixels) + y * surface->pitch);
+                        for (int x = 0; x < w; x++)
+                        {
+                            const char c = kArrow[y / scale][x / scale];
+                            row[x] = c == 'B' ? 0xff000000u : c == 'W' ? 0xffffffffu : 0u;
+                        }
+                    }
+                    s_cursor = SDL_CreateColorCursor(surface, 0, 0);
+                    SDL_FreeSurface(surface);
+                }
+                fprintf(stderr, "cursor: size %d%s\n", scale, s_cursor ? "" : " (failed)");
+            }
+            SDL_SetCursor(s_cursor ? s_cursor : SDL_GetDefaultCursor());
+            if (old)
+            {
+                SDL_FreeCursor(old);
+            }
+        }
+    }
+    if (s_cursor && !d3_overlay_is_open() && SDL_GetCursor() != s_cursor)
+    {
+        SDL_SetCursor(s_cursor);
+    }
+}
+
+// Controller vibration (setting vibration, Mods: Accessibility): the game's rumble
+// (X/Client/Vibration.cpp through nn::hid::SendVibrationValue, src/nn/hid/hid.cpp) reaches the
+// controllers here, at the strength chosen. The game only says when the rumble changes, and
+// stops one within 2 seconds, so a rumble is sent to last 2.5 seconds and sent again every
+// second while it goes on. Once a frame, on the thread that owns the window.
+void FollowRumble()
+{
+    static uint32_t s_sent[kPlayers];
+    static Uint32 s_sentAt[kPlayers];
+    static SDL_GameController * s_pad[kPlayers];
+    const Uint32 now = SDL_GetTicks();
+    for (int p = 0; p < kPlayers; p++)
+    {
+        SDL_GameController * c = g_controllers[p];
+        const uint32_t want = c ? g_rumble[p].load(std::memory_order_relaxed) : 0;
+        if (c != s_pad[p])
+        {
+            s_pad[p] = c;
+            s_sent[p] = 0;
+        }
+        if (!c || (want == s_sent[p] && (want == 0 || now - s_sentAt[p] < 1000)))
+        {
+            continue;
+        }
+#if SDL_VERSION_ATLEAST(2, 0, 9)
+        const int failed = SDL_GameControllerRumble(c, static_cast<Uint16>(want & 0xffff), static_cast<Uint16>(want >> 16), want ? 2500 : 0);
+        if ((want == 0) != (s_sent[p] == 0))
+        {
+            fprintf(stderr, "rumble: player %d %s %u/%u%s\n", p + 1, want ? "on" : "off", want & 0xffff, want >> 16,
+                failed ? " (controller can't rumble)" : "");
+        }
+#endif
+        s_sent[p] = want;
+        s_sentAt[p] = now;
+    }
+}
+
 #ifdef _WIN32
 // Something outside the game (a window tool, a script) resized the full-screen window: it
 // is put back to cover its display. Windows can otherwise leave a full-screen window at a
@@ -1349,6 +1502,8 @@ int d3_window_pump(void)
     {
         FollowWindowedSetting();
         FollowCursorHiding();
+        FollowCursorSize();
+        FollowRumble();
     }
     SDL_Event e;
     while (SDL_PollEvent(&e))
@@ -1675,6 +1830,35 @@ void d3_input_read_player(int player, struct d3_pad_state * out)
         return;
     }
     d3_input_read(out);
+}
+
+void d3_input_channel_buttons(int player, uint64_t mask)
+{
+    if (player < 0 || player >= kPlayers)
+    {
+        return;
+    }
+    g_channelButtons[player].store(mask, std::memory_order_relaxed);
+    g_channelAt[player].store(SDL_GetTicks(), std::memory_order_relaxed);
+}
+
+void d3_input_rumble(int player, float low, float high)
+{
+    if (player < 0 || player >= kPlayers)
+    {
+        return;
+    }
+    // The game asks for at most half strength (InputSetVibration: amplitude = speed * 0.5),
+    // so its full speed is the motors' full strength at "Normal".
+    const char * strength = d3_mod_str("vibration");
+    const float percent = strcasecmp(strength, "off") == 0 ? 0.0f : strcasecmp(strength, "light") == 0 ? 50.0f
+                        : strcasecmp(strength, "strong") == 0 ? 150.0f : 100.0f;
+    const float scale = 2.0f * percent / 100.0f;
+    auto motor = [scale](float amplitude) -> uint32_t {
+        const float v = amplitude * scale;
+        return v <= 0.0f ? 0u : v >= 1.0f ? 65535u : static_cast<uint32_t>(v * 65535.0f);
+    };
+    g_rumble[player].store(motor(low) | (motor(high) << 16), std::memory_order_relaxed);
 }
 
 int d3_input_last_keyboard(void)

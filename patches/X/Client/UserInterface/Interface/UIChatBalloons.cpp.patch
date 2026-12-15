@@ -1,0 +1,25 @@
+# Patches to the decomp's src/X/Client/UserInterface/Interface/UIChatBalloons.cpp (docs/PATCHES.md).
+
+# Subtitle look (Mods: Accessibility): the quest dialogue bubbles over speakers' heads (the
+# "Quest subtitles" the Video page turns on) follow subtitle_color (yellow), like the film
+# subtitles (Cutscene.cpp.patch). Each bubble's own colour is kept the first time it is seen, so
+# choosing white again puts it back. Their font has no bigger point sizes, so subtitle_size
+# can't reach them (a bigger size falls back to the same one).
+@@ patch mod
+@@ find
+        tText.SetText( sText, FALSE );
+        tText.GetWindowRect( rectTextUIC );
+@@ replace
+        {
+            static BOOL sfBaseKept[MAX_CHAT_BALLOONS];
+            static RGBAColor srgbaBase[MAX_CHAT_BALLOONS];
+            if ( !sfBaseKept[i] )
+            {
+                sfBaseKept[i] = TRUE;
+                srgbaBase[i] = tText.m_rgbaText;
+            }
+            tText.SetTextColor( d3_mod_has( "subtitle_color", "yellow" ) ? crgbaYellow : srgbaBase[i] );
+        }
+        tText.SetText( sText, FALSE );
+        tText.GetWindowRect( rectTextUIC );
+@@ end

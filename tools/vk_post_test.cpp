@@ -152,6 +152,25 @@ void Save(const Img & im, VkImageLayout layout, const std::string & path)
     printf("wrote %s\n", path.c_str());
 }
 
+// The mean of an RGBA8 image's red, green and blue (in the GENERAL layout), 0 to 1.
+float Average(const Img & im)
+{
+    Buf b = MakeBuf((size_t)im.w * im.h * 4);
+    BeginCb();
+    VkBufferImageCopy c = {};
+    c.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+    c.imageExtent = {(uint32_t)im.w, (uint32_t)im.h, 1};
+    vkCmdCopyImageToBuffer(cb, im.image, VK_IMAGE_LAYOUT_GENERAL, b.buffer, 1, &c);
+    SubmitCb();
+    double sum = 0;
+    for (int i = 0; i < im.w * im.h; i++)
+    {
+        const uint8_t * p = b.mapped + i * 4;
+        sum += p[0] + p[1] + p[2];
+    }
+    return (float)(sum / (im.w * im.h * 3.0 * 255.0));
+}
+
 }  // namespace
 
 int main(int argc, char ** argv)
@@ -468,6 +487,44 @@ int main(int argc, char ** argv)
         Save(src, VK_IMAGE_LAYOUT_GENERAL, out + "/15-bounce-light-drawn.ppm");
         upload();
         Save(src, VK_IMAGE_LAYOUT_GENERAL, out + "/15-plain.ppm");
+    }
+
+    // Reduce strobing: a steady picture, then a white flash. The first white frame is held to
+    // about a quarter above the picture's brightness; after three seconds of white it is white.
+    {
+        d3post::Filters sf = {};
+        sf.strobe = 1;
+        auto white = [&]() {
+            BeginCb();
+            VkClearColorValue v = {{1.0f, 1.0f, 1.0f, 1.0f}};
+            VkImageSubresourceRange r = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+            vkCmdClearColorImage(cb, src.image, VK_IMAGE_LAYOUT_GENERAL, &v, 1, &r);
+            SubmitCb();
+        };
+        auto frame = [&](float t) {
+            BeginCb();
+            bool done = d3post::SceneFilters(cb, source, src.view, nullptr, sf, t, 0);
+            SubmitCb();
+            return done;
+        };
+        float t = 10.0f;
+        upload();
+        bool done = frame(t);
+        const float steady = Average(src);
+        white();
+        t += 1.0f / 60.0f;
+        done = frame(t) && done;
+        const float flash = Average(src);
+        Save(src, VK_IMAGE_LAYOUT_GENERAL, out + "/14-strobe-flash.ppm");
+        for (int i = 0; i < 180; i++)
+        {
+            white();
+            t += 1.0f / 60.0f;
+            frame(t);
+        }
+        const float later = Average(src);
+        printf("14-strobe: %s; steady %.3f, first white frame %.3f, after 3 s of white %.3f\n", done ? "drawn" : "not drawn",
+               steady, flash, later);
     }
     return 0;
 }
