@@ -108,6 +108,14 @@ upscaling; on Windows and Linux (Vulkan) FSR 1 upscaling and RCAS sharpening.
     Switch's textures, and phones and tablets, always keep the Switch's amount.
   - `fxaa` (on by default, every renderer): the game's own FXAA pass. Turning it off gives
     a sharper picture, which suits MSAA or a big render size.
+  - `ssgi` (Bounce light, 0 to 2, off unless set; 0.5 subtle, 1 normal, 2 strong): light bounces
+    off lit floors and walls onto what is round them and picks up their colour (screen-space
+    global illumination). Once the solid world is drawn, before the light shadows, the renderer
+    gathers at half size, for each pixel, the colour of 16 points of the picture round it (within
+    about 12 world units) that face its surface (`post/gi.frag`), smooths that over pixels at about
+    the same distance (`post/giblur.frag`), and brightens each surface by it in its own colour
+    (`post/giapply.frag`), into the multisampled picture too. Worked out from the picture, so only
+    what is on screen gives off bounce light, and only what is drawn before the see-through layers.
   - `light_shadows` (Light shadows, 0 to 3, off unless set; 1 subtle, 2 medium, 3 strong, the
     one to try first; above 1 more of each light is taken off, it fades more slowly with distance and
     shadows reach half as far again, and the hero's own wide light joins in with a reach of 40 and a

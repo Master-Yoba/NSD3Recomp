@@ -72,6 +72,19 @@ extern "C" __attribute__((weak)) void d3_spell_glow(const D3SpellGlow * ptGlow, 
 // Same lights as the shadows (D3LightShadows, strength: the fog's), without the hero's own.
 extern "C" __attribute__((weak)) void d3_light_fog(const D3LightShadows * ptFog);
 
+// Bounce light (setting ssgi, 0 to 2, off unless set): the light the solid world gives off lights
+// what is round it: a lit red carpet tints the wall beside it, a bright floor lifts what stands on
+// it, a corner away from the light gets a little of the room's colour. Screen-space global
+// illumination: the renderer gathers, at half size, the colour of points of the picture round each
+// pixel that face it, smooths that over pixels at about the same distance, and brightens each
+// surface by it in its own colour. Drawn once the solid world is, before the shadows; settings as
+// the spell glow's (D3SpellGlow, strength the bounce's).
+extern "C" __attribute__((weak)) void d3_bounce_light(const D3SpellGlow * ptBounce);
+// The same picture once the see-through layers are drawn, for the next frame's bounce: some of what
+// they hold (the rift obelisk) is in the depth from the start but not in the colour the bounce is
+// gathered from, and would reflect the lit ground behind it onto the ground round it.
+extern "C" __attribute__((weak)) void d3_bounce_light_drawn(const D3SpellGlow * ptBounce);
+
 namespace {
 
 const int kMost = 4;
@@ -79,7 +92,11 @@ unsigned sgnSeen = ~0u;
 float sgflStrength;
 float sgflGlow;
 float sgflFog;
+float sgflBounce;
 float sgflLength = 12.0f, sgflThickness = 2.5f;
+// What the renderers' gather is multiplied by at ssgi 1. The scene's colours are dark (a lit dungeon
+// wall is about 0.15), so the gather alone lifts a surface by only 1 to 3%, less than a torch flickers.
+const float kBounceGain = 10.0f;
 
 void sReadSettings()
 {
@@ -95,6 +112,8 @@ void sReadSettings()
     sgflGlow = fl < 0 ? 0 : fl > 4 ? 4 : fl;
     fl = d3_mod_float("light_fog", 0.0f);
     sgflFog = fl < 0 ? 0 : fl > 4 ? 4 : fl;
+    fl = d3_mod_float("ssgi", 0.0f);
+    sgflBounce = fl < 0 ? 0 : fl > 4 ? 4 : fl;
     if (const char * sz = getenv("D3_LIGHT_SHADOWS_TUNE"))
     {
         float flLength, flThickness;
@@ -106,6 +125,7 @@ void sReadSettings()
     }
     fprintf(stderr, "light shadows: %.2f (reach %.1f, thickness %.1f), spell glow %.2f, light fog %.2f\n", sgflStrength, sgflLength,
             sgflThickness, sgflGlow, sgflFog);
+    fprintf(stderr, "bounce light: %.2f\n", sgflBounce);
 }
 
 struct Pick
@@ -262,9 +282,9 @@ void sShadows(RWindow & tRWindow, const IRect2D & rectRender)
 }
 
 // The spell glow's settings for this frame.
-bool sGlow(RWindow & tRWindow, const IRect2D & rectRender, D3SpellGlow & tGlow)
+bool sGlow(RWindow & tRWindow, const IRect2D & rectRender, D3SpellGlow & tGlow, float flStrength)
 {
-    if (sgflGlow <= 0 || !d3_spell_glow)
+    if (flStrength <= 0)
     {
         return false;
     }
@@ -276,7 +296,7 @@ bool sGlow(RWindow & tRWindow, const IRect2D & rectRender, D3SpellGlow & tGlow)
     tGlow.proj[3] = m._43;
     tGlow.width = rectRender.right - rectRender.left;
     tGlow.height = rectRender.bottom - rectRender.top;
-    tGlow.strength = sgflGlow;
+    tGlow.strength = flStrength;
     return true;
 }
 
@@ -290,9 +310,13 @@ void D3ModLightShadows(RWindow & tRWindow, const IRect2D & rectRender)
     {
         return;
     }
-    sShadows(tRWindow, rectRender);
     D3SpellGlow tGlow;
-    if (sGlow(tRWindow, rectRender, tGlow))
+    if (sgflBounce > 0 && d3_bounce_light && sGlow(tRWindow, rectRender, tGlow, sgflBounce * kBounceGain))
+    {
+        d3_bounce_light(&tGlow);
+    }
+    sShadows(tRWindow, rectRender);
+    if (sgflGlow > 0 && d3_spell_glow && sGlow(tRWindow, rectRender, tGlow, sgflGlow))
     {
         d3_spell_glow(&tGlow, 0);
     }
@@ -306,9 +330,13 @@ void D3ModSpellGlowCapture(RWindow & tRWindow, const IRect2D & rectRender)
         return;
     }
     D3SpellGlow tGlow;
-    if (sGlow(tRWindow, rectRender, tGlow))
+    if (sgflGlow > 0 && d3_spell_glow && sGlow(tRWindow, rectRender, tGlow, sgflGlow))
     {
         d3_spell_glow(&tGlow, 1);
+    }
+    if (sgflBounce > 0 && d3_bounce_light_drawn && sGlow(tRWindow, rectRender, tGlow, sgflBounce * kBounceGain))
+    {
+        d3_bounce_light_drawn(&tGlow);
     }
     // After the glow is taken, so the fog's light is not counted as a spell's.
     D3LightShadows tFog;

@@ -780,6 +780,7 @@ Image * MakeImage(VkFormat format, int w, int h, int d, int levels, int layers, 
 // Images that a submitted frame may still use are destroyed after it has finished.
 std::vector<Image *> g_msaaHolders;     // images with a multisampled one (MSAA)
 Image * g_lastDepth;                    // the last depth target drawn with (the picture filters read it)
+Image * g_bounceScene;                  // the picture this frame's bounce light was gathered from
 
 void DestroyImage(Image * im)
 {
@@ -795,6 +796,10 @@ void DestroyImage(Image * im)
     if (g_lastDepth == im)
     {
         g_lastDepth = nullptr;
+    }
+    if (g_bounceScene == im)
+    {
+        g_bounceScene = nullptr;
     }
     if (im->attachView) vkDestroyImageView(g_device, im->attachView, nullptr);
     if (im->arrayView) vkDestroyImageView(g_device, im->arrayView, nullptr);
@@ -6207,6 +6212,52 @@ extern "C" void d3_light_shadows(const void * shadows)
 
 // The light fog (src/mods/light_shadows.cpp d3_light_fog): once the see-through layers are drawn,
 // the air round the lights glows, added to the scene (and its multisampled picture, with MSAA).
+// Bounce light (src/mods/light_shadows.cpp, setting ssgi): once the solid world is drawn, before
+// the light shadows. `gi`: as the spell glow's settings, strength the bounce's.
+extern "C" void d3_bounce_light(const void * gi)
+{
+    std::lock_guard<std::recursive_mutex> lock(g_lock);
+    Image * color = ImageOf(g_color);
+    Image * depth = ImageOf(g_depth) && ImageOf(g_depth)->isDepth ? ImageOf(g_depth) : g_lastDepth;
+    if (!g_post || !gi || !color || !color->attachView || color->isDepth || !depth || !depth->view)
+    {
+        return;
+    }
+    const bool msaa = MsaaCurrent(color) && color->msaa->attachView;
+    FlushClears();
+    const d3post::Source scene = {color->image, color->attachView, color->format, color->width, color->height};
+    const d3post::Source sceneDepth = {depth->image, depth->view, depth->format, depth->width, depth->height};
+    g_bounceScene = color;
+    Checkpoint(FrameCmd(), "the bounce light");
+    if (d3post::DrawBounceLight(FrameCmd(), scene, color->attachView, sceneDepth, *static_cast<const d3post::SpellGlow *>(gi),
+                                msaa ? color->msaa->attachView : VK_NULL_HANDLE,
+                                msaa ? static_cast<VkSampleCountFlagBits>(color->msaaSamples) : VK_SAMPLE_COUNT_1_BIT) &&
+        !msaa)
+    {
+        color->msaaFresh = false;
+    }
+}
+
+// The bounce light's picture of the scene with its see-through layers (src/mods/light_shadows.cpp
+// d3_bounce_light_drawn, after the bloom), for the next frame's gather. Taken from the picture that
+// frame's light was gathered from, not from the target set now: after an area loads the game leaves a
+// half-size one set here, for seconds at a time, and the kept picture would be made anew in
+// that size while the frame being recorded still reads it.
+extern "C" void d3_bounce_light_drawn(const void * gi)
+{
+    std::lock_guard<std::recursive_mutex> lock(g_lock);
+    Image * color = g_bounceScene;
+    g_bounceScene = nullptr;
+    if (!g_post || !gi || !color)
+    {
+        return;
+    }
+    FlushClears();
+    const d3post::Source scene = {color->image, color->attachView, color->format, color->width, color->height};
+    Checkpoint(FrameCmd(), "the bounce light's capture");
+    d3post::BounceLightDrawn(FrameCmd(), scene, *static_cast<const d3post::SpellGlow *>(gi));
+}
+
 // The HDR tone map (src/mods/light_shadows.cpp D3ModToneMap, setting hdr): once the scene and its
 // outlines are drawn, before FXAA and the copy to the screen. `tone`: width, height (ints), knee.
 extern "C" void d3_tone_map(const void * tone)
@@ -6296,7 +6347,7 @@ extern "C" void d3_set_upscale(int) {}      // MetalFX's setting; FSR 1 has its 
 // What the Options menu offers with this renderer (src/mods/mod_rows.h): the picture filters
 // (1) and the Vulkan passes, FSR 1, RCAS and MSAA (4); not MetalFX or the Metal sharpen (2).
 // 8: FSR 3 (src/mods/fsr3.cpp draws the 3D picture smaller and calls d3_fsr3_upscale).
-extern "C" int d3_renderer_filters(void) { return (g_post ? 1 | 4 | 64 | 128 | 256 | 512 : 0) | (g_fsr3 ? 8 : 0) | 16; }  // 16: d3_gpu_frame_us; 64: d3_light_shadows; 128: d3_spell_glow; 256: d3_light_fog; 512: d3_tone_map
+extern "C" int d3_renderer_filters(void) { return (g_post ? 1 | 4 | 64 | 128 | 256 | 512 | 1024 : 0) | (g_fsr3 ? 8 : 0) | 16; }  // 16: d3_gpu_frame_us; 64: d3_light_shadows; 128: d3_spell_glow; 256: d3_light_fog; 512: d3_tone_map; 1024: d3_bounce_light
 
 // The GPU's time for the last finished frame in microseconds (from the frame's timestamp
 // queries), or -1 before the first or where the GPU has no timestamps: the game's dynamic

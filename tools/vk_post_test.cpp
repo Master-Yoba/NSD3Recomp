@@ -454,6 +454,41 @@ int main(int argc, char ** argv)
         Save(src, VK_IMAGE_LAYOUT_GENERAL, out + "/12-spell-glow.ppm");
     }
 
+    // The bounce light: the orange boxes and the floor light what is round them.
+    {
+        d3post::SpellGlow g = {};
+        memcpy(g.proj, base.proj, sizeof g.proj);
+        g.width = sw;
+        g.height = sh;
+        g.strength = 1;
+        upload();
+        BeginCb();
+        d3post::Source d = {depth.image, depth.view, depth.format, sw, sh};
+        bool done = d3post::DrawBounceLight(cb, source, src.view, d, g);
+        SubmitCb();
+        printf("14-bounce-light: %s\n", done ? "drawn" : "not drawn");
+        Save(src, VK_IMAGE_LAYOUT_GENERAL, out + "/14-bounce-light.ppm");
+
+        // Last frame's picture with its see-through layers drawn black over everything: then every
+        // point is taken in that colour and the bounce adds nothing (15 = the plain picture).
+        BeginCb();
+        VkClearColorValue black = {};
+        VkImageSubresourceRange all = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+        vkCmdClearColorImage(cb, src.image, VK_IMAGE_LAYOUT_GENERAL, &black, 1, &all);
+        SubmitCb();
+        BeginCb();
+        bool kept = d3post::BounceLightDrawn(cb, source, g);
+        SubmitCb();
+        upload();
+        BeginCb();
+        done = d3post::DrawBounceLight(cb, source, src.view, d, g);
+        SubmitCb();
+        printf("15-bounce-light-drawn: %s, %s\n", kept ? "kept" : "not kept", done ? "drawn" : "not drawn");
+        Save(src, VK_IMAGE_LAYOUT_GENERAL, out + "/15-bounce-light-drawn.ppm");
+        upload();
+        Save(src, VK_IMAGE_LAYOUT_GENERAL, out + "/15-plain.ppm");
+    }
+
     // Reduce strobing: a steady picture, then a white flash. The first white frame is held to
     // about a quarter above the picture's brightness; after three seconds of white it is white.
     {
