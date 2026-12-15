@@ -44,6 +44,9 @@
 extern "C" const char * d3_save_dir(void);  // src/nn/fs/fs.cpp
 CRefString PowerGetNameLabel(SNO snoPower);  // X/Common/Powers/PowersCommon.cpp
 BOOL ACDIsInTieredLootRun(const ActorCommonData & tACD);  // X/Common/ActorCommonData.cpp
+struct ActiveSkillEntry;
+const ActiveSkillEntry * SkillKitGetMatchingActiveSkillEntry(const SNO snoSkillKit, const SNO snoPower);  // X/Common/Definitions/SkillKitDefinition.cpp
+namespace NephalemRift { BOOL IsTieredRiftActive(); }  // X/Common/NephalemRiftCommon.cpp
 
 namespace {
 
@@ -51,18 +54,23 @@ using D3ModStats::Hero;
 
 const int kSaveEverySeconds = 30;
 
-std::mutex gLock;  // guards everything below that the overlay reads: gHeroes, gLabels, gGeneration
+std::mutex gLock;      // guards everything below that the overlay reads: gHeroes, gLabels, gGeneration
+std::mutex gLoadLock;  // the first read of the file, from whichever thread asks first
+std::mutex gSaveLock;  // one writer of the file at a time (the server, or a reset from the overlay)
 std::map<uint64_t, Hero> gHeroes;
 std::map<std::string, std::string> gLabels;
 std::map<uint64_t, double> gLastPlayed;  // hero id -> when last in game (seconds since 1970), for the order
 unsigned gGeneration = 1;
-bool gLoaded;
-bool gDirty;
-std::atomic<bool> gResetAsked;
+std::atomic<bool> gLoaded;
+std::atomic<bool> gDirty;
 
 // Per player slot, while that player is in game: the hero's counts (null for a hero that
 // doesn't count here). Server thread only; set by sWatchPlayers.
 Hero * gSlots[MAX_PLAYERS];
+// A Greater Rift finished in time for the slot's hero: handing it in to Orek finishes the rift
+// quest again afterwards, which must not count as a Nephalem Rift too.
+bool gGreaterRiftDone[MAX_PLAYERS];
+std::map<std::pair<SNO, SNO>, bool> gActiveSkill;  // (skill kit, power) -> one of the class's skills
 std::chrono::steady_clock::time_point gLastUpdate, gLastSave;
 
 std::string sPath()
@@ -94,6 +102,11 @@ std::vector<std::string> sSplitTabs(const std::string & line)
 
 void sLoad()
 {
+    std::lock_guard<std::mutex> loadLock(gLoadLock);
+    if (gLoaded)
+    {
+        return;
+    }
     gLoaded = true;
     FILE * f = fopen(sPath().c_str(), "rb");
     if (!f)
@@ -166,6 +179,7 @@ std::string sClean(const std::string & s)
 
 void sSave()
 {
+    std::lock_guard<std::mutex> saveLock(gSaveLock);
     std::string text = "# NSD3Recomp statistics (F10 > Statistics; docs/mods/STATISTICS.md). Delete this file to start again.\n";
     {
         std::lock_guard<std::mutex> lock(gLock);
@@ -383,6 +397,10 @@ void sWatchPlayers(double flSeconds)
                 gDirty = true;
             }
         }
+        if (gSlots[i] != now[i])
+        {
+            gGreaterRiftDone[i] = false;
+        }
         gSlots[i] = now[i];
     }
 }
@@ -413,8 +431,25 @@ void D3ModStatsCounter(const Player * ptPlayer, int eType, int nParam0, int nPar
             if (sName == "DrinkHealthPotion")
             {
                 sAdd(pHero, "potions", 1);
+                break;
             }
-            sAdd(pHero, "skill_uses/" + sName, 1);
+            // Uses are counted for the class's own skills only, not for using an item, opening a
+            // door, a town portal and the like.
+            ActorCommonData * pt = ACDTryToGet(ptPlayer->idPlayerACD);
+            if (!pt)
+            {
+                break;
+            }
+            const std::pair<SNO, SNO> key(pt->GetSkillKit(), (SNO)nParam0);
+            auto it = gActiveSkill.find(key);
+            if (it == gActiveSkill.end())
+            {
+                it = gActiveSkill.insert(std::make_pair(key, SkillKitGetMatchingActiveSkillEntry(key.first, key.second) != NULL)).first;
+            }
+            if (it->second)
+            {
+                sAdd(pHero, "skill_uses/" + sName, 1);
+            }
             break;
         }
         case STAT_COUNTER_PLAYER_DAMAGE_DONE_TOTAL: sAdd(pHero, "damage_done", flValue); break;
@@ -431,10 +466,12 @@ void D3ModStatsCounter(const Player * ptPlayer, int eType, int nParam0, int nPar
                 // Greater Rifts finish this quest too; those are counted with their level and time
                 // by D3ModStatsGreaterRift instead.
                 ActorCommonData * pt = ACDTryToGet(ptPlayer->idPlayerACD);
-                if (!pt || !ACDIsInTieredLootRun(*pt))
+                bool & bGreater = gGreaterRiftDone[ptPlayer->nPlayerIndex];
+                if (!bGreater && !NephalemRift::IsTieredRiftActive() && (!pt || !ACDIsInTieredLootRun(*pt)))
                 {
                     sAdd(pHero, "rifts", 1);
                 }
+                bGreater = false;
             }
             break;
         case STAT_COUNTER_PLAYER_ITEM_SALVAGED: sAdd(pHero, "salvaged", 1); break;
@@ -511,6 +548,7 @@ void D3ModStatsGreaterRift(Player * ptPlayer, int nLevel, int nMilliseconds)
         return;
     }
     std::lock_guard<std::mutex> lock(gLock);
+    gGreaterRiftDone[ptPlayer->nPlayerIndex] = true;
     sAdd(pHero, "greater_rifts", 1);
     const double flBest = pHero->values.count("greater_rift_best") ? pHero->values["greater_rift_best"] : 0;
     if (nLevel > flBest)
@@ -551,25 +589,12 @@ void D3ModStatsItemDropped(ACDID idACDPlayer, int nQuality, int nAncient)
 // Each server update (D3ModCheatsUpdate, src/mods/cheats.cpp).
 void D3ModStatsUpdate()
 {
-    if (!gLoaded)
+    static bool s_started;
+    if (!s_started)
     {
+        s_started = true;
         sLoad();
         gLastUpdate = gLastSave = std::chrono::steady_clock::now();
-    }
-    if (gResetAsked.exchange(false))
-    {
-        {
-            std::lock_guard<std::mutex> lock(gLock);
-            gHeroes.clear();
-            gLastPlayed.clear();
-            gGeneration++;
-            for (Hero *& p : gSlots)
-            {
-                p = NULL;
-            }
-        }
-        fprintf(stderr, "stats: all counts reset\n");
-        sSave();
     }
     const auto tNow = std::chrono::steady_clock::now();
     const double flSeconds = std::chrono::duration<double>(tNow - gLastUpdate).count();
@@ -592,6 +617,7 @@ void D3ModStatsUpdate()
 
 bool D3ModStatsGet(D3ModStats::Snapshot & snapshot)
 {
+    sLoad();  // at the main menu too, before any game has started
     std::lock_guard<std::mutex> lock(gLock);
     if (snapshot.generation == gGeneration && !snapshot.file.empty())
     {
@@ -616,7 +642,29 @@ bool D3ModStatsGet(D3ModStats::Snapshot & snapshot)
     return true;
 }
 
+// From the overlay's thread, at once. Heroes playing now keep their entry (the server's hooks
+// hold it), emptied; the others go.
 void D3ModStatsReset()
 {
-    gResetAsked = true;
+    sLoad();
+    {
+        std::lock_guard<std::mutex> lock(gLock);
+        for (auto it = gHeroes.begin(); it != gHeroes.end();)
+        {
+            if (it->second.inGame)
+            {
+                it->second.values.clear();
+                ++it;
+            }
+            else
+            {
+                gLastPlayed.erase(it->first);
+                it = gHeroes.erase(it);
+            }
+        }
+        gGeneration++;
+        gDirty = true;
+    }
+    fprintf(stderr, "stats: all counts reset\n");
+    sSave();
 }

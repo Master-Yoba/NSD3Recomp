@@ -29,7 +29,7 @@ their own heroes only).
 A kill counts for the hero who landed the killing blow (a pet's kill counts for its owner).
 The search box above the last three lists narrows them by name.
 
-**Reset statistics** (press it twice) forgets every hero's counts.
+**Reset statistics** (press it twice) forgets every hero's counts. The Skills list counts uses of your class's own skills, and damage from every power (legendary powers too).
 
 ## Where they are kept
 

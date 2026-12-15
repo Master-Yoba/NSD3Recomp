@@ -154,9 +154,21 @@ void Row(const char * name, const std::string & value)
     ImGui::TextUnformatted(value.c_str());
 }
 
+// The width of the number columns, the same in every table so they line up.
+float NumberWidth()
+{
+    return ImGui::GetFontSize() * 11.0f;
+}
+
 bool BeginRows(const char * id)
 {
-    return ImGui::BeginTable(id, 2, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp);
+    if (!ImGui::BeginTable(id, 2, ImGuiTableFlags_RowBg))
+    {
+        return false;
+    }
+    ImGui::TableSetupColumn("name", ImGuiTableColumnFlags_WidthStretch);
+    ImGui::TableSetupColumn("value", ImGuiTableColumnFlags_WidthFixed, NumberWidth());
+    return true;
 }
 
 // A list with a prefix ("kill.", "death_by/" ...) gathered by name in the game's language, most
@@ -207,17 +219,18 @@ void List(const char * id, const std::vector<Entry> & entries, const char * name
 {
     const std::string search = Lower(g_search);
     const int columns = secondColumn ? 3 : 2;
-    if (!ImGui::BeginTable(id, columns, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp))
+    if (!ImGui::BeginTable(id, columns, ImGuiTableFlags_RowBg))
     {
         return;
     }
-    ImGui::TableSetupColumn(nameColumn);
-    ImGui::TableSetupColumn(countColumn);
-    if (secondColumn) ImGui::TableSetupColumn(secondColumn);
+    ImGui::TableSetupColumn(nameColumn, ImGuiTableColumnFlags_WidthStretch);
+    ImGui::TableSetupColumn(countColumn, ImGuiTableColumnFlags_WidthFixed, NumberWidth());
+    if (secondColumn) ImGui::TableSetupColumn(secondColumn, ImGuiTableColumnFlags_WidthFixed, NumberWidth());
     ImGui::TableHeadersRow();
     size_t shown = 0, matched = 0;
     for (const Entry & e : entries)
     {
+        if (e.count <= 0 && e.second <= 0) continue;
         if (!search.empty() && Lower(e.name).find(search) == std::string::npos) continue;
         matched++;
         if (shown >= limit) continue;
@@ -354,7 +367,9 @@ void D3OverlayStats()
         ImGui::EndTable();
     }
     ImGui::Spacing();
-    ImGui::InputTextWithHint("Search the lists below", "part of a name, such as skeleton", g_search, sizeof g_search);
+    ImGui::TextUnformatted("Search the lists below:");
+    ImGui::SetNextItemWidth(-1.0f);
+    ImGui::InputTextWithHint("##search", "part of a name, such as skeleton", g_search, sizeof g_search);
     if (ImGui::CollapsingHeader("Kills by monster"))
     {
         List("monsters", Gather(v, "kill.", nullptr, true), "Monster", "Kills", nullptr, false, 400);
@@ -372,7 +387,8 @@ void D3OverlayStats()
 
     ImGui::Spacing();
     const bool asking = ImGui::GetTime() - g_resetAskedAt < 5;
-    if (ImGui::Button(asking ? "Press again to forget every hero's statistics" : "Reset statistics"))
+    // One ID whatever the label says, so the cursor stays on it for the second press.
+    if (ImGui::Button(asking ? "Press again to forget every hero's statistics###reset" : "Reset statistics###reset"))
     {
         if (asking)
         {
