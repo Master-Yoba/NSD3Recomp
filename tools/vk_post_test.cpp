@@ -374,6 +374,27 @@ int main(int argc, char ** argv)
         Save(src, VK_IMAGE_LAYOUT_GENERAL, out + "/11-light-shadows.ppm");
     }
 
+    // The light fog: the same two lights, torch-sized, glow in the air round them.
+    {
+        d3post::LightShadows lf = {};
+        memcpy(lf.proj, base.proj, sizeof lf.proj);
+        lf.width = sw;
+        lf.height = sh;
+        lf.strength = 1;
+        lf.count = 2;
+        const float lights[2][4] = {{-4.75f, -8.58f, 48.54f, 12.0f}, {4.39f, -3.12f, 37.07f, 9.0f}};
+        const float colors[2][3] = {{2.0f, 1.2f, 0.5f}, {0.6f, 0.9f, 1.8f}};
+        memcpy(lf.light, lights, sizeof lights);
+        memcpy(lf.color, colors, sizeof colors);
+        upload();
+        BeginCb();
+        d3post::Source d = {depth.image, depth.view, depth.format, sw, sh};
+        bool done = d3post::DrawLightFog(cb, source, src.view, d, lf);
+        SubmitCb();
+        printf("13-light-fog: %s\n", done ? "drawn" : "not drawn");
+        Save(src, VK_IMAGE_LAYOUT_GENERAL, out + "/13-light-fog.ppm");
+    }
+
     // The spell glow: an orange blob is "drawn" between the copy and the capture (the see-through
     // layers), and the next frame's apply lights the floor round it.
     {

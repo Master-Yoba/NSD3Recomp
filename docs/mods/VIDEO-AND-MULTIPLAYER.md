@@ -137,6 +137,13 @@ upscaling; on Windows and Linux (Vulkan) FSR 1 upscaling and RCAS sharpening.
     (`post/glow.frag`), before those layers are drawn again. The effects
     themselves, ground warnings and the HUD are unchanged. A frame late, which a blur that wide
     hides.
+  - `light_fog` (Light fog, 0 to 2, off unless set; 0.5 subtle, 1 normal, 2 thick): the air round
+    torches, lanterns, candles and other lights near the hero glows softly in their colour, like a
+    dusty or smoky room. Uses the same lights as the light shadows (the four brightest within 90
+    of the hero, not the hero's own). For each pixel the renderer works out how much of the ray from
+    the eye to the surface passes through each light's sphere, glowing most at the centre and
+    nothing at the edge, in closed form with no steps (`post/fog.frag`), and adds that light once the
+    see-through layers are drawn: it only adds, so nothing is hidden. No shadows in the air yet.
   `tools/vk_post_test.cpp` tries the FSR, RCAS and filter passes without the game, on Linux
   or WSL with any Vulkan 1.3 driver (Mesa's software one included). After changing a shader in
   `src/gfx/vulkan/post/`, run `python tools/post_shaders.py` to remake `post_spirv.inc`.

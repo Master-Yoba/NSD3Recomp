@@ -75,6 +75,11 @@ struct LightShadows
 bool DrawLightShadows(VkCommandBuffer cb, const Source & color, VkImageView colorAttach, const Source & depth, const LightShadows & s,
                       VkImageView msaaAttach = VK_NULL_HANDLE, VkSampleCountFlagBits msaaSamples = VK_SAMPLE_COUNT_1_BIT);
 
+// The light fog (src/mods/light_shadows.cpp d3_light_fog, same settings as the shadows', strength
+// the fog's): the air round the lights glows, added to the scene and, with MSAA, the multisampled one.
+bool DrawLightFog(VkCommandBuffer cb, const Source & color, VkImageView colorAttach, const Source & depth, const LightShadows & s,
+                  VkImageView msaaAttach = VK_NULL_HANDLE, VkSampleCountFlagBits msaaSamples = VK_SAMPLE_COUNT_1_BIT);
+
 // The spell glow's settings, as src/mods/light_shadows.cpp passes them (D3SpellGlow).
 struct SpellGlow
 {
