@@ -60,3 +60,7 @@ Options brought over from Diablo IV's accessibility settings:
   its drop sound again from where it lies, so it can be found by ear; with headphones the sound
   says which side it is on. The game already plays each item's drop sound once as it lands.
   It changes at once.
+- **Text size** (setting `text_size`: `0` normal, `2` larger, `4` largest; also on Options >
+  Video; at the next start): menu and HUD text is drawn bigger. A one-line label with no room
+  for the bigger size is stepped back down until it fits, never below its usual size, so labels
+  no longer run out of their boxes.
