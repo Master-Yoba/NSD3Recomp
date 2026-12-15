@@ -34,5 +34,6 @@ void main()
         }
     }
     vec3 add = (total > 0.0 ? sum / total : vec3(0.0)) * p.scale.w;
-    result = vec4(min(add, vec3(1.0)), 0.0);
+    // Eased towards 1 (twice as bright) rather than cut off there, so a bright floor does not burn out.
+    result = vec4(1.0 - exp(-add), 0.0);
 }

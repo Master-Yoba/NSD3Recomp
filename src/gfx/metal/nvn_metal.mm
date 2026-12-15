@@ -4082,9 +4082,9 @@ const char * kGlowSource =
     "    int2 stepv = p.scale.z < 0.5 ? int2(1, 0) : int2(0, 1);\n"
     "    float3 sum = float3(0.0);\n"
     "    float total = 0.0;\n"
-    "    for (int i = -6; i <= 6; i++) {\n"
-    "        float4 s = source.read(uint2(clamp(ip + stepv * (i * 2), int2(0), last)));\n"
-    "        float w = exp(-float(i * i) / 18.0) * (abs(s.a - z) < tolerance ? 1.0 : 0.0);\n"
+    "    for (int i = -8; i <= 8; i++) {\n"
+    "        float4 s = source.read(uint2(clamp(ip + stepv * i, int2(0), last)));\n"
+    "        float w = exp(-float(i * i) / 32.0) * (abs(s.a - z) < tolerance ? 1.0 : 0.0);\n"
     "        sum += s.rgb * w;\n"
     "        total += w;\n"
     "    }\n"
@@ -4108,7 +4108,7 @@ const char * kGlowSource =
     "        total += w;\n"
     "    }\n"
     "    float3 add = (total > 0.0 ? sum / total : float3(0.0)) * p.scale.w;\n"
-    "    return float4(min(add, float3(1.0)), 0.0);\n"
+    "    return float4(1.0 - exp(-add), 0.0);\n"
     "}\n";
 
 id<MTLLibrary> g_glowLibrary;

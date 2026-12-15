@@ -90,6 +90,9 @@ float sgflGlow;
 float sgflFog;
 float sgflBounce;
 float sgflLength = 12.0f, sgflThickness = 2.5f;
+// What the renderers' gather is multiplied by at ssgi 1. The scene's colours are dark (a lit dungeon
+// wall is about 0.15), so the gather alone lifts a surface by only 1 to 3%, less than a torch flickers.
+const float kBounceGain = 10.0f;
 
 void sReadSettings()
 {
@@ -304,7 +307,7 @@ void D3ModLightShadows(RWindow & tRWindow, const IRect2D & rectRender)
         return;
     }
     D3SpellGlow tGlow;
-    if (sgflBounce > 0 && d3_bounce_light && sGlow(tRWindow, rectRender, tGlow, sgflBounce))
+    if (sgflBounce > 0 && d3_bounce_light && sGlow(tRWindow, rectRender, tGlow, sgflBounce * kBounceGain))
     {
         d3_bounce_light(&tGlow);
     }
