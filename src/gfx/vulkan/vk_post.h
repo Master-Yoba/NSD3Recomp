@@ -75,4 +75,21 @@ struct LightShadows
 bool DrawLightShadows(VkCommandBuffer cb, const Source & color, VkImageView colorAttach, const Source & depth, const LightShadows & s,
                       VkImageView msaaAttach = VK_NULL_HANDLE, VkSampleCountFlagBits msaaSamples = VK_SAMPLE_COUNT_1_BIT);
 
+// The spell glow's settings, as src/mods/light_shadows.cpp passes them (D3SpellGlow).
+struct SpellGlow
+{
+    float proj[4];
+    int width, height;      // the 3D picture's part of the scene's targets
+    float strength;         // 0 for none
+};
+
+// Spell glow, once the solid world is drawn (before anything see-through): the light the
+// see-through layers gave off last frame (SpellGlowCapture) brightens what is round it, then the
+// scene is copied as it stands. With MSAA, `msaaAttach` is the multisampled picture, brightened too.
+bool SpellGlowApply(VkCommandBuffer cb, const Source & color, VkImageView colorAttach, const Source & depth, const SpellGlow & g,
+                    VkImageView msaaAttach = VK_NULL_HANDLE, VkSampleCountFlagBits msaaSamples = VK_SAMPLE_COUNT_1_BIT);
+// Once the see-through layers are drawn: what they added to the scene since SpellGlowApply's copy,
+// a quarter size and blurred, for the next frame's SpellGlowApply.
+bool SpellGlowCapture(VkCommandBuffer cb, const Source & color, const Source & depth, const SpellGlow & g);
+
 }  // namespace d3post

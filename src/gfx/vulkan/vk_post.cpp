@@ -42,7 +42,8 @@ namespace {
 D3_POST_INSTANCE(D3_POST_DECLARE)
 D3_POST_DEVICE(D3_POST_DECLARE)
 
-enum Program { kEasu, kRcas, kCopy, kAo, kFilter, kShadows, kShadowBlend, kPrograms };
+enum Program { kEasu, kRcas, kCopy, kAo, kFilter, kShadows, kShadowBlend, kEmit, kBlur, kGlow, kPrograms };
+enum Blend { kReplace, kMultiply, kBrighten, kAdd };   // the colour: replaced; times the pass's; plus itself times the pass's; plus the pass's
 
 bool g_started, g_failed;
 VkDevice g_device;
@@ -53,7 +54,7 @@ VkPipelineLayout g_layout;
 VkDescriptorPool g_pools[kSlots];
 VkDescriptorPool g_pool;                // the slot being recorded's (FrameDone)
 VkSampler g_linear, g_nearest;
-std::map<std::pair<int, VkFormat>, VkPipeline> g_pipelines;   // by program, samples (<< 8) and multiply (<< 16)
+std::map<std::pair<int, VkFormat>, VkPipeline> g_pipelines;   // by program, samples (<< 8) and blend (<< 16)
 std::map<VkImage, VkImageView> g_targetViews;     // views for drawing into the window's images
 
 // An image of the passes' own.
@@ -70,6 +71,9 @@ Owned g_scaled;     // EASU's output, before RCAS
 Owned g_picture;    // a copy of the game's picture, which the filter pass reads
 Owned g_ao;         // ambient occlusion, half size
 Owned g_shadow;     // what the light shadows leave of each pixel's light, before smoothing
+Owned g_before;     // the scene before its see-through layers (spell glow)
+Owned g_emit, g_emitBlur, g_emitWide;   // the light they gave off, a quarter size; blurred one way; blurred both ways
+bool g_glowReady;   // g_emit holds a frame's light, at the size the scene still has
 
 void Drop(Owned & o)
 {
@@ -195,11 +199,11 @@ VkShaderModule Module(const uint32_t * code, size_t bytes)
     return vkCreateShaderModule(g_device, &ci, nullptr, &m) == VK_SUCCESS ? m : VK_NULL_HANDLE;
 }
 
-// `samples`: the target's (a multisampled picture's for the light shadows); `multiply`: the pass's
-// colour is multiplied into the target's instead of replacing it.
-VkPipeline PipelineFor(int program, VkFormat format, VkSampleCountFlagBits samples = VK_SAMPLE_COUNT_1_BIT, bool multiply = false)
+// `samples`: the target's (a multisampled picture's for the light shadows); `blend`: how the pass's
+// colour goes into the target's (Blend).
+VkPipeline PipelineFor(int program, VkFormat format, VkSampleCountFlagBits samples = VK_SAMPLE_COUNT_1_BIT, int blend = kReplace)
 {
-    const int key = program | (static_cast<int>(samples) << 8) | (multiply ? 1 << 16 : 0);
+    const int key = program | (static_cast<int>(samples) << 8) | (blend << 16);
     auto known = g_pipelines.find({key, format});
     if (known != g_pipelines.end())
     {
@@ -227,11 +231,12 @@ VkPipeline PipelineFor(int program, VkFormat format, VkSampleCountFlagBits sampl
     VkPipelineDepthStencilStateCreateInfo ds = {VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO};
     VkPipelineColorBlendAttachmentState ba = {};
     ba.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
-    if (multiply)
+    if (blend != kReplace)
     {
         ba.blendEnable = VK_TRUE;
-        ba.srcColorBlendFactor = ba.srcAlphaBlendFactor = VK_BLEND_FACTOR_ZERO;
-        ba.dstColorBlendFactor = VK_BLEND_FACTOR_SRC_COLOR;
+        ba.srcColorBlendFactor = blend == kMultiply ? VK_BLEND_FACTOR_ZERO : blend == kAdd ? VK_BLEND_FACTOR_ONE : VK_BLEND_FACTOR_DST_COLOR;
+        ba.srcAlphaBlendFactor = VK_BLEND_FACTOR_ZERO;
+        ba.dstColorBlendFactor = blend == kMultiply ? VK_BLEND_FACTOR_SRC_COLOR : VK_BLEND_FACTOR_ONE;
         ba.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
         ba.colorBlendOp = ba.alphaBlendOp = VK_BLEND_OP_ADD;
         ba.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT;
@@ -273,9 +278,9 @@ VkPipeline PipelineFor(int program, VkFormat format, VkSampleCountFlagBits sampl
 // COLOR_ATTACHMENT_OPTIMAL by then, anything else in GENERAL), reading up to three images.
 bool Draw(VkCommandBuffer cb, int program, VkImageView target, VkFormat format, VkImageLayout layout, int x, int y, int w, int h,
           VkImageView t0, VkImageView t1, VkImageView t2, const void * constants, uint32_t size,
-          VkSampleCountFlagBits samples = VK_SAMPLE_COUNT_1_BIT, bool multiply = false)
+          VkSampleCountFlagBits samples = VK_SAMPLE_COUNT_1_BIT, int blend = kReplace)
 {
-    VkPipeline pipeline = PipelineFor(program, format, samples, multiply);
+    VkPipeline pipeline = PipelineFor(program, format, samples, blend);
     if (!pipeline)
     {
         return false;
@@ -417,6 +422,9 @@ bool Start(PFN_vkGetInstanceProcAddr getInstanceProcAddr, VkInstance instance, V
     g_fragment[kFilter] = Module(kFilterSpirv, sizeof kFilterSpirv);
     g_fragment[kShadows] = Module(kShadowsSpirv, sizeof kShadowsSpirv);
     g_fragment[kShadowBlend] = Module(kShadowBlendSpirv, sizeof kShadowBlendSpirv);
+    g_fragment[kEmit] = Module(kEmitSpirv, sizeof kEmitSpirv);
+    g_fragment[kBlur] = Module(kBlurSpirv, sizeof kBlurSpirv);
+    g_fragment[kGlow] = Module(kGlowSpirv, sizeof kGlowSpirv);
     for (VkShaderModule m : g_fragment)
     {
         if (!m)
@@ -494,6 +502,10 @@ void Stop()
     Drop(g_picture);
     Drop(g_ao);
     Drop(g_shadow);
+    Drop(g_before);
+    Drop(g_emit);
+    Drop(g_emitBlur);
+    Drop(g_emitWide);
     for (auto & p : g_pipelines)
     {
         if (p.second) vkDestroyPipeline(g_device, p.second, nullptr);
@@ -721,12 +733,119 @@ bool DrawLightShadows(VkCommandBuffer cb, const Source & color, VkImageView colo
     // next keeps every sample, and into the game's own, which holds the scene as far as it is
     // resolved, so whatever reads it before the next resolve has the shadows too.
     if (msaaAttach && !Draw(cb, kShadowBlend, msaaAttach, color.format, VK_IMAGE_LAYOUT_GENERAL, 0, 0, w, h, g_shadow.view, depth.view,
-                            g_shadow.view, &gpu, sizeof gpu, msaaSamples, true))
+                            g_shadow.view, &gpu, sizeof gpu, msaaSamples, kMultiply))
     {
         return false;
     }
     return Draw(cb, kShadowBlend, colorAttach, color.format, VK_IMAGE_LAYOUT_GENERAL, 0, 0, w, h, g_shadow.view, depth.view, g_shadow.view,
-                &gpu, sizeof gpu, VK_SAMPLE_COUNT_1_BIT, true);
+                &gpu, sizeof gpu, VK_SAMPLE_COUNT_1_BIT, kMultiply);
+}
+
+namespace {
+
+struct GlowGpu { float proj[4], size[4], scale[4]; };
+
+GlowGpu GlowConstants(const Source & color, const SpellGlow & g, int w, int h)
+{
+    GlowGpu gpu = {};
+    memcpy(gpu.proj, g.proj, sizeof gpu.proj);
+    gpu.size[0] = static_cast<float>(w);
+    gpu.size[1] = static_cast<float>(h);
+    gpu.size[2] = static_cast<float>((w + 3) / 4);
+    gpu.size[3] = static_cast<float>((h + 3) / 4);
+    gpu.scale[0] = static_cast<float>(w) / static_cast<float>(color.width);
+    gpu.scale[1] = static_cast<float>(h) / static_cast<float>(color.height);
+    gpu.scale[3] = g.strength;
+    return gpu;
+}
+
+bool GlowSize(const Source & color, const Source & depth, const SpellGlow & g, int & w, int & h)
+{
+    w = g.width < color.width ? g.width : color.width;
+    h = g.height < color.height ? g.height : color.height;
+    return w > 0 && h > 0 && depth.width >= w && depth.height >= h;
+}
+
+}  // namespace
+
+bool SpellGlowApply(VkCommandBuffer cb, const Source & color, VkImageView colorAttach, const Source & depth, const SpellGlow & g,
+                    VkImageView msaaAttach, VkSampleCountFlagBits msaaSamples)
+{
+    int w, h;
+    if (!g_started || !colorAttach || g.strength <= 0 || !GlowSize(color, depth, g, w, h))
+    {
+        g_glowReady = false;
+        return false;
+    }
+    GlowGpu gpu = GlowConstants(color, g, w, h);
+    const int ew = static_cast<int>(gpu.size[2]), eh = static_cast<int>(gpu.size[3]);
+    bool drawn = false;
+    if (g_glowReady && g_emitWide.width == ew && g_emitWide.height == eh)
+    {
+        // The light last frame's see-through layers gave off, on the solid world drawn this frame.
+        if (msaaAttach)
+        {
+            Draw(cb, kGlow, msaaAttach, color.format, VK_IMAGE_LAYOUT_GENERAL, 0, 0, w, h, g_emitWide.view, depth.view, g_emit.view,
+                 &gpu, sizeof gpu, msaaSamples, kAdd);
+        }
+        drawn = Draw(cb, kGlow, colorAttach, color.format, VK_IMAGE_LAYOUT_GENERAL, 0, 0, w, h, g_emitWide.view, depth.view,
+                     g_emit.view, &gpu, sizeof gpu, VK_SAMPLE_COUNT_1_BIT, kAdd);
+    }
+    g_glowReady = false;
+    // The scene as it is before its see-through layers, for SpellGlowCapture.
+    if (!Ensure(g_before, color.format, color.width, color.height, VK_IMAGE_USAGE_TRANSFER_DST_BIT))
+    {
+        return drawn;
+    }
+    ToGeneral(cb, g_before);
+    VkImageCopy copy = {};
+    copy.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+    copy.dstSubresource = copy.srcSubresource;
+    copy.extent = {static_cast<uint32_t>(w), static_cast<uint32_t>(h), 1};
+    vkCmdCopyImage(cb, color.image, VK_IMAGE_LAYOUT_GENERAL, g_before.image, VK_IMAGE_LAYOUT_GENERAL, 1, &copy);
+    Barrier(cb);
+    return drawn;
+}
+
+bool SpellGlowCapture(VkCommandBuffer cb, const Source & color, const Source & depth, const SpellGlow & g)
+{
+    int w, h;
+    g_glowReady = false;
+    if (!g_started || g.strength <= 0 || !GlowSize(color, depth, g, w, h) || !g_before.image || g_before.format != color.format ||
+        g_before.width != color.width || g_before.height != color.height)
+    {
+        return false;
+    }
+    GlowGpu gpu = GlowConstants(color, g, w, h);
+    const int ew = static_cast<int>(gpu.size[2]), eh = static_cast<int>(gpu.size[3]);
+    const VkImageUsageFlags use = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+    if (!Ensure(g_emit, VK_FORMAT_R16G16B16A16_SFLOAT, ew, eh, use) || !Ensure(g_emitBlur, VK_FORMAT_R16G16B16A16_SFLOAT, ew, eh, use) ||
+        !Ensure(g_emitWide, VK_FORMAT_R16G16B16A16_SFLOAT, ew, eh, use))
+    {
+        return false;
+    }
+    ToGeneral(cb, g_emit);
+    ToGeneral(cb, g_emitBlur);
+    ToGeneral(cb, g_emitWide);
+    if (!Draw(cb, kEmit, g_emit.view, g_emit.format, VK_IMAGE_LAYOUT_GENERAL, 0, 0, ew, eh, color.view, depth.view, g_before.view, &gpu,
+              sizeof gpu))
+    {
+        return false;
+    }
+    gpu.scale[2] = 0;
+    if (!Draw(cb, kBlur, g_emitBlur.view, g_emitBlur.format, VK_IMAGE_LAYOUT_GENERAL, 0, 0, ew, eh, g_emit.view, VK_NULL_HANDLE,
+              VK_NULL_HANDLE, &gpu, sizeof gpu))
+    {
+        return false;
+    }
+    gpu.scale[2] = 1;
+    if (!Draw(cb, kBlur, g_emitWide.view, g_emitWide.format, VK_IMAGE_LAYOUT_GENERAL, 0, 0, ew, eh, g_emitBlur.view, VK_NULL_HANDLE,
+              VK_NULL_HANDLE, &gpu, sizeof gpu))
+    {
+        return false;
+    }
+    g_glowReady = true;
+    return true;
 }
 
 }  // namespace d3post

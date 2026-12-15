@@ -373,5 +373,45 @@ int main(int argc, char ** argv)
         printf("11-light-shadows: %s\n", done ? "drawn" : "not drawn");
         Save(src, VK_IMAGE_LAYOUT_GENERAL, out + "/11-light-shadows.ppm");
     }
+
+    // The spell glow: an orange blob is "drawn" between the copy and the capture (the see-through
+    // layers), and the next frame's apply lights the floor round it.
+    {
+        d3post::SpellGlow g = {};
+        memcpy(g.proj, base.proj, sizeof g.proj);
+        g.width = sw;
+        g.height = sh;
+        g.strength = 1;
+        d3post::Source d = {depth.image, depth.view, depth.format, sw, sh};
+        upload();
+        BeginCb();
+        d3post::SpellGlowApply(cb, source, src.view, d, g);
+        SubmitCb();
+        for (int y = 0; y < sh; y++)
+            for (int x = 0; x < sw; x++)
+            {
+                float dx = (x - sw * 0.62f) / 40.0f, dy = (y - sh * 0.72f) / 40.0f;
+                float k = expf(-(dx * dx + dy * dy));
+                uint8_t * px = pixels.mapped + (y * sw + x) * 4;
+                int add[3] = {(int)(255 * k), (int)(140 * k), (int)(40 * k)};
+                for (int c = 0; c < 3; c++) px[c] = (uint8_t)(px[c] + add[c] > 255 ? 255 : px[c] + add[c]);
+            }
+        BeginCb();
+        Layout(src.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL);
+        VkBufferImageCopy c = {};
+        c.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+        c.imageExtent = {(uint32_t)sw, (uint32_t)sh, 1};
+        vkCmdCopyBufferToImage(cb, pixels.buffer, src.image, VK_IMAGE_LAYOUT_GENERAL, 1, &c);
+        SubmitCb();
+        BeginCb();
+        bool captured = d3post::SpellGlowCapture(cb, source, d, g);
+        SubmitCb();
+        upload();       // the next frame's solid world: the plain picture again
+        BeginCb();
+        bool lit = d3post::SpellGlowApply(cb, source, src.view, d, g);
+        SubmitCb();
+        printf("12-spell-glow: %s, %s\n", captured ? "captured" : "not captured", lit ? "drawn" : "not drawn");
+        Save(src, VK_IMAGE_LAYOUT_GENERAL, out + "/12-spell-glow.ppm");
+    }
     return 0;
 }
