@@ -8,6 +8,24 @@ void D3ModOptionsAddTabs(SelectionArray &); void D3ModOptionsOpenTab(ConsoleOpti
 struct ConsoleOptionsDataSourceGlobals {
 @@ end
 
+# A selector row made while the list scrolls (InitializeItemUI) set the shared "current row" to
+# its own row and left it there, so Left/Right then changed that row, usually the last one made
+# (Text size on Video), and the selected row showed its value. Put the current row back after
+# setting up the selector, as UpdateItemUI does.
+@@ patch mod
+@@ find
+            m_selectorData.m_eCurrentOptionID = (*m_ptActiveList)[nIndex].m_eOptionID;
+@@ replace
+            const OptionID eD3OldOptionID = m_selectorData.m_eCurrentOptionID; const int32 nD3OldListIndex = m_selectorData.m_nCurrentListItemIndex; m_selectorData.m_eCurrentOptionID = (*m_ptActiveList)[nIndex].m_eOptionID;
+@@ end
+
+@@ patch mod
+@@ find
+            tSelector.SetOnSelChangeFunction(OnSelectorChanged);
+@@ replace
+            tSelector.SetOnSelChangeFunction(OnSelectorChanged); m_selectorData.m_eCurrentOptionID = eD3OldOptionID; m_selectorData.m_nCurrentListItemIndex = nD3OldListIndex;
+@@ end
+
 # The PC's display settings go on the game's own Video page and LAN play on its Multiplayer
 # page (issue #53), after the game's rows.
 @@ patch mod
