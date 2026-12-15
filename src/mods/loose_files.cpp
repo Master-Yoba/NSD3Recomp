@@ -500,6 +500,7 @@ struct LooseState
     bool bTried;
     bool bFailed;           // it was tried and did not load
     bool bReading;          // being read ahead; loaded by D3ModLooseUpdate once read
+    unsigned char nPriority;    // the list it waits in meanwhile (sLoosePending)
 };
 static std::mutex sLooseMutex;
 static std::unordered_map<uint64_t, LooseState> sLooseKnown;
@@ -514,7 +515,7 @@ static LooseState & sLooseStateLocked(int32 snoGroup, uint32 uGuid)
     }
     char szFile[512];
     bool bLoose = D3ModHideoutFile(snoGroup, uGuid) || sLooseFind(snoGroup, uGuid, szFile, sizeof szFile);
-    return sLooseKnown[uKey] = LooseState{bLoose, false, false, false};
+    return sLooseKnown[uKey] = LooseState{bLoose, false, false, false, 0};
 }
 
 // A file the hideout's builder has just written (src/mods/hideout.cpp) may have been asked for
@@ -570,7 +571,77 @@ struct LoosePending
     uint32 uGuid;
     std::string sPath;
 };
-static std::deque<LoosePending> sLoosePending;
+// A list for each of the game's read priorities (SNOFilesAsyncPriority: 0 low, 1 medium, 2 high),
+// the highest loaded first, as the game takes its own reads.
+static const int kLoosePriorities = 3;
+static std::deque<LoosePending> sLoosePending[kLoosePriorities];
+
+// How long arriving in an area waits for the files it has asked for (D3ModLooseArrivalPending).
+// D3_ARRIVAL_WAIT_MS sets it; 0 shows the area at once and loads its files in the order asked,
+// as before.
+static int sLooseArrivalWaitMs()
+{
+    static const int nMs = [] {
+        const char * sz = getenv("D3_ARRIVAL_WAIT_MS");
+        return sz && *sz ? atoi(sz) : 3000;
+    }();
+    return nMs;
+}
+
+static int sLoosePriority(int32 ePriority)
+{
+    return sLooseArrivalWaitMs() <= 0 || ePriority < 0 ? 0 : ePriority >= kLoosePriorities ? kLoosePriorities - 1 : ePriority;
+}
+
+static size_t sLoosePendingCountLocked(int nFrom)
+{
+    size_t uCount = 0;
+    for (int i = nFrom; i < kLoosePriorities; i++)
+    {
+        uCount += sLoosePending[i].size();
+    }
+    return uCount;
+}
+
+// A file already waiting is asked for again (Prefetch::AddToQueue, patched, as the game raises its
+// own reads there): at a higher priority, it moves to that list. What is being drawn asks at the
+// highest each frame until its textures are there.
+void D3ModLooseRaise(int32 snoGroup, uint32 uGuid, int32 ePriority)
+{
+    const int nPriority = sLoosePriority(ePriority);
+    std::lock_guard<std::mutex> tLock(sLooseMutex);
+    LooseState & tState = sLooseStateLocked(snoGroup, uGuid);
+    if (!tState.bReading || tState.nPriority >= nPriority)
+    {
+        return;
+    }
+    std::deque<LoosePending> & tFrom = sLoosePending[tState.nPriority];
+    for (auto it = tFrom.begin(); it != tFrom.end(); ++it)
+    {
+        if (it->snoGroup == snoGroup && it->uGuid == uGuid)
+        {
+            sLoosePending[nPriority].push_back(*it);
+            tFrom.erase(it);
+            break;
+        }
+    }
+    tState.nPriority = static_cast<unsigned char>(nPriority);
+}
+
+// The files of the folder that arriving in an area still has to wait for, after dwWaitedMs of it.
+// Prefetch::BlockUntilPriorityIdle (patched), which the game calls behind the loading screen when
+// a warp ends, counts only its own archive reads: with the whole game's data in the folder (PS4
+// data) there are none, and the area was shown with hundreds of its textures still to load, at 2 ms
+// of them a frame, so that floors, walls and props came in over the first second or more (issue 439).
+int32 D3ModLooseArrivalPending(int32 ePriority, uint32 dwWaitedMs)
+{
+    if (static_cast<int64_t>(dwWaitedMs) >= sLooseArrivalWaitMs())
+    {
+        return 0;
+    }
+    std::lock_guard<std::mutex> tLock(sLooseMutex);
+    return static_cast<int32>(sLoosePendingCountLocked(sLoosePriority(ePriority)));
+}
 
 // The prefetcher reads only from the archives (X/Client/Prefetch.cpp). It is patched to call
 // this first, and the call returns TRUE when the file is in the folder (the prefetcher then
@@ -579,7 +650,7 @@ static std::deque<LoosePending> sLoosePending;
 // on a thread of its own (d3_fs_preload) and loaded by D3ModLooseUpdate, from Prefetch::Update,
 // once its bytes are in memory. Meanwhile the prefetcher reports it as loading
 // (D3ModSnoIsLooseReading). D3_LOOSE_READ_AHEAD=0 loads it here at once, as before.
-BOOL D3ModSnoLoadLoose(int32 snoGroup, uint32 uGuid)
+BOOL D3ModSnoLoadLoose(int32 snoGroup, uint32 uGuid, int32 ePriority)
 {
     static const char * szAhead = getenv("D3_LOOSE_READ_AHEAD");
     static const bool bAhead = !(szAhead && strcmp(szAhead, "0") == 0);
@@ -600,7 +671,8 @@ BOOL D3ModSnoLoadLoose(int32 snoGroup, uint32 uGuid)
         {
             sPath = std::string("d3loose:/") + szFile;
             tState.bReading = true;
-            sLoosePending.push_back(LoosePending{snoGroup, uGuid, sPath});
+            tState.nPriority = static_cast<unsigned char>(sLoosePriority(ePriority));
+            sLoosePending[tState.nPriority].push_back(LoosePending{snoGroup, uGuid, sPath});
         }
         else
         {
@@ -619,14 +691,14 @@ BOOL D3ModSnoLoadLoose(int32 snoGroup, uint32 uGuid)
 // From Prefetch::Update (patched): loads the files read ahead whose bytes are in memory, for
 // at most 2 ms a call in play. nMode 2: the game is waiting on its loads (a loading screen,
 // Prefetch::BeginActiveWait), and sleeps between calls: for up to 33 ms a call. nMode 1
-// (Prefetch::BlockUntilPriorityIdle, on arriving after a warp) is the same: that loop waits
-// only on the game's own archive reads, and loading every file of the folder still waiting
-// there at once froze an arrival for 0.8 s. The game's waits on a file of the folder (its
-// status reads LOADING) still finish it.
-// Files already read are loaded first, in any order (the game waits on the whole set, and a
-// file being read can take a while on a cold drive). Waiting, with none read: the first file
-// in order is read here if no thread has begun it; if one has, the call returns rather than
-// wait, and the game calls again after its sleep.
+// (Prefetch::BlockUntilPriorityIdle, on arriving after a warp) is the same: that loop calls
+// again until they are loaded (D3ModLooseArrivalPending), redrawing the loading screen between
+// calls, and loading every file still waiting in one call froze it for 0.8 s. The game's waits
+// on a file of the folder (its status reads LOADING) still finish it.
+// The highest priority first; in each, files already read are loaded first, in any order (the
+// game waits on the whole set, and a file being read can take a while on a cold drive).
+// Waiting, with none read: the first file in order is read here if no thread has begun it; if
+// one has, the call returns rather than wait, and the game calls again after its sleep.
 void D3ModLooseUpdate(BOOL nMode)
 {
     const bool bWaiting = nMode == 1 || nMode == 2;
@@ -640,20 +712,29 @@ void D3ModLooseUpdate(BOOL nMode)
         {
             std::lock_guard<std::mutex> tLock(sLooseMutex);
             // (They are read in about the order asked, so only the first few are looked at.)
-            for (size_t i = 0; i < sLoosePending.size() && i < 64; i++)
+            std::deque<LoosePending> * ptFirst = nullptr;
+            for (int n = kLoosePriorities - 1; n >= 0 && !bFound; n--)
             {
-                if (d3_fs_preloaded(sLoosePending[i].sPath.c_str()) != 0)
+                std::deque<LoosePending> & tList = sLoosePending[n];
+                for (size_t i = 0; i < tList.size() && i < 64; i++)
                 {
-                    tNext = sLoosePending[i];
-                    sLoosePending.erase(sLoosePending.begin() + static_cast<ptrdiff_t>(i));
-                    bFound = true;
-                    break;
+                    if (d3_fs_preloaded(tList[i].sPath.c_str()) != 0)
+                    {
+                        tNext = tList[i];
+                        tList.erase(tList.begin() + static_cast<ptrdiff_t>(i));
+                        bFound = true;
+                        break;
+                    }
+                }
+                if (!ptFirst && !tList.empty())
+                {
+                    ptFirst = &tList;
                 }
             }
-            if (!bFound && bWaiting && !sLoosePending.empty() && d3_fs_preload_begun(sLoosePending[0].sPath.c_str()) == 0)
+            if (!bFound && bWaiting && ptFirst && d3_fs_preload_begun(ptFirst->front().sPath.c_str()) == 0)
             {
-                tNext = sLoosePending[0];
-                sLoosePending.pop_front();
+                tNext = ptFirst->front();
+                ptFirst->pop_front();
                 bFound = true;
             }
         }
@@ -674,19 +755,27 @@ void D3ModLooseUpdate(BOOL nMode)
                 std::lock_guard<std::mutex> tLock(sLooseMutex);
                 d3_log_later("loose: read-ahead update (mode %d) took %.0f ms for %d files, %zu still waiting\n",
                         static_cast<int>(nMode), std::chrono::duration<double, std::milli>(tTook).count(), nLoaded,
-                        sLoosePending.size());
+                        sLoosePendingCountLocked(0));
             }
             return;
         }
     }
 }
 
-// The patch's declaration inside Prefetch::Update names this namespace's.
+// The patches' declarations inside Prefetch's functions name this namespace's.
 namespace Prefetch
 {
 void D3ModLooseUpdate(BOOL bComplete)
 {
     ::D3ModLooseUpdate(bComplete);
+}
+void D3ModLooseRaise(int32 snoGroup, uint32 uGuid, int32 ePriority)
+{
+    ::D3ModLooseRaise(snoGroup, uGuid, ePriority);
+}
+int32 D3ModLooseArrivalPending(int32 ePriority, uint32 dwWaitedMs)
+{
+    return ::D3ModLooseArrivalPending(ePriority, dwWaitedMs);
 }
 }
 
