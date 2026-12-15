@@ -137,6 +137,14 @@ upscaling; on Windows and Linux (Vulkan) FSR 1 upscaling and RCAS sharpening.
     (`post/glow.frag`), before those layers are drawn again. The effects
     themselves, ground warnings and the HUD are unchanged. A frame late, which a blur that wide
     hides.
+  - `hdr` (HDR colour, at the next start, off unless set): the world is drawn into 16-bit float
+    colour buffers instead of 8 bits a channel (`patches/X/Client/RWindow.cpp.patch`; the game's
+    screen-sized buffer budget grows to fit, `src/mods/settings_game.cpp`). Dark rooms, fog and
+    glows no longer band, and light that adds up past white (stacked fire, spells, the light fog
+    and spell glow) is kept. Once the scene and its outlines are drawn, before FXAA, the copy to
+    the screen and the HUD, a tone map (`post/tone.frag`, `CGame.cpp.patch` D3ModToneMap) leaves
+    everything up to 0.8 as it was and eases brighter pixels' brightest channel towards white,
+    keeping their hue, so bright effects keep their colour and detail instead of clipping.
   - `light_fog` (Light fog, 0 to 2, off unless set; 0.5 subtle, 1 normal, 2 thick): the air round
     torches, lanterns, candles and other lights near the hero glows softly in their colour, like a
     dusty or smoky room. Uses the same lights as the light shadows (the four brightest within 90

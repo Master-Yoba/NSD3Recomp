@@ -317,3 +317,30 @@ void D3ModSpellGlowCapture(RWindow & tRWindow, const IRect2D & rectRender)
         d3_light_fog(&tFog);
     }
 }
+
+// HDR (setting hdr, at the next start, off unless set): the scene is drawn in 16-bit float colour
+// (patches/X/Client/RWindow.cpp.patch), so light that adds up past white is kept; here, once the
+// scene and its outlines are drawn and before FXAA, the copy to the screen and the HUD
+// (CGame.cpp.patch), the renderer eases it back under white (post/tone.frag): unchanged up to the
+// knee, then each pixel's brightest channel curves towards white, hue kept. Shared with the
+// renderers (keep in step).
+struct D3ToneMap
+{
+    int width, height;
+    float knee;
+};
+extern "C" __attribute__((weak)) void d3_tone_map(const D3ToneMap * ptTone);
+
+void D3ModToneMap(RWindow & tRWindow, const IRect2D & rectRender)
+{
+    static const bool s_bOn = d3_mod_start_int("hdr", 0) > 0;
+    if (!s_bOn || !d3_tone_map || tRWindow.GetRWindowID() != RWindowMainWindow)
+    {
+        return;
+    }
+    D3ToneMap t;
+    t.width = rectRender.right - rectRender.left;
+    t.height = rectRender.bottom - rectRender.top;
+    t.knee = 0.8f;
+    d3_tone_map(&t);
+}
