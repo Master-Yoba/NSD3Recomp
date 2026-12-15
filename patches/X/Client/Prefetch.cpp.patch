@@ -21,7 +21,7 @@ mapSNOToDynRunInfo.SetHashTableSize_Tracked(0x10000)
 @@ find
     sQueueAndStartAsyncRead(ptSNOElement, ePriority);
 @@ replace
-    { BOOL D3ModSnoLoadLoose(int32, uint32); if (D3ModSnoLoadLoose(snoname.snoGroup, snoname.snoHandle)) return; } sQueueAndStartAsyncRead(ptSNOElement, ePriority);
+    { BOOL D3ModSnoLoadLoose(int32, uint32, int32); int32 eD3Priority = ePriority; if (ePriority == 2 && GetPrefetchGlobals() && !GetPrefetchGlobals()->fHighPriorityRequestEnabled) eD3Priority = 1; if (D3ModSnoLoadLoose(snoname.snoGroup, snoname.snoHandle, eD3Priority)) return; } sQueueAndStartAsyncRead(ptSNOElement, ePriority);
 @@ end
 
 @@ patch mod
@@ -46,6 +46,36 @@ mapSNOToDynRunInfo.SetHashTableSize_Tracked(0x10000)
     uint32 dwIndex = sno;
 @@ replace
     SNO D3ModHideoutSource(SNO); uint32 dwIndex = D3ModHideoutSource(sno);
+@@ end
+
+# The folder's files wait in lists by priority, as the game's own reads do, and one asked for
+# again at a higher priority moves up. Arriving after a warp, the game waits behind the loading
+# screen for what the area has asked for; it counted only archive reads, so with PS4 data the
+# area was shown with its textures still to load (issue 439, D3ModLooseArrivalPending).
+@@ patch mod
+@@ when D3_MOD_LOOSE_FILES
+@@ find
+            SNOFilesAsyncChangePriority(ptSNOElement, ePriority);
+@@ replace
+            { void D3ModLooseRaise(int32, uint32, int32); D3ModLooseRaise(snoname.snoGroup, snoname.snoHandle, ePriority); } SNOFilesAsyncChangePriority(ptSNOElement, ePriority);
+@@ end
+
+@@ patch mod
+@@ when D3_MOD_LOOSE_FILES
+@@ find
+    nPendingCount = GetPriorityPendingCount(ePriority);
+    dwCurMS = dwStartMS;
+@@ replace
+    int32 D3ModLooseArrivalPending(int32, uint32); nPendingCount = GetPriorityPendingCount(ePriority) + D3ModLooseArrivalPending(ePriority, 0);
+    dwCurMS = dwStartMS;
+@@ end
+
+@@ patch mod
+@@ when D3_MOD_LOOSE_FILES
+@@ find
+        nNewPendingCount = GetPriorityPendingCount(ePriority);
+@@ replace
+        nNewPendingCount = GetPriorityPendingCount(ePriority) + D3ModLooseArrivalPending(ePriority, (uint32)(Blizzard::Time::Milliseconds() - dwStartMS));
 @@ end
 
 # The frame-pacing log's "why" (src/compat/d3_why.h): the main thread's active waits for files
