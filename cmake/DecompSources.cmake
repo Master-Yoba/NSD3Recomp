@@ -45,6 +45,17 @@ target_compile_options(d3_decomp_flags INTERFACE -fsigned-char -fno-strict-alias
     $<$<COMPILE_LANGUAGE:C>:-std=gnu11>
     -include "${PROJECT_SOURCE_DIR}/src/compat/d3_host_prefix.h"
     -Wno-everything)
+# Keep stores the game makes to an object as it is destroyed. The game's code uses some
+# objects after their destructor has run, relying on the destructor having emptied them:
+# ACDDelete clears a dead item's soul shard affix map (unk_2c0) after ElementDeleteByID,
+# sSSceneDelete empties a dead scene's player list. Newer clang (23) drops those stores as
+# dead (lifetime DSE), so the late clear walks and frees the map's freed nodes again: the
+# crash on Leave Game in issue 440. Compilers without the flag don't do that optimisation.
+include(CheckCXXCompilerFlag)
+check_cxx_compiler_flag(-fno-lifetime-dse D3_HAS_NO_LIFETIME_DSE)
+if(D3_HAS_NO_LIFETIME_DSE)
+    target_compile_options(d3_decomp_flags INTERFACE $<$<COMPILE_LANGUAGE:CXX>:-fno-lifetime-dse>)
+endif()
 
 # One target for game and middleware, with the sources in the original link order:
 # the game's static initialisers depend on it (tools/link_order.py).
