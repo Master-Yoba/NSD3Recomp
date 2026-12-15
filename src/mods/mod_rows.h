@@ -277,6 +277,8 @@ static const char * const kD3ModAccessibilityRows[][3] = {
      "Target lock locks on with one press and lets go with the next, instead of only while held."},
     {"Pointer size", "set cursor_size normal=Normal|large=Large|huge=Huge",
      "Draws the mouse pointer twice or three times as big."},
+    {"Reduce strobing", "on reduce_strobing",
+     "Holds back sudden bright flashes over the whole picture (lightning, big blasts). The HUD isn't changed."},
     {"Colour-blind filter", "set filter_colorblind none=Off|protanopia=Protanopia|deuteranopia=Deuteranopia|tritanopia=Tritanopia|sim_protanopia=Sim Protan|sim_deuteranopia=Sim Deutan|sim_tritanopia=Sim Tritan",
      "The PC game's colour-blind correction. Sim modes show what a colour-blind player sees. The HUD keeps its colours."},
 };

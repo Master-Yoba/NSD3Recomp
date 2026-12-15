@@ -3285,6 +3285,7 @@ struct D3SceneFilters
     float proj[4];
     int width, height;
     int colorblind;
+    float strobe;       // reduce strobing: 0 off, 1 full
 };
 
 const char * kFilterSource =
@@ -3460,6 +3461,33 @@ const char * kFilterSource =
     "        if (p.d.y > 0.0) c = pow(c, float3(2.2));\n"
     "    }\n"
     "    return float4(saturate(c), 1.0);\n"
+    "}\n"
+    // Reduce strobing (Vulkan's src/gfx/vulkan/post/strobe.frag and strobeapply.frag; keep them
+    // in step): one pixel keeps the gain (red) and the remembered brightness (green); a: seconds
+    // since the last frame, 1 to start again, strength, 1 when the picture is sRGB (read linear).
+    "fragment float4 strobe_fragment(V v [[stage_in]], texture2d<float> picture [[texture(0)]],\n"
+    "                                texture2d<float> history [[texture(1)]], constant float4 & a [[buffer(0)]]) {\n"
+    "    constexpr sampler s(filter::linear, address::clamp_to_edge);\n"
+    "    float sum = 0.0;\n"
+    "    for (int y = 0; y < 36; y++) {\n"
+    "        for (int x = 0; x < 64; x++) {\n"
+    "            float l = dot(picture.sample(s, (float2(x, y) + 0.5) / float2(64.0, 36.0)).rgb, float3(0.2126, 0.7152, 0.0722));\n"
+    "            sum += a.w > 0.5 ? sqrt(l) : l;\n"
+    "        }\n"
+    "    }\n"
+    "    float seen = sum / 2304.0;\n"
+    "    float before = a.y > 0.5 ? seen : history.read(uint2(0)).g;\n"
+    "    float allowed = before * 1.25 + 0.04;\n"
+    "    float gain = seen > allowed ? allowed / seen : 1.0;\n"
+    "    gain = mix(1.0, gain, saturate(a.z));\n"
+    "    float shown = seen * gain;\n"
+    "    float rate = 1.0 - exp(-a.x / (shown > before ? 0.5 : 0.1));\n"
+    "    float next = mix(before, shown, rate);\n"
+    "    return float4(a.w > 0.5 ? gain * gain : gain, next, seen, 1.0);\n"
+    "}\n"
+    "fragment float4 strobeapply_fragment(V v [[stage_in]], texture2d<float> state [[texture(0)]]) {\n"
+    "    float gain = state.read(uint2(0)).r;\n"
+    "    return float4(gain, gain, gain, 1.0);\n"
     "}\n";
 
 double NowSeconds();
@@ -3498,7 +3526,7 @@ id<MTLRenderPipelineState> FilterPipeline(NSString * fragment, MTLPixelFormat fo
     return state;
 }
 
-void SceneFilters(const D3SceneFilters & f)
+void PictureFilters(const D3SceneFilters & f)
 {
     id<MTLTexture> color = Metal(g_color);
     id<MTLTexture> depth = Metal(g_depth) ? Metal(g_depth) : Metal(g_lastDepth);
@@ -3625,6 +3653,119 @@ void SceneFilters(const D3SceneFilters & f)
     [pass setFragmentBytes:&gpu length:sizeof gpu atIndex:0];
     [pass drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
     [pass endEncoding];
+}
+
+// Reduce strobing (D3SceneFilters::strobe): one pixel works out how much a sudden jump in the
+// picture's brightness is held back (strobe_fragment, from 64x36 samples of it), then the picture
+// is multiplied by that (strobeapply_fragment). Before the HUD, so menus and text keep their colours.
+id<MTLRenderPipelineState> g_strobePipeline;
+NSMutableDictionary<NSNumber *, id<MTLRenderPipelineState>> * g_strobeApplyPipelines;
+id<MTLTexture> g_strobeState[2];
+int g_strobeNext;
+double g_strobeLast = -1.0;
+
+void StrobeLimit(float strength)
+{
+    id<MTLTexture> color = Metal(g_color);
+    if (!color)
+    {
+        return;
+    }
+    if (!g_strobeState[0])
+    {
+        for (id<MTLTexture> __strong & t : g_strobeState)
+        {
+            MTLTextureDescriptor * d = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA16Float width:1 height:1 mipmapped:NO];
+            d.usage = MTLTextureUsageShaderRead | MTLTextureUsageRenderTarget;
+            d.storageMode = MTLStorageModePrivate;
+            t = [g_device newTextureWithDescriptor:d];
+        }
+        g_strobeLast = -1.0;
+    }
+    if (!g_strobePipeline)
+    {
+        g_strobePipeline = FilterPipeline(@"strobe_fragment", MTLPixelFormatRGBA16Float);
+    }
+    if (!g_strobeApplyPipelines)
+    {
+        g_strobeApplyPipelines = [NSMutableDictionary dictionary];
+    }
+    id<MTLRenderPipelineState> apply = g_strobeApplyPipelines[@(color.pixelFormat)];
+    if (!apply && g_filterLibrary)
+    {
+        MTLRenderPipelineDescriptor * p = [MTLRenderPipelineDescriptor new];
+        p.vertexFunction = [g_filterLibrary newFunctionWithName:@"filter_vertex"];
+        p.fragmentFunction = [g_filterLibrary newFunctionWithName:@"strobeapply_fragment"];
+        p.colorAttachments[0].pixelFormat = color.pixelFormat;
+        MTLRenderPipelineColorAttachmentDescriptor * a = p.colorAttachments[0];
+        a.blendingEnabled = YES;
+        a.sourceRGBBlendFactor = a.sourceAlphaBlendFactor = MTLBlendFactorZero;
+        a.destinationRGBBlendFactor = MTLBlendFactorSourceColor;
+        a.destinationAlphaBlendFactor = MTLBlendFactorOne;
+        a.writeMask = MTLColorWriteMaskRed | MTLColorWriteMaskGreen | MTLColorWriteMaskBlue;
+        NSError * error = nil;
+        apply = [g_device newRenderPipelineStateWithDescriptor:p error:&error];
+        if (!apply)
+        {
+            fprintf(stderr, "filters: could not build strobeapply_fragment: %s\n", error.localizedDescription.UTF8String);
+            return;
+        }
+        g_strobeApplyPipelines[@(color.pixelFormat)] = apply;
+    }
+    if (!g_strobePipeline || !apply || !g_strobeState[0] || !g_strobeState[1])
+    {
+        return;
+    }
+    // A gap of more than a second (a loading screen, a pause) starts again from what is shown.
+    const double now = NowSeconds();
+    const double dt = now - g_strobeLast;
+    const bool restart = g_strobeLast < 0.0 || dt < 0.0 || dt > 1.0;
+    g_strobeLast = now;
+    const bool linear = color.pixelFormat == MTLPixelFormatBGRA8Unorm_sRGB || color.pixelFormat == MTLPixelFormatRGBA8Unorm_sRGB;
+    const float a[4] = {restart ? 0.0f : static_cast<float>(dt), restart ? 1.0f : 0.0f, strength, linear ? 1.0f : 0.0f};
+    id<MTLTexture> before = g_strobeState[g_strobeNext ^ 1];
+    id<MTLTexture> next = g_strobeState[g_strobeNext];
+    g_strobeNext ^= 1;
+    FlushClears();      // ends the game's pass
+    MTLRenderPassDescriptor * d = [MTLRenderPassDescriptor renderPassDescriptor];
+    d.colorAttachments[0].texture = next;
+    d.colorAttachments[0].loadAction = MTLLoadActionDontCare;
+    d.colorAttachments[0].storeAction = MTLStoreActionStore;
+    id<MTLRenderCommandEncoder> pass = [Commands() renderCommandEncoderWithDescriptor:d];
+    [pass setRenderPipelineState:g_strobePipeline];
+    [pass setFragmentTexture:color atIndex:0];
+    [pass setFragmentTexture:before atIndex:1];
+    [pass setFragmentBytes:a length:sizeof a atIndex:0];
+    [pass drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
+    [pass endEncoding];
+    d = [MTLRenderPassDescriptor renderPassDescriptor];
+    d.colorAttachments[0].texture = color;
+    d.colorAttachments[0].loadAction = MTLLoadActionLoad;
+    d.colorAttachments[0].storeAction = MTLStoreActionStore;
+    pass = [Commands() renderCommandEncoderWithDescriptor:d];
+    [pass setRenderPipelineState:apply];
+    [pass setFragmentTexture:next atIndex:0];
+    [pass drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
+    [pass endEncoding];
+    g_color->msaaFresh = false;     // the picture changes under any multisampled one
+}
+
+void SceneFilters(const D3SceneFilters & f)
+{
+    const bool any = (f.look && f.strength > 0) || f.vignette || f.grain || f.fringe || f.crt || f.pixel || f.tiltshift || f.ao ||
+                     f.fog || f.outline || f.colorblind || getenv("D3_FILTER_DEBUG");
+    if (any)
+    {
+        PictureFilters(f);
+    }
+    if (f.strobe > 0.0f)
+    {
+        StrobeLimit(f.strobe);
+    }
+    else
+    {
+        g_strobeLast = -1.0;
+    }
 }
 
 // ---- light shadows (src/mods/light_shadows.cpp) ----

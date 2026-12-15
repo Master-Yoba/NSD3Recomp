@@ -62,6 +62,8 @@ struct D3SceneFilters
     int width, height;  // the part of the depth buffer the 3D picture used
     int colorblind;     // 0 off, 1-3 correct (daltonize) protanopia, deuteranopia, tritanopia,
                         // 11-18 simulate (kColorblind): the game's DebugColorBlindMode + 10
+    float strobe;       // reduce strobing (setting reduce_strobing, Mods: Accessibility): 0 off,
+                        // 1 on; the renderers hold back sudden jumps in the picture's brightness
 };
 extern "C" __attribute__((weak)) void d3_scene_filters(const D3SceneFilters * ptFilters);
 extern "C" __attribute__((weak)) void d3_set_upscale(int nOn);
@@ -157,13 +159,13 @@ void sTake(const D3SceneFilters & t, bool bRetro)
     sgtFilters = t;
     sgbRetro = bRetro;
     sgbAny = (t.look && t.strength > 0) || t.vignette || t.grain || t.fringe || t.crt || t.pixel ||
-             t.tiltshift || t.ao || t.fog || t.outline || t.colorblind;
+             t.tiltshift || t.ao || t.fog || t.outline || t.colorblind || t.strobe > 0;
     if (bChanged)
     {
         fprintf(stderr, "filters: look %s %.2f, vignette %.2f, grain %.2f, fringe %.2f, crt %.2f, pixel %.0f, "
-                        "tilt-shift %.2f, ao %.2f, fog %.2f, outline %.2f, retro %s, upscale %s, colorblind %s\n",
+                        "tilt-shift %.2f, ao %.2f, fog %.2f, outline %.2f, retro %s, upscale %s, colorblind %s, reduce strobing %s\n",
                 kLooks[t.look], t.strength, t.vignette, t.grain, t.fringe, t.crt, t.pixel, t.tiltshift, t.ao, t.fog,
-                t.outline, bRetro ? "on" : "off", t.upscale ? "on" : "off", sColorblindName(t.colorblind));
+                t.outline, bRetro ? "on" : "off", t.upscale ? "on" : "off", sColorblindName(t.colorblind), t.strobe > 0 ? "on" : "off");
         if (d3_set_upscale)
         {
             d3_set_upscale(t.upscale);
@@ -183,6 +185,7 @@ void sReadSettings()
         snprintf(szKey, sizeof szKey, "filter_%s", szName);
         sSet(t, bRetro, szName, d3_mod_str(szKey));
     }
+    t.strobe = d3_mod_on("reduce_strobing") ? 1.0f : 0.0f;
     sTake(t, bRetro);
 }
 
@@ -205,6 +208,7 @@ void sReadFile(const char * szPath)
         }
         fclose(ptFile);
     }
+    t.strobe = d3_mod_on("reduce_strobing") ? 1.0f : 0.0f;
     sTake(t, bRetro);
 }
 
