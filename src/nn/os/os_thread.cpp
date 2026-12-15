@@ -338,4 +338,12 @@ void nnosSleepThread(int64_t ns) { nn::TimeSpan s; s.ns = ns; nn::os::SleepThrea
 int64_t nnosGetSystemTick(void) { return nn::os::GetSystemTick().value; }
 int64_t nnosGetSystemTickFrequency(void) { return nn::os::GetSystemTickFrequency(); }
 int64_t nnosConvertTickToNanoSeconds(int64_t tick) { return tick; }
+// curl 7.55.1's resolver thread copies the caller's core mask. Host threads keep the
+// host's scheduling, so the mask reads back as "any core" and setting it does nothing.
+void nnosGetThreadCoreMask(int * idealCore, uint64_t * affinityMask, const nn::os::ThreadType *)
+{
+    if (idealCore) *idealCore = -1;
+    if (affinityMask) *affinityMask = ~0ull;
+}
+void nnosSetThreadCoreMask(nn::os::ThreadType *, int, uint64_t) {}
 }
