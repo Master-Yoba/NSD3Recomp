@@ -1800,19 +1800,6 @@ d3_patch_source_lines("X/Client/UserInterface/Interface/UIGame.cpp"
 d3_patch_source_lines("X/Client/UserInterface/Interface/UIGame.cpp"
     [=[            TextRenderProperties tProps(GlobalSNOGet(cgeDefaultFontForInGameText), FONT_DEFAULT_SIZE, 1.0f, 1.0f);]=]
     [=[            TextRenderProperties tProps(GlobalSNOGet(d3_mod_on("pc_fonts") ? GLOBALSNO_FONT_SERIF : cgeDefaultFontForInGameText), FONT_DEFAULT_SIZE, 1.0f, 1.0f);]=])
-# Issue 317: 2.7.7 recounts a follower's set pieces when its equipment changes
-# (sACDInventoryHandleEquipmentOrSkillChanges, 0x7100496b84), so a set worn by a follower gives
-# the follower its set bonus. The 2.6.2 decomp skipped that for followers.
-# Kind: port.
-d3_patch_source_lines("X/Common/ActorInventory.cpp"
-    [=[    if (HirelingGetClass(tACD) != 0)
-    {
-        sACDInventoryHandleSkillChanges(tACD);]=]
-    [=[    if (HirelingGetClass(tACD) != 0)
-    {
-        sUpdateSetItems(tACD);
-        sACDInventoryHandleSkillChanges(tACD);]=])
-
 # PC Fonts: Serif's size 16 maps to a much larger glyph set than SansSerif's 16 in the
 # primary world-label path; use a smaller size so labels keep their original scale.
 # Kind: mod.
