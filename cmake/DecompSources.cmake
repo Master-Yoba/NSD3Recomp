@@ -17,6 +17,16 @@ if(EXISTS "${_src}/X/Client/UserInterface/Console/UIConsoleInventoryTargetedUse.
 else()
     set(D3_DECOMP_TARGETED_USE FALSE)
 endif()
+
+# True when the decomp's server takes 2.7.7's fourth Kanai's Cube slot by itself (its slot test allows 0-3).
+# ServerMessageReceive.cpp.patch's own fix is then left out.
+file(STRINGS "${_src}/X/Server/Network/ServerMessageReceive.cpp" _old_cube_slot_test
+    REGEX "if \\(\\(uint32\\)ptMessage->nSlot > 2\\)")
+if(_old_cube_slot_test)
+    set(D3_DECOMP_FOURTH_CUBE_SLOT FALSE)
+else()
+    set(D3_DECOMP_FOURTH_CUBE_SLOT TRUE)
+endif()
 set(_contrib "${_src}/Contrib/Contrib")
 # The same two folders made safe for file(GLOB) (cmake/Glob.cmake).
 d3_glob_escape(_src_glob "${_src}")

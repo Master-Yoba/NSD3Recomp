@@ -46,8 +46,10 @@
 
 # Issue 309: the 2.6.2 server took Kanai's Cube slots 0-2 only, so a power put in 2.7.7's fourth
 # slot (Shades of the Nephalem theme, ATTRIBUTE_FOURTH_KANAIS_CUBE_SLOT) was dropped before
-# sub_7100506d10's slot-3 check could allow it. Saved data and loadouts already hold four.
+# sub_7100506d10's slot-3 check could allow it. Saved data and loadouts already hold four. A decomp that has 2.7.7's own
+# test needs no patch (D3_DECOMP_FOURTH_CUBE_SLOT, cmake/DecompSources.cmake).
 @@ patch port
+@@ when NOT D3_DECOMP_FOURTH_CUBE_SLOT
 @@ find
             if ((uint32)ptMessage->nSlot > 2)
 @@ replace
