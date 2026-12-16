@@ -43,13 +43,17 @@ Released on 2026-12-16. New since v0.4.65:
   - **Also:** armory loadouts equip like the original and keep saved soul shards; paragon
     tooltips follow the paragon cap; a dead Hardcore hero keeps its paragon level; entering a
     Greater Rift whose boss is dead no longer stops early.
+  - **Fixed before release:** with the new code, getting a primal item or using an Angelic
+    Crucible closed the game, because the message that sends an item to the game had no room for
+    the new primal and sanctified marks
+    ([decomp #418](https://github.com/loremipsum1077/NSDiablo3Decomp/pull/418)).
 - **Recomp fits for the new decomp code:** amiibo accepts the 2.7.7 mount call
   ([#452](https://github.com/loremipsum1077/NSD3Recomp/pull/452)) and the online servers menu
   patch fits the 2.7.7 network options code
   ([#456](https://github.com/loremipsum1077/NSD3Recomp/pull/456)). No change in play.
-- **Decomp:** 35 more decomp PRs, mostly matched functions
+- **Decomp:** 36 more decomp PRs, mostly matched functions
   ([#380](https://github.com/loremipsum1077/NSDiablo3Decomp/pull/380) to
-  [#416](https://github.com/loremipsum1077/NSDiablo3Decomp/pull/416)), and the decomp now
+  [#418](https://github.com/loremipsum1077/NSDiablo3Decomp/pull/418)), and the decomp now
   builds and checks on x86_64 Linux and WSL2
   ([#412](https://github.com/loremipsum1077/NSDiablo3Decomp/pull/412)).
 - **Not tested in this release:** most of the item, follower and solo hero changes above, iOS,
