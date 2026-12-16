@@ -10,8 +10,11 @@
 # choosing one uses them on it, with no
 # sockets confirmation and no sockets animation. The server's checks are the game's own.
 # Each patch stays on its line, so the files' line numbers (in "Game check failed") hold.
+# 2.7.7 does have its own flow for the two. Once the decomp has it (UIConsoleInventoryTargetedUse.cpp)
+# these patches are left out (D3_DECOMP_TARGETED_USE, cmake/DecompSources.cmake).
 # IsJewelMaxRank is declared here, at file scope: the filter below is inside UIInventory::Console.
 @@ patch mod
+@@ when NOT D3_DECOMP_TARGETED_USE
 @@ find
 ItemEnchantAffixError ItemCanEnchantAffix(const ActorCommonData &tACDItem); namespace UITrade { namespace Console { BOOL ItemIsBeingOffered(const ACDID idACDItem); } }
 @@ replace
@@ -19,6 +22,7 @@ ItemEnchantAffixError ItemCanEnchantAffix(const ActorCommonData &tACDItem); name
 @@ end
 
 @@ patch mod
+@@ when NOT D3_DECOMP_TARGETED_USE
 @@ find
 BOOL ShouldIncludeCanHaveSocketsAddedItem(
 @@ replace
@@ -26,6 +30,7 @@ extern "C" int gnD3TargetedUseType; extern "C" BOOL sub_71004f7280(const ActorCo
 @@ end
 
 @@ patch mod
+@@ when NOT D3_DECOMP_TARGETED_USE
 @@ find
     return IsSocketAddable(*ptACDItem, ATTRIBUTE_ADD_SOCKETS_TYPE_WEAPON) == -1;
 @@ replace
