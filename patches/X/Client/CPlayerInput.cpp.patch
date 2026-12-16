@@ -127,14 +127,18 @@ void PlayerInputUpdate(
 
 @@ patch mod
 @@ find
+        CPlayerInputAbortClientWalkPower(ptPlayer);
+    }
+
     ScopedGlobalDefinitionLockR pdefGlobal;
-    if (dwNow > ptPlayer->tClientInfo.dwTimeLastComboAttack
 @@ replace
+        CPlayerInputAbortClientWalkPower(ptPlayer);
+    }
+
     sD3ModAutoCast(ptPlayer);
     sD3ModChannelToggle(ptPlayer);
 
     ScopedGlobalDefinitionLockR pdefGlobal;
-    if (dwNow > ptPlayer->tClientInfo.dwTimeLastComboAttack
 @@ end
 
 # Wrath Without Stopping (setting wrath_no_interrupt, issue 313; src/mods/cheats.cpp): as a
