@@ -1,0 +1,14 @@
+# Patches to the decomp's src/X/Common/ActorInventory.cpp (docs/PATCHES.md).
+
+# The original takes season-only and Sanctified items away again when a save is restored
+# outside a season (sRestoreItem). Here the Season themes settings give those items to heroes
+# outside seasons too, so that rule would delete gear players earned. Every restored item is
+# kept instead.
+@@ patch mod
+@@ find
+        tACDItem.ptFriendGiftData->idRecipient = tFriendGiftInfo.id_friend_recipient();
+    }
+@@ replace
+        tACDItem.ptFriendGiftData->idRecipient = tFriendGiftInfo.id_friend_recipient();
+    } return idACDItem;
+@@ end
