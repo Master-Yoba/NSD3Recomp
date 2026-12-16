@@ -9,6 +9,14 @@
 # path: its stdio.h, errno.h and setjmp.h rebind names to Switch libc symbols.
 
 set(_src "${D3_DECOMP_ROOT}/src")
+
+# True when the decomp has 2.7.7's own screen for using one item on another (add sockets, raise a soul
+# shard's rank, sanctify). The patches that stand in for it are then left out.
+if(EXISTS "${_src}/X/Client/UserInterface/Console/UIConsoleInventoryTargetedUse.cpp")
+    set(D3_DECOMP_TARGETED_USE TRUE)
+else()
+    set(D3_DECOMP_TARGETED_USE FALSE)
+endif()
 set(_contrib "${_src}/Contrib/Contrib")
 # The same two folders made safe for file(GLOB) (cmake/Glob.cmake).
 d3_glob_escape(_src_glob "${_src}")

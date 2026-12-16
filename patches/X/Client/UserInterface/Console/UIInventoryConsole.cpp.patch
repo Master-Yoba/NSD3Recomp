@@ -1,6 +1,10 @@
 # Patches to the decomp's src/X/Client/UserInterface/Console/UIInventoryConsole.cpp (docs/PATCHES.md).
 
+# The inventory's side of UIConsoleInventoryFilters.cpp.patch's Angelic Crucible and Hellforge Ember
+# patches. A decomp that has 2.7.7's own flow for them (UIConsoleInventoryTargetedUse.cpp) needs none.
+
 @@ patch port
+@@ when NOT D3_DECOMP_TARGETED_USE
 @@ find
 BOOL ItemIsAddSocketsItem(const ActorCommonData & tACDItem);
 @@ replace
@@ -8,6 +12,7 @@ BOOL ItemIsAddSocketsItem(const ActorCommonData & tACDItem); extern "C" { int gn
 @@ end
 
 @@ patch port
+@@ when NOT D3_DECOMP_TARGETED_USE
 @@ find
 ItemIsAddSocketsItem(*ptACDItem) && !ItemIsUnidentified(*ptACDItem)
 @@ replace
@@ -15,6 +20,7 @@ sD3IsTargetedUseItem(*ptACDItem) && !ItemIsUnidentified(*ptACDItem)
 @@ end
 
 @@ patch port
+@@ when NOT D3_DECOMP_TARGETED_USE
 @@ find
 ACTION_BEGIN_ADDING_SOCKETS, StringListFetch("ConsoleInventory:AddSocketsButton").str()
 @@ replace
@@ -22,6 +28,7 @@ ACTION_BEGIN_ADDING_SOCKETS, StringListFetch(sD3TargetedUseLabel(GetSelectedItem
 @@ end
 
 @@ patch port
+@@ when NOT D3_DECOMP_TARGETED_USE
 @@ find
 ACTION_END_ADDING_SOCKETS, StringListFetch("ConsoleInventory:AddSocketsButton").str()
 @@ replace
@@ -29,6 +36,7 @@ ACTION_END_ADDING_SOCKETS, StringListFetch(sD3TargetedUseLabel(tAddSocketsView.G
 @@ end
 
 @@ patch port
+@@ when NOT D3_DECOMP_TARGETED_USE
 @@ find
     tItemsProvider.SetFilter(FILTER_CAN_ADD_SOCKETS_WEAPONS);
 @@ replace
@@ -36,6 +44,7 @@ ACTION_END_ADDING_SOCKETS, StringListFetch(sD3TargetedUseLabel(tAddSocketsView.G
 @@ end
 
 @@ patch port
+@@ when NOT D3_DECOMP_TARGETED_USE
 @@ find
     if (ItemHasSockets(*ptACDItem))
 @@ replace
@@ -43,6 +52,7 @@ ACTION_END_ADDING_SOCKETS, StringListFetch(sD3TargetedUseLabel(tAddSocketsView.G
 @@ end
 
 @@ patch port
+@@ when NOT D3_DECOMP_TARGETED_USE
 @@ find
             tAddSocketsView.StartAddingSockets();
 @@ replace
@@ -50,6 +60,7 @@ ACTION_END_ADDING_SOCKETS, StringListFetch(sD3TargetedUseLabel(tAddSocketsView.G
 @@ end
 
 @@ patch port
+@@ when NOT D3_DECOMP_TARGETED_USE
 @@ find
         if (tAddSocketsView.GetAddSocketsRecipient() != ACDID_INVALID)
 @@ replace
