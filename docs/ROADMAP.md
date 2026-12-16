@@ -27,7 +27,7 @@ Released on 2026-12-16. New since v0.4.65:
     slot takes any identified potion of your level; socket rules match 2.7.7; salvaging primal
     and sanctified items gives what the original gives; the Altar of Rites' extra primal drop.
   - **Angelic Crucible and Hellforge Ember** now use the game's own 2.7.7 flow, with its button
-    text, confirmation and error messages, and can also be used on equipped items
+    text, confirmation and error messages. As in 2.7.7, a worn item can't be sanctified
     ([#457](https://github.com/loremipsum1077/NSD3Recomp/pull/457) with decomp
     [#409](https://github.com/loremipsum1077/NSDiablo3Decomp/pull/409) and
     [#413](https://github.com/loremipsum1077/NSDiablo3Decomp/pull/413)). This replaces our
@@ -56,9 +56,12 @@ Released on 2026-12-16. New since v0.4.65:
   [#418](https://github.com/loremipsum1077/NSDiablo3Decomp/pull/418)), and the decomp now
   builds and checks on x86_64 Linux and WSL2
   ([#412](https://github.com/loremipsum1077/NSDiablo3Decomp/pull/412)).
-- **Not tested in this release:** most of the item, follower and solo hero changes above, iOS,
-  Android and macOS in the game. The release was smoke-tested on Windows with PS4 and Switch
-  data.
+- **Tested in this release** on Windows with PS4 data (Switch data for the first four): empowered
+  rifts take the right gold, Crucible and Ember on bag items, Kanai's Cube power moves, the
+  sanctified/primal frames and the one-sanctified limit, a follower set bonus, and a gem's second
+  effect at a high rank. **Not tested:** solo heroes, a second primal item, follower rows
+  unlocking while levelling, gem ranks 25 and 50 exactly, co-op, iOS, Android and macOS in the
+  game.
 
 ## v0.4.65
 
