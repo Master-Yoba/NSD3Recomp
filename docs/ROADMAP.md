@@ -15,7 +15,7 @@ Released on 2026-12-16. New since v0.4.65:
   (decomp [#416](https://github.com/loremipsum1077/NSDiablo3Decomp/pull/416), issue
   [#455](https://github.com/loremipsum1077/NSD3Recomp/issues/455)). The server read the
   "empowered" choice from the wrong place in the rift start message, so it was always off. Now
-  the gold is taken and Urshi gives the extra upgrade attempt. Tested with PS4 data; Switch data,
+  the gold is taken and Urshi gives the extra upgrade attempt. Tested with PS4 and Switch data;
   co-op and starting one with too little gold not yet tried.
 - **More 2.7.7 game code from the decomp.** Many functions that were shorter than the original
   now have all their code, which changes how some things work. Most of this has not been tried
