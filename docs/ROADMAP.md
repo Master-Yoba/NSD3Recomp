@@ -7,7 +7,56 @@ own computer from their Switch copy; iOS is sideload only and will never be on t
 as it is.
 
 
-## Latest release: v0.4.65
+## Latest release: v0.4.66
+
+Released on 2026-12-16. New since v0.4.65:
+
+- **Fix: empowered Greater Rifts cost nothing and gave no extra gem roll**
+  (decomp [#416](https://github.com/loremipsum1077/NSDiablo3Decomp/pull/416), issue
+  [#455](https://github.com/loremipsum1077/NSD3Recomp/issues/455)). The server read the
+  "empowered" choice from the wrong place in the rift start message, so it was always off. Now
+  the gold is taken and Urshi gives the extra upgrade attempt. Tested with PS4 data; Switch data,
+  co-op and starting one with too little gold not yet tried.
+- **More 2.7.7 game code from the decomp.** Many functions that were shorter than the original
+  now have all their code, which changes how some things work. Most of this has not been tried
+  in the game yet; please report anything that seems wrong.
+  - **Items:** legendary gems get their rank 25 and 50 effects; sanctified, primal and
+    season-only items get their own tooltip frames and "equipped" marks, and keep their marks
+    when loaded from a save; only one sanctified and one primal item can be worn, and followers
+    can wear neither; two weapons with soul shards can't be worn together; the legendary potion
+    slot takes any identified potion of your level; socket rules match 2.7.7; salvaging primal
+    and sanctified items gives what the original gives; the Altar of Rites' extra primal drop.
+  - **Angelic Crucible and Hellforge Ember** now use the game's own 2.7.7 flow, with its button
+    text, confirmation and error messages, and can also be used on equipped items
+    ([#457](https://github.com/loremipsum1077/NSD3Recomp/pull/457) with decomp
+    [#409](https://github.com/loremipsum1077/NSDiablo3Decomp/pull/409) and
+    [#413](https://github.com/loremipsum1077/NSDiablo3Decomp/pull/413)). This replaces our
+    stand-in from issues #281, #347 and #353. Sanctifying asks for confirmation first.
+  - **Kanai's Cube:** picking a power for one slot clears it from any other slot that has it.
+  - **Followers:** skill rows open at the levels in each follower's skill kit instead of fixed
+    five-level steps. Their set bonuses now come from the decomp
+    ([#454](https://github.com/loremipsum1077/NSD3Recomp/pull/454) with decomp
+    [#404](https://github.com/loremipsum1077/NSDiablo3Decomp/pull/404)).
+  - **Solo heroes:** a solo hero only fits a solo game and the reverse, with its own badges and
+    message, and solo seasonal heroes get their own main menu headers. A solo game doesn't take
+    a second local player, and a party with a solo season hero can't look for a public game.
+  - **Also:** armory loadouts equip like the original and keep saved soul shards; paragon
+    tooltips follow the paragon cap; a dead Hardcore hero keeps its paragon level; entering a
+    Greater Rift whose boss is dead no longer stops early.
+- **Recomp fits for the new decomp code:** amiibo accepts the 2.7.7 mount call
+  ([#452](https://github.com/loremipsum1077/NSD3Recomp/pull/452)) and the online servers menu
+  patch fits the 2.7.7 network options code
+  ([#456](https://github.com/loremipsum1077/NSD3Recomp/pull/456)). No change in play.
+- **Decomp:** 35 more decomp PRs, mostly matched functions
+  ([#380](https://github.com/loremipsum1077/NSDiablo3Decomp/pull/380) to
+  [#416](https://github.com/loremipsum1077/NSDiablo3Decomp/pull/416)), and the decomp now
+  builds and checks on x86_64 Linux and WSL2
+  ([#412](https://github.com/loremipsum1077/NSDiablo3Decomp/pull/412)).
+- **Not tested in this release:** most of the item, follower and solo hero changes above, iOS,
+  Android and macOS in the game. The release was smoke-tested on Windows with PS4 and Switch
+  data.
+
+## v0.4.65
 
 Released on 2026-12-15. New since v0.4.64:
 
@@ -1749,7 +1798,7 @@ passes on a clean checkout, not before. Last reviewed 2026-12-05.
 | 5 | In game | Create a hero, enter the first area, move and fight | Done: campaign played into Act V, Adventure Mode and rifts work |
 | 6 | Sound | Music, effects and voice play | Done, with reverb and effects; no voice priorities |
 | 7 | Keeps progress | Saves and settings survive a restart | Done |
-| 8 | Release quality | A full act played without a crash; packaged for players | In progress: releases for every system, installable from RecompLauncher; v0.4.65 released |
+| 8 | Release quality | A full act played without a crash; packaged for players | In progress: releases for every system, installable from RecompLauncher; v0.4.66 released |
 | 9 | More platforms | Linux, then Windows, then phones and tablets | In progress: Windows plays; Linux and the Steam Deck draw in a container, not yet played on real hardware (the Linux setup in v0.4.2 and v0.4.3 was broken, [#27](https://github.com/loremipsum1077/NSD3Recomp/issues/27), fixed in v0.4.4); Android (beta) reaches hero creation in the emulator; iOS (beta, sideload only) runs on an iPhone 18 Pro |
 
 ## 0. Foundations
