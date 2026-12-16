@@ -286,6 +286,7 @@ bool TryPopNotificationMessage(unsigned int * message)
     return false;
 }
 
+void Initialize() {}         // 2.7.7 calls this first; there is nothing to set up here
 void FinishStartupLogo() {}
 void SetFocusHandlingMode(FocusHandlingMode) {}
 void SetResumeNotificationEnabled(bool) {}
