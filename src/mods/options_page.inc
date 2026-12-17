@@ -1607,6 +1607,8 @@ struct BridgeChange { int nPage, nId, nValue; };
 std::vector<BridgeChange> sgarBridgeChanges;
 int sgnBridgeWant = -1;  // the page the overlay showed last, until this thread takes it
 
+bool sgbBridgeChoosing;  // the overlay's Keyboard and mouse page waits for a key (this thread's)
+
 int32 sgnBridgePlayer;  // the Controller page's player (its own, not the Options menu's)
 
 // A game string as the overlay shows it: plain UTF-8, its {icon:...} and {c:...} markup dropped.
@@ -1683,6 +1685,28 @@ bool sGameCheckOn(OptionID eID)
     case LANGUAGE_PREFERENCE: return Prefs::GetConsoleMultiplayerPrefs().GetMatchmakeLanguageStrict() != FALSE;
     default: return false;
     }
+}
+
+// As the Options menu shows it: while that is open, its list has changes that are only saved on
+// leaving it (SaveCheckboxDataFromList).
+bool sGameCheckShown(OptionID eID)
+{
+    if (gptConsoleOptionsDataSourceGlobals && UI_GetControlFromID(UIWND_CONSOLE_OPTIONS).IsActive())
+    {
+        ConsoleOptionsListDataSource & tListData = GetListDataSource();
+        SelectionArray * arLists[] = {&tListData.m_tGameplay, &tListData.m_tVideo, &tListData.m_tMultiplayer};
+        for (SelectionArray * ptList : arLists)
+        {
+            for (uint32 i = 0; i < ptList->size(); i++)
+            {
+                if ((*ptList)[i].m_eOptionID == eID && (*ptList)[i].m_eType == CHECKBOX)
+                {
+                    return (*ptList)[i].m_bChecked != FALSE;
+                }
+            }
+        }
+    }
+    return sGameCheckOn(eID);
 }
 
 // The game's volume selectors: 0% to 100% in tens. -1 is the master volume.
@@ -1780,7 +1804,7 @@ void sBridgeBuild(int32 nPage, std::vector<Row> & arRows)
             t.id = tCheck.eID;
             t.label = sFetch(tCheck.szLabel);
             t.help = sFetch(tCheck.szTip);
-            t.on = sGameCheckOn(tCheck.eID);
+            t.on = sGameCheckShown(tCheck.eID);
             arRows.push_back(t);
         }
     }
@@ -1865,7 +1889,7 @@ void sBridgeBuild(int32 nPage, std::vector<Row> & arRows)
         Row t;
         t.kind = Row::BUTTON;
         t.id = KEYS_RESET;
-        t.label = "Reset keys and mouse";
+        t.label = "Keys and mouse";
         t.text = "Reset";
         t.help = "Puts every key and mouse button back as it started: W A S D move, Space or Return accepts, Escape goes back.";
         t.confirm = true;
@@ -1994,6 +2018,7 @@ void sBridgeApply(const BridgeChange & tChange)
         if (tChange.nId >= KEYS_KEY && tChange.nId < KEYS_KEYS)
         {
             d3_keys_choose(d3_keys_choosing() == tChange.nId ? -1 : tChange.nId);  // a second press stops waiting
+            sgbBridgeChoosing = true;
         }
         else if (tChange.nId >= KEYS_MOUSE && tChange.nId < KEYS_MOUSE + KEYS_MOUSE_BUTTONS && nValue >= 0 && nValue < sKeysMouseCount())
         {
@@ -2035,6 +2060,14 @@ void D3ModOptionsBridgePoll()
     for (const BridgeChange & tChange : arChanges)
     {
         sBridgeApply(tChange);
+    }
+    // The overlay closed, or on another page, while a key row waited: the next key is not for it.
+    static unsigned s_nAway;
+    s_nAway = nWant == D3GameOptions::KEYS ? 0 : nWant >= 0 ? 60 : s_nAway + 1;
+    if (sgbBridgeChoosing && (d3_keys_choosing() < 0 || s_nAway >= 30))
+    {
+        sgbBridgeChoosing = false;
+        d3_keys_choose(-1);
     }
     if (nWant < 0 || nWant >= D3GameOptions::PAGES)
     {

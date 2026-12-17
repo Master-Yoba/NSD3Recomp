@@ -892,8 +892,9 @@ void DrawGameRows(int page)
             help();
             ImGui::SameLine(ImGui::GetContentRegionAvail().x * 0.55f);
             const bool asking = r.confirm && g_gameConfirm == r.id && ImGui::GetTime() - g_gameConfirmAt < 5;
-            const std::string shown = asking ? "Press again: " + r.label : r.text.empty() ? std::string("no key") : r.text;
-            if (ImGui::Button((shown + "##button").c_str(), ImVec2(-1, 0)))
+            const std::string shown = asking ? "Press again: " + r.text : r.text.empty() ? std::string("no key") : r.text;
+            // "###": the same item whatever it shows, so the cursor stays on it as the text changes.
+            if (ImGui::Button((shown + "###button").c_str(), ImVec2(-1, 0)))
             {
                 if (r.confirm && !asking)
                 {
@@ -916,6 +917,12 @@ void DrawGameRows(int page)
         }
         ImGui::PopID();
     }
+}
+
+// The page starts with the game's rows and the game has not written them yet.
+bool GameRowsMissing(const Page & page)
+{
+    return page.game >= 0 && D3GameOptionsRead && page.gameFirst && g_gamePage == page.game && g_gameRows.empty();
 }
 
 void DrawPage(const Page & page)
@@ -1080,6 +1087,7 @@ void D3OverlayMenu(bool & open)
     ImGui::EndChild();
     ImGui::SameLine();
     ImGui::BeginChild("rows", ImVec2(0, -footer), ImGuiChildFlags_Borders | ImGuiChildFlags_NavFlattened);
+    bool focusing = false;
     if (s_focusRows)
     {
         ImGui::SetScrollY(0);
@@ -1089,10 +1097,16 @@ void D3OverlayMenu(bool & open)
         ImGui::SetKeyboardFocusHere();  // the page's first setting or button
         ImGui::SetNavCursorVisible(true);  // after a mouse click too, so confirm works at once
         s_focusRows = false;
+        focusing = true;
     }
     if (g_page >= 0 && g_page < static_cast<int>(g_pages.size()))
     {
         DrawPage(g_pages[g_page]);
+        // Again next frame (for a second at most) until the game has written the page's rows, or
+        // the cursor would be on whatever comes after them.
+        static int s_waited;
+        s_waited = focusing && GameRowsMissing(g_pages[g_page]) ? s_waited + 1 : 0;
+        s_focusRows = s_waited > 0 && s_waited < 60;
     }
     for (const std::string & p : g_problems)
     {
