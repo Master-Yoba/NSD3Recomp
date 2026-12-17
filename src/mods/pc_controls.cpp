@@ -11,6 +11,10 @@
 //           keyboard (src/host/keys.cpp, kPcKeys) asks d3_pc_pad below which pad button each
 //           presses: Mods: Controls can move the potion, portal, lock and skills to other
 //           buttons, and the keys follow.
+//           While a menu is open, more keys press the controller's other buttons, and the
+//           prompts name them: Q and E the shoulders (the tabs at a screen's top), C the left
+//           face button (Character Details), F the top one, Z and X the triggers, U and J the
+//           stick presses, Backspace Minus.
 //   mouse   left button: walks to the pointer, or, with an enemy under the pointer, turns to it
 //           and uses the primary skill (Skill 1); with a person, object or item under it, walks
 //           there and talks to it, opens it or picks it up. Right button: Skill 6. Clicks on
@@ -44,8 +48,10 @@
 #include <string.h>
 #include <string>
 #include <strings.h>
+#include <unordered_map>
 
 extern "C" int d3_keys_text(int row, char * out, int size);     // src/host/window.h
+extern "C" int d3_keys_menu_text(int pad, char * out, int size);  // src/host/window.h
 int D3ModControlsButton(int nController, int nWhat, int nDefault);  // src/mods/controls.cpp
 const char * D3ModMouseBindWord(int nButton);                   // src/mods/mouse.cpp
 bool D3ModIconsHaveMouse();                                     // src/mods/controller_icons.cpp
@@ -208,6 +214,18 @@ extern "C" int d3_pc_pad(int nAction)
     return -1;
 }
 
+// For src/host/keys.cpp, on the input thread: a menu is open (a PC key's menu button is used), and
+// a conversation that Escape would skip is up.
+extern "C" int d3_pc_in_menu(void)
+{
+    return On() && sgbReady && !sgbPlaying;
+}
+
+extern "C" int d3_pc_talking(void)
+{
+    return On() && sgbPlaying && sgbTalking;
+}
+
 // For src/mods/mouse.cpp: the pad button of the primary skill or Skill 6, or -1.
 int D3ModPcMousePad(bool bSkill6)
 {
@@ -221,6 +239,18 @@ int D3ModPcMousePad(bool bSkill6)
 bool D3ModPcControlsOn()
 {
     return On();
+}
+
+// The first key the player (or the default) gave a pad button's row, if it has one.
+static bool RowKey(int nPad, char * szKey, int nSize)
+{
+    static const int kRowOfPad[16] = {8, 9, 10, 11, 22, 23, 12, 13, 14, 15, 16, 17, 20, 18, 21, 19};  // src/host/keys.cpp's kRows
+    if (nPad < 0 || nPad >= 16 || d3_keys_text(kRowOfPad[nPad], szKey, nSize) <= 0)
+    {
+        return false;
+    }
+    szKey[strcspn(szKey, ",")] = 0;
+    return true;
 }
 
 // The key or mouse button that presses a pad button (PAD_*), as the HUD shows it.
@@ -262,13 +292,10 @@ static bool PadLabel(int nPad, CRefString & sLabel)
             return true;
         }
     }
-    // src/host/keys.cpp's rows for the face buttons, shoulders and the d-pad's right.
-    static const int kRowOfPad[16] = {8, 9, 10, 11, -1, -1, 12, 13, 14, 15, 16, 17, 20, 18, 21, 19};
-    char szKeys[64];
-    if (nPad < 16 && kRowOfPad[nPad] >= 0 && d3_keys_text(kRowOfPad[nPad], szKeys, sizeof szKeys) > 0)
+    char szKey[64];
+    if (RowKey(nPad, szKey, sizeof szKey))
     {
-        szKeys[strcspn(szKeys, ",")] = 0;
-        sLabel = szKeys;
+        sLabel = szKey;
         return true;
     }
     return false;
@@ -433,13 +460,53 @@ int D3ModPadOfControllerInput(int nInput)
     return nInput >= 0 && nInput < 23 ? kPad[nInput] : -1;
 }
 
+// The keys of a stick's or the d-pad's directions, for a prompt that shows the whole stick: rows
+// of src/host/keys.cpp's kRows. "WASD" when each is a letter, else "Left/Right".
+static bool DirectionKeys(const int * pnRows, int nRows, CRefString & sLabel)
+{
+    std::string sKeys;
+    bool bLetters = nRows > 2;
+    char arKeys[4][64];
+    for (int i = 0; i < nRows; i++)
+    {
+        if (d3_keys_text(pnRows[i], arKeys[i], sizeof arKeys[i]) <= 0)
+        {
+            return false;
+        }
+        arKeys[i][strcspn(arKeys[i], ",")] = 0;
+        bLetters = bLetters && strlen(arKeys[i]) == 1;
+    }
+    for (int i = 0; i < nRows; i++)
+    {
+        sKeys += i > 0 && !bLetters ? "/" : "";
+        sKeys += arKeys[i];
+    }
+    sLabel = ("[" + sKeys + "]").c_str();
+    return true;
+}
+
 // For the console button legend (ControllerActions.cpp's patch), with PC-style controls on: the
-// key for a controller input in a menu, where there is one: Enter for A, Escape for B (the PC
-// keys' back), or the first key the player gave that button's row. False keeps the picture.
+// key for a controller input in a menu, as a key cap: Enter for A, Escape for B (the PC
+// keys' back), the first key the player gave that button's row, or the menu's key for it (Q and E
+// for the shoulders, and so on: src/host/keys.cpp, kPcKeys). False keeps the picture.
 bool D3ModPcLegendInput(int nInput, CRefString & sLabel)
 {
+    if (!On())
+    {
+        return false;
+    }
+    static const int kLeftStick[4] = {0, 2, 1, 3}, kAcross[2] = {2, 3}, kUpDown[2] = {0, 1};
+    static const int kPadAcross[2] = {20, 21}, kPadUpDown[2] = {18, 19};
+    switch (nInput)
+    {
+    case 0: return DirectionKeys(kLeftStick, 4, sLabel);   // CONTROLLER_INPUT_LEFT_STICK
+    case 2: return DirectionKeys(kAcross, 2, sLabel);      // ..._LEFT_STICK_HORIZONTAL
+    case 3: return DirectionKeys(kUpDown, 2, sLabel);      // ..._LEFT_STICK_VERTICAL
+    case 16: return DirectionKeys(kPadAcross, 2, sLabel);  // ..._DPAD_HORIZONTAL
+    case 17: return DirectionKeys(kPadUpDown, 2, sLabel);  // ..._DPAD_VERTICAL
+    }
     const int nPad = D3ModPadOfControllerInput(nInput);
-    if (!On() || nPad < 0)
+    if (nPad < 0)
     {
         return false;
     }
@@ -448,14 +515,11 @@ bool D3ModPcLegendInput(int nInput, CRefString & sLabel)
         sLabel = nPad == PAD_A ? "[Enter]" : "[Esc]";
         return true;
     }
-    static const int kRowOfPad[16] = {8, 9, 10, 11, -1, -1, 12, 13, 14, 15, 16, 17, 20, 18, 21, 19};
-    char szKeys[64];
-    if (nPad < 16 && kRowOfPad[nPad] >= 0 && d3_keys_text(kRowOfPad[nPad], szKeys, sizeof szKeys) > 0)
+    char szKey[64];
+    if (RowKey(nPad, szKey, sizeof szKey) || d3_keys_menu_text(nPad, szKey, sizeof szKey))
     {
-        szKeys[strcspn(szKeys, ",")] = 0;
-        // As a key cap: the name in brackets, so it stands apart from the action's text.
         char szCap[80];
-        snprintf(szCap, sizeof szCap, "[%s]", szKeys);
+        snprintf(szCap, sizeof szCap, "[%s]", szKey);
         sLabel = szCap;
         return true;
     }
@@ -463,18 +527,41 @@ bool D3ModPcLegendInput(int nInput, CRefString & sLabel)
 }
 
 // For src/mods/mouse.cpp: the pad button a dialog's button names ("[Esc] Cancel", as
-// D3ModPcIconText below writes its picture), or -1.
-int D3ModPcPadOfLabel(const char * szText)
+// D3ModPcIconText below writes its picture), or -1. bWhole: only a text that is nothing but the
+// key ("[Q]" and "[E]" beside a screen's tabs).
+int D3ModPcPadOfLabel(const char * szText, bool bWhole)
 {
-    for (int nInput = 4; szText && nInput <= 7; nInput++)  // the face buttons
+    for (int nInput = 4; szText && szText[0] == '[' && nInput < 23; nInput++)
     {
+        const int nPad = D3ModPadOfControllerInput(nInput);
         CRefString sLabel;
-        if (D3ModPcLegendInput(nInput, sLabel) && strncmp(szText, sLabel.str(), strlen(sLabel.str())) == 0)
+        if (nPad >= 0 && D3ModPcLegendInput(nInput, sLabel) &&
+            (bWhole ? strcasecmp(szText, sLabel.str()) == 0 : strncasecmp(szText, sLabel.str(), strlen(sLabel.str())) == 0))
         {
-            return D3ModPadOfControllerInput(nInput);
+            return nPad;
         }
     }
     return -1;
+}
+
+// The key for a controller input named in a text: the menu's, or while the hero is played, when
+// the menus' keys do other things, the playing one (A and B are the same in both).
+static bool TextInput(int nInput, CRefString & sLabel)
+{
+    const int nPad = D3ModPadOfControllerInput(nInput);
+    const bool bPlaying = nPad >= 0 && nPad != PAD_A && nPad != PAD_B && sgbInGame && PlayerGetFirstInGame() != NULL &&
+                          !D3ModGameScreenOpen() && !UIMap::IsOpen();
+    if (!bPlaying)
+    {
+        return D3ModPcLegendInput(nInput, sLabel);
+    }
+    CRefString sKey;
+    if (!PadLabel(nPad, sKey))
+    {
+        return false;
+    }
+    sLabel = sKey.str()[0] == '{' ? std::string(sKey.str()).c_str() : ("[" + std::string(sKey.str()) + "]").c_str();
+    return true;
 }
 
 namespace {
@@ -490,6 +577,7 @@ int InputOfIconName(const char * szName)
         {"dpad_up", 12}, {"dpad_down", 13}, {"dpad_left", 14}, {"dpad_right", 15},
         {"minus", 18}, {"back", 18}, {"select", 18}, {"share", 18}, {"view", 18},
         {"plus", 19}, {"start", 19}, {"options", 19}, {"menu", 19},
+        {"l3", 21}, {"r3", 22}, {"l_stick", 0}, {"l_stick_H_Button", 2}, {"l_stick_V_Button", 3},
     };
     for (const auto & tIcon : kIcons)
     {
@@ -506,7 +594,9 @@ int InputOfIconName(const char * szName)
 // For UIText::SetText (UITextControl.cpp's patch), with PC-style controls on: the controller
 // button pictures in a text ({icon:button1} and so on, in dialogs, pop-ups and hints) become the
 // keys, as the button legend shows them ([Enter], [Esc], or the key the player gave that button).
-// Pictures with no key are kept. False when there is nothing to change.
+// Pictures with no key are kept, and so is one written with the size 1.60: the mods' rows about
+// the controller's own buttons (Mods: Controls, the keyboard's rows) mean the button, not a key.
+// False when there is nothing to change.
 bool D3ModPcIconText(const char * szText, CRefString & sOut)
 {
     if (szText == NULL || !On())
@@ -540,12 +630,12 @@ bool D3ModPcIconText(const char * szText, CRefString & sOut)
                 size_t nName = strcspn(szName, ",}");
                 char szIcon[48];
                 CRefString sLabel;
-                if (nName < sizeof szIcon)
+                if (nName < sizeof szIcon && strncmp(szName + nName, ",1.60}", 6) != 0)
                 {
                     memcpy(szIcon, szName, nName);
                     szIcon[nName] = 0;
                     const int nInput = InputOfIconName(szIcon);
-                    if (nInput >= 0 && D3ModPcLegendInput(nInput, sLabel))
+                    if (nInput >= 0 && TextInput(nInput, sLabel))
                     {
                         sResult += sLabel.str();
                         bChanged = true;
@@ -572,6 +662,53 @@ bool D3ModPcIconText(const char * szText, CRefString & sOut)
     }
     sOut = sResult.c_str();
     return true;
+}
+
+// For UIText::SetText's patch, after D3ModPcIconText: a text that was nothing but a button's picture
+// ("{icon:button1,2.0}", the prompts beside a dialog's Accept and a screen's tabs) sits in a box the
+// size of the picture, and a key's name at that size ran out of it. The text's size is made to
+// fit the name in the box; the game's own size (put back at every SetText, so that is what is
+// changed) comes back with the next other text. szKey is NULL for a text without a key.
+void D3ModPcFitKey(UIText & tText, const char * szGameText, const char * szKey)
+{
+    struct Size { int32 nGame, nOurs; };
+    static std::unordered_map<const UIText *, Size> s_mapSizes;
+    auto it = s_mapSizes.find(&tText);
+    if (it != s_mapSizes.end())
+    {
+        // Another text at the same address since has a size of its own.
+        if (tText.m_nFontSizeOriginal == it->second.nOurs)
+        {
+            tText.m_nFontSizeOriginal = it->second.nGame;
+            tText.SetFontSize(it->second.nGame);
+        }
+        s_mapSizes.erase(it);
+    }
+    const char * szClose = szKey ? strchr(szGameText, '}') : NULL;
+    if (szClose == NULL || szGameText[0] != '{' || szClose[1] != 0 || szKey[0] != '[')
+    {
+        return;
+    }
+    const int32 nGame = tText.m_nFontSizeOriginal;
+    Rect2D rBox;
+    tText.GetTextRegionRectUIC(rBox);
+    // A character of the game's fonts is a little over half as wide as the font's size.
+    const float flWidth = (rBox.right - rBox.left) / (0.6f * strlen(szKey));
+    int32 nSize = (int32)Math::Min(flWidth, (rBox.bottom - rBox.top) * 0.55f);
+    nSize = Math::Max((int32)8, Math::Min(nSize, nGame));
+    static const bool s_bTrace = getenv("D3_MOUSE_TRACE") != NULL;
+    if (s_bTrace)
+    {
+        fprintf(stderr, "pc: key %s for %s in %.0fx%.0f, size %d -> %d\n", szKey, szGameText, rBox.right - rBox.left,
+                rBox.bottom - rBox.top, nGame, nSize);
+    }
+    if (nGame <= 0 || nSize >= nGame)
+    {
+        return;
+    }
+    s_mapSizes[&tText] = Size{nGame, nSize};
+    tText.m_nFontSizeOriginal = nSize;
+    tText.SetFontSize(nSize);
 }
 
 // For the console HUD's skill update (UIConsoleHUD.cpp's UpdateSkills): true while the skill bar

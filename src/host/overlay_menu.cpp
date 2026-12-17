@@ -813,7 +813,15 @@ void D3OverlayMenu(bool & open)
             s_focusRows = true;
         }
     }
-    ImGui::BeginChild("pages", ImVec2(ImGui::GetContentRegionAvail().x * 0.24f, -footer), ImGuiChildFlags_Borders);
+    // As wide as the longest page name, up to two fifths of the window.
+    float pagesWidth = 0;
+    for (const auto & page : g_pages)
+    {
+        pagesWidth = std::max(pagesWidth, ImGui::CalcTextSize(page.name.c_str()).x);
+    }
+    pagesWidth += ImGui::GetStyle().WindowPadding.x * 2 + ImGui::GetStyle().ScrollbarSize + ImGui::GetStyle().ItemSpacing.x;
+    const float room = ImGui::GetContentRegionAvail().x;
+    ImGui::BeginChild("pages", ImVec2(std::min(std::max(pagesWidth, room * 0.24f), room * 0.4f), -footer), ImGuiChildFlags_Borders);
     ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
     for (size_t i = 0; i < g_pages.size(); i++)
     {

@@ -350,7 +350,7 @@ int D3ModControlsButtonCount()
 void D3ModControlsButtonText(int nIndex, CRefString & sText)
 {
     const ButtonName * ptName = NameOf(kButtons[nIndex]);
-    sText.Format("{icon:%s,1.6} %s", ptName->szIcon, SchemeName(*ptName));
+    sText.Format("{icon:%s,1.60} %s", ptName->szIcon, SchemeName(*ptName));
 }
 
 int D3ModControlsButtonIndex(int nPlayer, int nAction)

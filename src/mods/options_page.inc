@@ -666,7 +666,7 @@ void sLabel(const D3ModRow & tRow, const char * szLabel, CRefString & sText)
     if (sscanf(tRow.szName, "autocast_%d", &nSkill) == 1 &&
         (szButton = D3ModControlsSkillButton(0, nSkill, &szIcon)) != NULL)
     {
-        sText.Format("%s  {icon:%s,1.6} %s%s", szLabel, szIcon, szButton, sWaiting(tRow) ? " *" : "");
+        sText.Format("%s  {icon:%s,1.60} %s%s", szLabel, szIcon, szButton, sWaiting(tRow) ? " *" : "");
     }
     sTitleCase(sText);
 }

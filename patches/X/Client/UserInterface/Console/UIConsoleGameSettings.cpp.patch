@@ -1,0 +1,186 @@
+# Patches to the decomp's src/X/Client/UserInterface/Console/UIConsoleGameSettings.cpp (docs/PATCHES.md).
+
+# Mouse (src/mods/mouse.cpp, issue 116): the Game Settings window (main menu > Game Settings, and
+# Change Difficulty in the pause menu) goes through stages, Mode, Act, Quest and Difficulty, and
+# the controller's focus sits on the current stage's list or row of buttons. These let a click
+# work on any of it: a tab, another stage's list (the stage changes first), the difficulty row's
+# page arrows and the wheel over it, and the quests' arrows.
+@@ append mod
+namespace UIGameSettings { namespace Console { namespace {
+
+bool sD3FixedStage()  // Change Difficulty and the tags window have one stage and no others
+{
+    return (sgtGameSettingsGlobals.dwFlags & ((1 << DIFFICULTY_SELECT) | (1 << SHOW_TAGS))) != 0;
+}
+
+bool sD3Matchmaking()
+{
+    return (sgtGameSettingsGlobals.dwFlags & (1 << MATCHMAKING_MODE)) != 0;
+}
+
+// Leaves the mode cards with the card that is chosen, as the shoulder buttons do. False for the
+// challenge rift's card, which has no other stages.
+bool sD3TakeMode()
+{
+    if (sgtGameSettingsGlobals.eCurrentMode == SELECT_MODE_PLAYMODE)
+    {
+        if (GetSelectedPlayMode() == CHALLENGE_MODE)
+            return false;
+        sgtGameSettingsGlobals.eSelectedMode = GetSelectedPlayMode();
+        if (sD3Matchmaking())
+            sgtGameSettingsGlobals.tMatchmakingTagsDataSource.Initialize(sgtGameSettingsGlobals.eSelectedMode == ADVENTURE_MODE);
+    }
+    return true;
+}
+
+// The quest stage has two lists, the quests and the chosen quest's steps.
+void sD3FocusQuests(const UIID & idList, LPCSTR szAction)
+{
+    UI_SetControllerFocus(idList);
+    RefreshQuestDisplay();
+    ::Console::Screens::GetActionManager().SetAction(::Console::CONTROLLER_INPUT_BUTTON_1, 0, StringListFetch(szAction));
+    ::Console::Screens::UpdateButtonLegendText();
+}
+
+void sD3DifficultyPage(int32 nPages)
+{
+    const int32 nPerPage = 5, nSelected = GetSelectedDifficulty();
+    const int32 nPage = nSelected / nPerPage + nPages;
+    if (nPage < 0 || nPage > (HC_NUM_HANDICAP_LEVELS - 1) / nPerPage)
+        return;
+    UI_GetRadioButtonGroupFromID(UIRADIOBUTTONGROUP_CONSOLE_GAME_SETTINGS_DIFFICULTY_SELECT).SetSelection(
+        Math::Min(nSelected + nPages * nPerPage, (int32)HC_NUM_HANDICAP_LEVELS - 1), FALSE);
+}
+
+bool sD3Over(const UIID & id, const IVector2D & ptPixels)
+{
+    UIWindow & tWindow = UI_GetWindowFromID(id);
+    return tWindow.IsActive() && tWindow.IsInside(ptPixels);
+}
+
+} } }
+
+// A click on the tab at nPlace of the nCount at the window's top.
+void D3ModGameSettingsTab(int nPlace, int nCount)
+{
+    using namespace UIGameSettings::Console;
+    if (!IsVisible() || sD3FixedStage() || nCount < 3 || sgtGameSettingsGlobals.eCurrentMode == SELECT_MODE_CHALLENGE)
+        return;
+    // Campaign: Mode, Act, Quest, Difficulty. Adventure has no Quest, or, finding a public
+    // game, no Act.
+    GameSettingsMode eMode = nCount >= 4 ? (GameSettingsMode)nPlace
+                           : nPlace == 0 ? SELECT_MODE_PLAYMODE
+                           : nPlace == 2 ? SELECT_MODE_DIFFICULTY
+                           : sD3Matchmaking() ? SELECT_MODE_QUEST : SELECT_MODE_ACT;
+    if (eMode < SELECT_MODE_PLAYMODE || eMode > SELECT_MODE_DIFFICULTY || !sD3TakeMode())
+        return;
+    // The tabs are still the last mode's while another card is chosen.
+    if (sgtGameSettingsGlobals.eSelectedMode == ADVENTURE_MODE && (eMode == SELECT_MODE_ACT || eMode == SELECT_MODE_QUEST))
+        eMode = sD3Matchmaking() ? SELECT_MODE_QUEST : SELECT_MODE_ACT;
+    if (eMode == sgtGameSettingsGlobals.eCurrentMode)
+        return;
+    ChangeSelectionMode(eMode);
+    SoundManager::PlaySound(GlobalSNOGet(GLOBALSNO_SOUND_CONSOLE_GAMESETTINGS_SHOULDER), cgtPSODefaults);
+}
+
+// Before a click on a list or a row of buttons of the window: goes to its stage. False when the
+// click does nothing there.
+bool D3ModGameSettingsStage(const UIID & id)
+{
+    using namespace UIGameSettings::Console;
+    const GameSettingsMode eMode = sgtGameSettingsGlobals.eCurrentMode;
+    if (id == UIRADIOBUTTONGROUP_CONSOLE_GAME_SETTINGS_MODE_GROUP)
+    {
+        if (eMode != SELECT_MODE_PLAYMODE)
+        {
+            if (sD3FixedStage())
+                return false;
+            ChangeSelectionMode(SELECT_MODE_PLAYMODE);
+        }
+        return true;
+    }
+    if (id == UILIST_CONSOLE_GAME_SETTINGS_ACT_SELECT_LIST || id == UIRADIOBUTTONGROUP_CONSOLE_GAME_SETTINGS_QUICK_MATCH)
+    {
+        if (eMode != SELECT_MODE_ACT)
+        {
+            if (sD3FixedStage() || !sD3TakeMode() || (sD3Matchmaking() && sgtGameSettingsGlobals.eSelectedMode == ADVENTURE_MODE))
+                return false;
+            ChangeSelectionMode(SELECT_MODE_ACT);
+        }
+        return true;
+    }
+    if (id == UILIST_CONSOLE_GAME_SETTINGS_QUEST_SELECT_LIST || id == UILIST_CONSOLE_GAME_SETTINGS_QUEST_SELECT_QUEST_STEP_LIST)
+    {
+        if (eMode != SELECT_MODE_QUEST)
+            return false;
+        if (UI_GetControllerFocus() == id)
+            return true;
+        if (id == UILIST_CONSOLE_GAME_SETTINGS_QUEST_SELECT_LIST)
+            sD3FocusQuests(id, "ConsoleGameSettings:SelectQuest");
+        else
+        {
+            sgtGameSettingsGlobals.snoSelectedQuest = GetSelectedQuest();
+            sD3FocusQuests(id, "ConsoleGameSettings:SelectQuestStep");
+        }
+        return true;
+    }
+    return UI_GetControllerFocus() == id;
+}
+
+// A row of buttons of the window: 1 for the cards, where a click chooses (the modes, and the
+// public game's kinds), 2 for the difficulties, where it selects and a second click chooses.
+int D3ModGameSettingsButtons(const UIID & id)
+{
+    return id == UIRADIOBUTTONGROUP_CONSOLE_GAME_SETTINGS_MODE_GROUP || id == UIRADIOBUTTONGROUP_CONSOLE_GAME_SETTINGS_QUICK_MATCH ? 1
+         : id == UIRADIOBUTTONGROUP_CONSOLE_GAME_SETTINGS_DIFFICULTY_SELECT ? 2 : 0;
+}
+
+// The quests' pictures: pointing at one doesn't select it, or the way down to its steps would.
+bool D3ModGameSettingsQuests(const UIID & id)
+{
+    return id == UILIST_CONSOLE_GAME_SETTINGS_QUEST_SELECT_LIST;
+}
+
+// A click on the arrows beside the difficulties (the next five) or the quests.
+bool D3ModGameSettingsArrow(const IVector2D & ptPixels)
+{
+    using namespace UIGameSettings::Console;
+    if (sgtGameSettingsGlobals.eCurrentMode == SELECT_MODE_DIFFICULTY)
+    {
+        const bool bLeft = sD3Over(UIWND_CONSOLE_GAME_SETTINGS_DIFFICULTY_SELECT_ARROWL, ptPixels);
+        if (!bLeft && !sD3Over(UIWND_CONSOLE_GAME_SETTINGS_DIFFICULTY_SELECT_ARROWR, ptPixels) &&
+            !sD3Over(UIWND_CONSOLE_GAME_SETTINGS_DIFFICULTY_SELECT_ARROWLOCKED, ptPixels))
+            return false;
+        sD3DifficultyPage(bLeft ? -1 : 1);
+        return true;
+    }
+    if (sgtGameSettingsGlobals.eCurrentMode == SELECT_MODE_QUEST)
+    {
+        const bool bLeft = sD3Over(UIWND_CONSOLE_GAME_SETTINGS_QUEST_SELECT_ARROWL, ptPixels);
+        if (!bLeft && !sD3Over(UIWND_CONSOLE_GAME_SETTINGS_QUEST_SELECT_ARROWR, ptPixels))
+            return false;
+        UIConsoleListBox & tQuests = UI_GetConsoleListBoxFromID(UILIST_CONSOLE_GAME_SETTINGS_QUEST_SELECT_LIST);
+        bLeft ? tQuests.SelectPreviousItem(TRUE) : tQuests.SelectNextItem(TRUE);
+        return true;
+    }
+    return false;
+}
+
+// The mouse wheel (nStep 1 toward the player): the next five difficulties, or the next quest.
+bool D3ModGameSettingsWheel(int nStep)
+{
+    using namespace UIGameSettings::Console;
+    if (sgtGameSettingsGlobals.eCurrentMode == SELECT_MODE_DIFFICULTY)
+    {
+        sD3DifficultyPage(nStep);
+        return true;
+    }
+    if (sgtGameSettingsGlobals.eCurrentMode == SELECT_MODE_QUEST && UI_GetControllerFocus() == UILIST_CONSOLE_GAME_SETTINGS_QUEST_SELECT_LIST)
+    {
+        UIConsoleListBox & tQuests = UI_GetConsoleListBoxFromID(UILIST_CONSOLE_GAME_SETTINGS_QUEST_SELECT_LIST);
+        nStep < 0 ? tQuests.SelectPreviousItem(TRUE) : tQuests.SelectNextItem(TRUE);
+        return true;
+    }
+    return false;
+}
+@@ end

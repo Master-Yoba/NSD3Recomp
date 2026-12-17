@@ -16,6 +16,10 @@
 // each action on (Mods: Controls can move them) and whether the hero is being played or a menu
 // is open. The rows that pressed those buttons (B, X, Y, L, R, ZL, ZR, Plus, Minus) and the right
 // stick's start with no key then; any key the player gives a row wins over the PC key.
+// While a menu is open the keys beside WASD are the controller's other buttons (kPcKeys' menu
+// button): Q and E the shoulders, which step through a screen's tabs, C and F the left and top
+// face buttons, and Z, X, U, J and Backspace the triggers, the stick presses and Minus. The
+// prompts in menus name them (d3_keys_menu_text).
 #include "keys.h"
 #include "compat/d3_mod_settings.h"
 
@@ -34,6 +38,10 @@
 // The PC-style controls mod (src/mods/pc_controls.cpp): the pad button (D3_PAD_*) a PC key's
 // action presses now, or -1. Absent from builds without the game.
 extern "C" __attribute__((weak)) int d3_pc_pad(int action);
+// Whether a menu is open (a key's menu button is used), and whether a conversation that can be
+// skipped is up (Escape skips it, also when the player gave Escape to a row).
+extern "C" __attribute__((weak)) int d3_pc_in_menu(void);
+extern "C" __attribute__((weak)) int d3_pc_talking(void);
 
 namespace {
 
@@ -82,18 +90,27 @@ const int kCount = sizeof kRows / sizeof kRows[0];
 // The right stick's rows too: I is the inventory's, and the PC game has no dodge.
 const char * const kPcEmptyRows[] = {"b", "x", "y", "l", "r", "zl", "zr", "plus", "minus", "rup", "rdown", "rleft", "rright"};
 
-// The PC keys (src/mods/pc_controls.cpp's actions, by number).
-enum PcAction { PC_SKILL2, PC_SKILL3, PC_SKILL4, PC_SKILL5, PC_POTION, PC_PORTAL, PC_LOCK, PC_INVENTORY, PC_MAP, PC_MENU };
+// The PC keys (src/mods/pc_controls.cpp's actions, by number). PC_NOTHING: only a menu's key.
+enum PcAction { PC_NOTHING = -1, PC_SKILL2 = 0, PC_SKILL3, PC_SKILL4, PC_SKILL5, PC_POTION, PC_PORTAL, PC_LOCK, PC_INVENTORY, PC_MAP, PC_MENU };
+const int kNoMenuPad = -1;  // in a menu the key does its action (d3_pc_pad), if that has one there
 struct PcKey
 {
     SDL_Scancode key;
     int action;
+    int menuPad;  // D3_PAD_*, the button it presses while a menu is open
 };
 const PcKey kPcKeys[] = {
-    {SDL_SCANCODE_1, PC_SKILL2}, {SDL_SCANCODE_2, PC_SKILL3}, {SDL_SCANCODE_3, PC_SKILL4}, {SDL_SCANCODE_4, PC_SKILL5},
-    {SDL_SCANCODE_Q, PC_POTION}, {SDL_SCANCODE_T, PC_PORTAL}, {SDL_SCANCODE_LSHIFT, PC_LOCK},
-    {SDL_SCANCODE_I, PC_INVENTORY}, {SDL_SCANCODE_C, PC_INVENTORY}, {SDL_SCANCODE_TAB, PC_MAP}, {SDL_SCANCODE_M, PC_MAP},
-    {SDL_SCANCODE_ESCAPE, PC_MENU},
+    {SDL_SCANCODE_1, PC_SKILL2, kNoMenuPad}, {SDL_SCANCODE_2, PC_SKILL3, kNoMenuPad},
+    {SDL_SCANCODE_3, PC_SKILL4, kNoMenuPad}, {SDL_SCANCODE_4, PC_SKILL5, kNoMenuPad},
+    {SDL_SCANCODE_Q, PC_POTION, D3_PAD_L}, {SDL_SCANCODE_T, PC_PORTAL, kNoMenuPad},
+    {SDL_SCANCODE_LSHIFT, PC_LOCK, kNoMenuPad},
+    {SDL_SCANCODE_I, PC_INVENTORY, kNoMenuPad}, {SDL_SCANCODE_C, PC_INVENTORY, D3_PAD_Y},
+    {SDL_SCANCODE_TAB, PC_MAP, kNoMenuPad}, {SDL_SCANCODE_M, PC_MAP, kNoMenuPad},
+    {SDL_SCANCODE_ESCAPE, PC_MENU, kNoMenuPad},
+    {SDL_SCANCODE_E, PC_NOTHING, D3_PAD_R}, {SDL_SCANCODE_F, PC_NOTHING, D3_PAD_X},
+    {SDL_SCANCODE_Z, PC_NOTHING, D3_PAD_ZL}, {SDL_SCANCODE_X, PC_NOTHING, D3_PAD_ZR},
+    {SDL_SCANCODE_U, PC_NOTHING, D3_PAD_STICK_L}, {SDL_SCANCODE_J, PC_NOTHING, D3_PAD_STICK_R},
+    {SDL_SCANCODE_BACKSPACE, PC_NOTHING, D3_PAD_MINUS},
 };
 static_assert(kCount == D3_KEY_ROWS, "window.h's D3_KEY_ROWS");
 const int kMaxKeys = 4;
@@ -325,6 +342,19 @@ bool ChoosingNow()
     return true;
 }
 
+// With g_mutex held: whether a row has the key, which then wins over the PC key.
+bool Taken(SDL_Scancode key)
+{
+    for (int r = 0; r < kCount; r++)
+    {
+        if (Has(g_keys[r], key))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 int Axis(const Uint8 * down, const Keys * keys, Stick stick)
 {
     int value = 0;
@@ -352,6 +382,17 @@ void KeysSample(const Uint8 * down, d3_pad_state & s)
 {
     std::lock_guard<std::mutex> lock(g_mutex);
     Refresh();
+    // Escape pressed in a conversation skips it, until it comes up, whatever row has it.
+    static bool s_escapeDown = false, s_escapeSkips = false;
+    if (!down[SDL_SCANCODE_ESCAPE])
+    {
+        s_escapeSkips = false;
+    }
+    else if (!s_escapeDown)
+    {
+        s_escapeSkips = PcOn() && d3_pc_talking && d3_pc_talking();
+    }
+    s_escapeDown = down[SDL_SCANCODE_ESCAPE] != 0;
     for (int r = 0; r < kCount; r++)
     {
         if (kRows[r].button < 0)
@@ -360,7 +401,7 @@ void KeysSample(const Uint8 * down, d3_pad_state & s)
         }
         for (int k = 0; k < g_keys[r].count; k++)
         {
-            if (down[g_keys[r].keys[k]])
+            if (down[g_keys[r].keys[k]] && !(s_escapeSkips && g_keys[r].keys[k] == SDL_SCANCODE_ESCAPE))
             {
                 s.buttons |= 1ull << kRows[r].button;
             }
@@ -385,11 +426,8 @@ void KeysSample(const Uint8 * down, d3_pad_state & s)
                 s_latched[i] = -2;  // up
                 continue;
             }
-            bool taken = false;  // a row has the key: the player's choice wins
-            for (int r = 0; r < kCount && !taken; r++)
-            {
-                taken = Has(g_keys[r], p.key);
-            }
+            // a row has the key: the player's choice wins
+            const bool taken = Taken(p.key) && !(s_escapeSkips && p.key == SDL_SCANCODE_ESCAPE);
             // M is the map overlay's while that mod is on (src/host/window.cpp's hotkey).
             if (taken || (p.key == SDL_SCANCODE_M && d3_mod_on("map_overlay")))
             {
@@ -397,7 +435,9 @@ void KeysSample(const Uint8 * down, d3_pad_state & s)
             }
             if (s_latched[i] == -2)
             {
-                s_latched[i] = d3_pc_pad(p.action);
+                s_latched[i] = p.menuPad != kNoMenuPad && d3_pc_in_menu && d3_pc_in_menu() ? p.menuPad
+                             : p.action != PC_NOTHING                                      ? d3_pc_pad(p.action)
+                                                                                           : -1;
             }
             const int button = s_latched[i];
             if (button >= 0 && button < 64)
@@ -487,6 +527,21 @@ int d3_keys_text(int row, char * out, int size)
         n += snprintf(out + n, size - n, "%s%s", k ? ", " : "", SDL_GetScancodeName(g_keys[row].keys[k]));
     }
     return g_keys[row].count;
+}
+
+int d3_keys_menu_text(int pad, char * out, int size)
+{
+    std::lock_guard<std::mutex> lock(g_mutex);
+    Refresh();
+    for (const PcKey & p : kPcKeys)
+    {
+        if (p.menuPad != kNoMenuPad && p.menuPad == pad && !Taken(p.key))
+        {
+            snprintf(out, size, "%s", SDL_GetScancodeName(p.key));
+            return 1;
+        }
+    }
+    return 0;
 }
 
 void d3_keys_choose(int row)

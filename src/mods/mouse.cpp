@@ -7,7 +7,9 @@
 //
 //   in menus    hovering a list row selects it (and gives its list the focus), a left
 //               click on it presses A; a left click on a button presses the pad button
-//               it answers to (a dialog's "{icon:button1} Accept" is A, button2 is B)
+//               it answers to (a dialog's "{icon:button1} Accept" is A, button2 is B);
+//               tabs, the Game Settings window's stages and pages (UIConsoleGameSettings.cpp's
+//               patch) and the key prompts at a screen's top work by click too
 //   in game     holding the left button walks toward the pointer (the left stick is
 //               tilted from the hero toward it); the right button holds A, the primary
 //               skill, which also talks, opens and picks up
@@ -89,16 +91,21 @@ bool D3ModPcControlsOn();            // src/mods/pc_controls.cpp
 bool D3ModHideoutBuilderMouse(int nType, int nButton, int nWheel, int nX, int nY) __attribute__((weak));  // src/mods/hideout_builder.cpp
 
 bool D3ModGameScreenOpen();  // src/mods/pc_controls.cpp
-int D3ModScreenTabs(int * pnCurrent);  // ConsoleScreenManager.cpp's patch
+bool D3ModScreenTabClick(int nPlace, int nCount);  // ConsoleScreenManager.cpp's patch
 int D3ModLegendInputAt(const IVector2D & ptPixels);  // ConsoleScreenManager.cpp's patch
 int D3ModPadOfControllerInput(int nInput);  // src/mods/pc_controls.cpp
-int D3ModPcPadOfLabel(const char * szText);  // src/mods/pc_controls.cpp
+int D3ModPcPadOfLabel(const char * szText, bool bWhole);  // src/mods/pc_controls.cpp
+// UIConsoleGameSettings.cpp's patch
+void D3ModGameSettingsTab(int nPlace, int nCount);
+bool D3ModGameSettingsStage(const UIID & id);
+int D3ModGameSettingsButtons(const UIID & id);
+bool D3ModGameSettingsQuests(const UIID & id);
+bool D3ModGameSettingsArrow(const IVector2D & ptPixels);
+bool D3ModGameSettingsWheel(int nStep);
+extern UIID UIWND_CONSOLE_GAME_SETTINGS;  // UIIDs.cpp
 UIID D3ModTopModalDialog();  // ConsoleScreenManager.cpp's patch
 namespace UIConversation {  // X/Client/UserInterface/Interface/UIConversations.cpp
 BOOL CanCancel(); BOOL IsCancelButtonOnCooldown(); void ConsoleAdvance(const UIID & id, const int32 nControllerIndex); }
-namespace Console { namespace Screens {  // X/Client/UserInterface/Console/ConsoleScreenManager.cpp
-void OpenNextScreen(int32 nControllerOpening, BOOL fSkipTransition);
-void OpenPreviousScreen(int32 nControllerOpening, BOOL fSkipTransition); } }
 
 namespace {
 
@@ -248,6 +255,41 @@ bool OutsideDialog(const UIControl & tControl, const UIID & idDialog)
     return idDialog != GetUIIDNone() && !tControl.HasParent(idDialog);
 }
 
+bool InWorld();
+
+// Whether the Game Settings window (or Change Difficulty, the same window) is the one on top.
+bool InGameSettings()
+{
+    return TopDialog() == UIWND_CONSOLE_GAME_SETTINGS;
+}
+
+// A list's data source, which knows the rows that can't be selected (a locked quest), is private
+// to the list; an explicit instantiation may name it.
+template <ConsoleListBoxDataSource * UIConsoleListBox::* kMember>
+struct ListSource
+{
+    friend ConsoleListBoxDataSource * SourceOf(UIConsoleListBox & tList) { return tList.*kMember; }
+};
+ConsoleListBoxDataSource * SourceOf(UIConsoleListBox & tList);
+template struct ListSource<&UIConsoleListBox::m_ptDataSource>;
+
+bool IsRowEnabled(UIConsoleListBox & tList, int32 nRow)
+{
+    ConsoleListBoxDataSource * ptSource = SourceOf(tList);
+    return ptSource == NULL || nRow >= ptSource->GetNumItems() || ptSource->IsItemEnabled(tList, nRow);
+}
+
+// Whether the pointer over a list's row selects it. Not a row the controller can't reach; and in
+// Game Settings only the list of the stage it is at, as the focus is what it goes by.
+bool HoverSelects(UIConsoleListBox & tList, int32 nRow)
+{
+    if (InGameSettings() && (tList.GetID() != UI_GetControllerFocus() || D3ModGameSettingsQuests(tList.GetID())))
+    {
+        return false;
+    }
+    return IsRowEnabled(tList, nRow);
+}
+
 // Most console menus are list boxes: the list has the focus and a selected row. Finds the
 // visible row under the point, in the smallest list that has one there.
 UIConsoleListBox * ListRowAt(const IVector2D & point, int32 & nRow)
@@ -345,7 +387,7 @@ void ScrollList(UIConsoleListBox & tList, int nRows)
         tList.SetFirstVisibleItemIndex(nFirst);
         // The rows that moved under the pointer: the one there now is the selected one.
         int32 nRow = -1;
-        if (ListRowAt(gPoint, nRow) == &tList && nRow != tList.GetSelectedIndex())
+        if (ListRowAt(gPoint, nRow) == &tList && nRow != tList.GetSelectedIndex() && HoverSelects(tList, nRow))
         {
             tList.SetSelectedIndex(nRow);
         }
@@ -378,6 +420,24 @@ UIWindow * FocusableAt(const IVector2D & point)
     return ptBest;
 }
 
+bool HasText(UIButton & tButton)
+{
+    LPCSTR szText = tButton.GetText().GetText();
+    return szText != NULL && szText[0] != 0;
+}
+
+// Of two buttons under the pointer, the smaller; of two the same size, the one with text (Game
+// Settings' bar has an unused fifth tab, with no name, that covers part of the fourth).
+bool ButtonIsOver(UIButton & tButton, UIButton & tOther)
+{
+    const float fArea = Area(tButton.GetWindowRect()), fOther = Area(tOther.GetWindowRect());
+    if (fabsf(fArea - fOther) <= fOther * 0.01f)
+    {
+        return HasText(tButton) && !HasText(tOther);
+    }
+    return fArea < fOther;
+}
+
 UIButton * ButtonAt(const IVector2D & point)
 {
     UIButton * ptBest = NULL;
@@ -393,8 +453,7 @@ UIButton * ButtonAt(const IVector2D & point)
             continue;
         }
         UIButton & tButton = static_cast<UIButton &>(*pControl);
-        if (tButton.IsInside(point) && (ptBest == NULL || Area(tButton.GetWindowRect()) < Area(ptBest->GetWindowRect())) &&
-            !OutsideDialog(tButton, idDialog))
+        if (tButton.IsInside(point) && (ptBest == NULL || ButtonIsOver(tButton, *ptBest)) && !OutsideDialog(tButton, idDialog))
         {
             ptBest = &tButton;
         }
@@ -406,23 +465,30 @@ UIButton * ButtonAt(const IVector2D & point)
 // controller press.
 struct ButtonClick : UIButton {
     static void (UIButton::*Function())(UIAttributeType, const BOOL) { return &ButtonClick::sRunOnClickFunction; }
+    static UIWindowFunctionsPtr * UIWindow::* Functions() { return &ButtonClick::m_pFunctionsPtr; }
 };
+
+bool HasClickFunction(UIButton & tButton)
+{
+    const UIWindowFunctionsPtr * ptFunctions = tButton.*ButtonClick::Functions();
+    return ptFunctions != NULL && ptFunctions->pfnOnClick != NULL;
+}
 
 // The tabs at the top of a screen set (INVENTORY, SKILLS, ...) are buttons with names and no
 // action of their own; the controller steps through them with the shoulder buttons. A click on
-// one goes to its screen: the tab's place in its row (the buttons of the same height and line,
-// left to right) is the place of the screen among the set's enabled screens. Returns whether
-// the button was such a tab.
+// one goes to its screen, by the tab's place in its row: the named buttons beside it, left to
+// right (D3ModScreenTabClick, ConsoleScreenManager.cpp's patch). Game Settings' tabs are its
+// stages. Returns whether the button was such a tab.
 bool ClickTab(UIButton & tTab)
 {
     LPCSTR szText = tTab.GetText().GetText();
-    if (!szText || !szText[0] || strchr(szText, '{') || D3ModPcPadOfLabel(szText) >= 0)
+    if (!szText || !szText[0] || strchr(szText, '{') || D3ModPcPadOfLabel(szText, false) >= 0)
     {
         return false;
     }
-    int nCurrent = -1;
-    const int nScreens = D3ModScreenTabs(&nCurrent);
-    if (nScreens < 2 || nCurrent < 0)
+    const bool bGameSettings = InGameSettings();
+    int32 nRow = -1;
+    if (ListRowAt(gPoint, nRow) != NULL)
     {
         return false;
     }
@@ -434,7 +500,7 @@ bool ClickTab(UIButton & tTab)
         uint64 nID;
         UIControl * pControl;
         UIGet().pmapElements->GetNextAssoc(pos, nID, pControl);
-        if (pControl == NULL || !pControl->IsType(UIT_BUTTON) || !pControl->IsActive())
+        if (pControl == NULL || !pControl->IsType(UIT_BUTTON) || !pControl->IsActive() || pControl->GetParent() != tTab.GetParent())
         {
             continue;
         }
@@ -442,7 +508,7 @@ bool ClickTab(UIButton & tTab)
         const Rect2D & r = tButton.GetWindowRect();
         LPCSTR szOther = tButton.GetText().GetText();
         if (fabsf(r.top - rTab.top) > 2.0f || fabsf(r.bottom - rTab.bottom) > 2.0f || !szOther || !szOther[0] ||
-            strchr(szOther, '{') || tButton.GetUIAction() != -1)
+            strchr(szOther, '{') || tButton.GetUIAction() != -1 || tButton.IsType(UIT_RADIOBUTTON))
         {
             continue;
         }
@@ -452,25 +518,16 @@ bool ClickTab(UIButton & tTab)
             nPlace++;
         }
     }
+    bool bTab = nCount >= 2 && (bGameSettings || D3ModScreenTabClick(nPlace, nCount));
+    if (bTab && bGameSettings && tTab.IsEnabled())  // Quest is gray in Adventure Mode
+    {
+        D3ModGameSettingsTab(nPlace, nCount);
+    }
     if (Trace())
     {
-        fprintf(stderr, "mouse: tab \"%s\" %d of %d, screen %d of %d\n", szText, nPlace, nCount, nCurrent, nScreens);
+        fprintf(stderr, "mouse: tab \"%s\" %d of %d%s\n", szText, nPlace, nCount, bTab ? "" : ", not a tab");
     }
-    // A screen can be enabled without a tab of its own (the inventory's set has 6 enabled
-    // screens and 5 tabs); such screens are taken to come after the tabbed ones.
-    if (nCount < 2 || nCount > nScreens || nPlace >= nCount)
-    {
-        return false;
-    }
-    for (int i = nCurrent; i < nPlace; i++)
-    {
-        Console::Screens::OpenNextScreen(0, TRUE);
-    }
-    for (int i = nCurrent; i > nPlace; i--)
-    {
-        Console::Screens::OpenPreviousScreen(0, TRUE);
-    }
-    return true;
+    return bTab;
 }
 
 void RunClick(UIButton & tButton)
@@ -479,6 +536,12 @@ void RunClick(UIButton & tButton)
     {
         (tButton.*ButtonClick::Function())(ATT_ONCLICK, FALSE);
     }
+}
+
+bool OverListRow(const IVector2D & point)
+{
+    int32 nRow = -1;
+    return ListRowAt(point, nRow) != NULL;
 }
 
 // Presses a button the way the controller would. Returns whether it was a button.
@@ -500,9 +563,17 @@ bool PressButtonAt(const IVector2D & point)
         const UIID idGroup = tRadio.GetRadioButtonGroup();
         if (idGroup != GetUIIDNone() && UI_TestID(idGroup))
         {
-            if (tRadio.IsEnabled())
+            UIRadioButtonGroup & tGroup = UI_GetRadioButtonGroupFromID(idGroup);
+            const int nKind = InGameSettings() ? D3ModGameSettingsButtons(idGroup) : 0;
+            if (!tRadio.IsEnabled() || (nKind != 0 && !D3ModGameSettingsStage(idGroup)))
             {
-                UI_GetRadioButtonGroupFromID(idGroup).SetSelection(tRadio.GetValue(), FALSE);
+                return true;
+            }
+            const bool bChosen = tGroup.GetSelectedValue() == tRadio.GetValue();
+            tGroup.SetSelection(tRadio.GetValue(), FALSE);
+            if (nKind == 1 || (nKind == 2 && bChosen))
+            {
+                d3_pad_tap(D3_PAD_A, kTapMilliseconds);
             }
             return true;
         }
@@ -518,7 +589,7 @@ bool PressButtonAt(const IVector2D & point)
         // X, Y), so press it. Otherwise run its click function, as a touch would.
         LPCSTR szText = ptButton->GetText().GetText();
         LPCSTR szIcon = szText ? strstr(szText, "{icon:button") : NULL;
-        const int nNamed = D3ModPcPadOfLabel(szText);  // "[Enter] Accept" with PC-style controls
+        const int nNamed = D3ModPcPadOfLabel(szText, false);  // "[Enter] Accept" with PC-style controls
         if (nNamed >= 0)
         {
             d3_pad_tap(nNamed, kTapMilliseconds);
@@ -533,6 +604,10 @@ bool PressButtonAt(const IVector2D & point)
             // the click this frame (D3ModMouseClickIn); if none does, its click function runs
             // at the next update.
             gidDeferredButton = ptButton->GetID();
+        }
+        else if (!HasClickFunction(*ptButton) && OverListRow(point))
+        {
+            return false;  // only a list row's text: the row is clicked
         }
         else
         {
@@ -584,6 +659,10 @@ bool Hover()
     int32 nRow = -1;
     if (UIConsoleListBox * ptList = ListRowAt(gPoint, nRow))
     {
+        if (!HoverSelects(*ptList, nRow))
+        {
+            return false;
+        }
         if (ptList->CanAcceptControllerFocus() && ptList->GetID() != UI_GetControllerFocus())
         {
             UI_SetControllerFocus(ptList->GetID());
@@ -591,7 +670,7 @@ bool Hover()
         ptList->SetSelectedIndex(nRow);
         return true;
     }
-    if (UIWindow * ptControl = FocusableAt(gPoint))
+    if (UIWindow * ptControl = InGameSettings() ? NULL : FocusableAt(gPoint))
     {
         if (ptControl->GetID() != UI_GetControllerFocus())
         {
@@ -647,6 +726,65 @@ bool ClickItemRow(bool bAct)
     return true;
 }
 
+// The key prompts beside a screen's tabs ("[Q]" and "[E]" with PC-style controls) are texts of
+// their own: the pad button the one under the point names, or -1.
+int KeyPromptAt(const IVector2D & point)
+{
+    const UIID idDialog = TopDialog();
+    POS pos = UIGet().pmapElements->GetStartAssoc();
+    while (D3ModPcControlsOn() && pos)
+    {
+        uint64 nID;
+        UIControl * pControl;
+        UIGet().pmapElements->GetNextAssoc(pos, nID, pControl);
+        if (pControl == NULL || !pControl->IsType(UIT_TEXT) || !pControl->IsActive())
+        {
+            continue;
+        }
+        UIText & tText = static_cast<UIText &>(*pControl);
+        LPCSTR szText = tText.GetText().GetText();
+        if (szText && szText[0] == '[' && tText.IsInside(point) && !OutsideDialog(tText, idDialog))
+        {
+            const int nPad = D3ModPcPadOfLabel(szText, true);
+            if (nPad >= 0)
+            {
+                return nPad;
+            }
+        }
+    }
+    return -1;
+}
+
+// A left click in the Game Settings window on what its stages are made of: the arrows and lists.
+// The window goes to the list's stage first; a click on an act, a step or a tag chooses it, one
+// on a quest shows its steps.
+bool ClickGameSettings()
+{
+    if (!InGameSettings())
+    {
+        return false;
+    }
+    if (D3ModGameSettingsArrow(gPoint))
+    {
+        return true;
+    }
+    int32 nRow = -1;
+    UIConsoleListBox * ptList = ListRowAt(gPoint, nRow);
+    if (ptList == NULL)
+    {
+        return false;
+    }
+    if (IsRowEnabled(*ptList, nRow) && D3ModGameSettingsStage(ptList->GetID()))
+    {
+        ptList->SetSelectedIndex(nRow);
+        if (!D3ModGameSettingsQuests(ptList->GetID()))
+        {
+            d3_pad_tap(D3_PAD_A, kTapMilliseconds);
+        }
+    }
+    return true;
+}
+
 // A left click on the UI. Returns whether the UI took it.
 bool ClickUI()
 {
@@ -663,7 +801,17 @@ bool ClickUI()
         d3_pad_tap(nLegendPad, 3 * kTapMilliseconds);
         return true;
     }
-    if (ClickItemRow(false))
+    const int nPromptPad = InWorld() ? -1 : KeyPromptAt(gPoint);
+    if (nPromptPad >= 0)
+    {
+        if (Trace())
+        {
+            fprintf(stderr, "mouse: key prompt presses pad %d\n", nPromptPad);
+        }
+        d3_pad_tap(nPromptPad, kTapMilliseconds);
+        return true;
+    }
+    if (ClickGameSettings() || ClickItemRow(false))
     {
         return true;
     }
@@ -1411,7 +1559,12 @@ void D3ModMouseUpdate()
                 if (e.wheel != 0 && !InWorld())
                 {
                     int nSide = 0;
-                    if (UIConsoleListBox * ptList = ScrollableListNear(gPoint, nSide))
+                    UIConsoleListBox * ptList = ScrollableListNear(gPoint, nSide);
+                    if (InGameSettings() && (ptList == NULL || D3ModGameSettingsQuests(ptList->GetID())))
+                    {
+                        D3ModGameSettingsWheel(e.wheel > 0 ? -1 : 1);
+                    }
+                    else if (ptList)
                     {
                         ScrollList(*ptList, e.wheel > 0 ? -1 : 1);
                     }

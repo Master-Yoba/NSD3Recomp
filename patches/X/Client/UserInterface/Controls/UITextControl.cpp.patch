@@ -23,12 +23,15 @@ void UIText::SetText(
 {
 @@ replace
 bool D3ModPcIconText(const char * szText, CRefString & sOut);  // src/mods/pc_controls.cpp
+void D3ModPcFitKey(UIText & tText, const char * szGameText, const char * szKey);  // src/mods/pc_controls.cpp
 void UIText::SetText(
     LPCSTR szNewText,
     const BOOL fDisallowUpcalls)
 {
     CRefString sD3PcText;
-    if (D3ModPcIconText(szNewText, sD3PcText))
+    const bool bD3PcText = D3ModPcIconText(szNewText, sD3PcText);
+    D3ModPcFitKey(*this, szNewText, bD3PcText ? sD3PcText.str() : NULL);
+    if (bD3PcText)
     {
         szNewText = sD3PcText.str();
     }
