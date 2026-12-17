@@ -7,7 +7,36 @@ own computer from their Switch copy; iOS is sideload only and will never be on t
 as it is.
 
 
-## Latest release: v0.4.66
+## Latest release: v0.4.67
+
+Released on 2026-12-17. Gameplay fixes since v0.4.66:
+
+- **Armory:** sets saved in slots 6 to 10 are still there after you restart the game. Sets
+  already lost don't come back. The armory also updates all four Kanai's Cube powers, not three.
+- **Greater Rifts:** the progress bar shows its percentage from the start, not only from 95%.
+  Paragon points can't be reset inside one, as in the original.
+- **Altar of Rites:** breaking a seal shows its own pop-up.
+- **Fighting:** area damage is added up and dealt once per game tick, as in the original. Health
+  globes skip targets that are gone. Monsters and followers no longer line up a second attack
+  while they are still moving. A portal under the cursor keeps its own action instead of
+  sometimes using a skill.
+- **Tooltips:** Soul Shards list their locked ranks, and legendary gems show up to three effects.
+- **On screen:** the 21st buff's count no longer lands on the first buff's icon, the monster
+  health bar shows for more monsters when you play alone, and some particle effects are no longer
+  upside down. Twice as many effects can show at once.
+- **Co-op:** another player's portrait blinks when they cheat death, and the rift result screen
+  waits until the first player is out of a boss fight.
+
+Also in this release: when Windows' Smart App Control blocks the compiler, the setup stops early
+and says so, instead of "clang-23: Invalid argument". Smart App Control still has to be off to
+set up and play; the Windows install guide explains this.
+
+Tested on Windows with PS4 and Switch data: both data sets load, save and play through a Greater
+Rift, and the Altar works. The armory fix was tested with PS4 data. The fighting, tooltip,
+on-screen and co-op changes come from the original game's code and have not been checked one by
+one in the game.
+
+## v0.4.66
 
 Released on 2026-12-16. New since v0.4.65:
 
@@ -1805,7 +1834,7 @@ passes on a clean checkout, not before. Last reviewed 2026-12-05.
 | 5 | In game | Create a hero, enter the first area, move and fight | Done: campaign played into Act V, Adventure Mode and rifts work |
 | 6 | Sound | Music, effects and voice play | Done, with reverb and effects; no voice priorities |
 | 7 | Keeps progress | Saves and settings survive a restart | Done |
-| 8 | Release quality | A full act played without a crash; packaged for players | In progress: releases for every system, installable from RecompLauncher; v0.4.66 released |
+| 8 | Release quality | A full act played without a crash; packaged for players | In progress: releases for every system, installable from RecompLauncher; v0.4.67 released |
 | 9 | More platforms | Linux, then Windows, then phones and tablets | In progress: Windows plays; Linux and the Steam Deck draw in a container, not yet played on real hardware (the Linux setup in v0.4.2 and v0.4.3 was broken, [#27](https://github.com/loremipsum1077/NSD3Recomp/issues/27), fixed in v0.4.4); Android (beta) reaches hero creation in the emulator; iOS (beta, sideload only) runs on an iPhone 18 Pro |
 
 ## 0. Foundations
