@@ -11,23 +11,26 @@ How settings are saved, restarts and `mods.txt`: [How mods work](SETTINGS.md).
 1. Start the game and load a hero into a game once. It makes a **`scripts`** folder beside your
    saves (the folder with `mods.txt` in it), with a `README.txt` and an **`examples`** folder.
 2. Copy an example from `scripts/examples/` up into `scripts/`, for example `gold_per_kill.lua`.
-   Every `.lua` file directly in `scripts/` runs; the examples folder is only for copying.
-3. Play. `scripts/status.txt` lists each script and whether it is running, and the game's log
+   The examples folder is only for copying.
+3. Turn it on: open the overlay menu (F10, or the controller's two middle buttons together), go
+   to **Scripts** and tick it. **A script never runs until it is ticked there**, so a file
+   dropped into the folder does nothing by itself. The tick is remembered.
+4. Play. `scripts/status.txt` lists each script and whether it is running, and the game's log
    (`d3.log`, or the game's error output where there is no log file) has a `scripts:` line for
    everything they do and every error.
 
-To stop a script, move it out of the folder, or untick it on the **Scripts** page of the overlay
-menu (F10, or the controller's two middle buttons together).
+To stop a script, untick it on the **Scripts** page, or move it out of the folder.
 
 ## The rows
 
 These rows are on **Mods > Scripts** in the game, and on the overlay menu's **Scripts** page, which
-also lists each script with a box to turn it on or off.
+also lists each script with a box to turn it on or off (off until you tick it).
 
 - **Lua scripts** (setting `scripts`, on unless turned off): run the scripts in the folder.
 - **Script messages on screen** (setting `scripts_messages`, on unless turned off): show
   scripts' messages (`d3.message`) and errors over the game. They always go to `d3.log`.
-- The overlay's boxes are the setting `scripts_off`: the file names turned off, comma-separated.
+- The overlay's boxes are the setting `scripts_on`: the file names turned on, comma-separated.
+  A script not listed there doesn't run.
 
 ## The examples
 

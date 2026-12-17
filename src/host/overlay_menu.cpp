@@ -402,7 +402,7 @@ void AddGame(const char * name, int game)
 }
 
 // The Scripts page (src/mods/scripts.cpp): the two settings, then each script in the folder
-// with a box that turns it on or off (setting scripts_off lists the ones turned off).
+// with a box that turns it on or off (setting scripts_on lists the ones turned on; the rest are off).
 void AddScripts()
 {
     if (!D3ModScriptsList || !D3ModScriptsFolder)
@@ -950,10 +950,10 @@ void DrawPage(const Page & page)
         case Row::SCRIPT:
         {
             ImGui::PushID(index);
-            bool on = !d3_mod_has("scripts_off", row.label.c_str());
+            bool on = d3_mod_has("scripts_on", row.label.c_str()) != 0;
             if (ImGui::Checkbox((row.label + "##script").c_str(), &on))
             {
-                d3_mod_set_item("scripts_off", row.label.c_str(), on ? 0 : 1);
+                d3_mod_set_item("scripts_on", row.label.c_str(), on ? 1 : 0);
                 fprintf(stderr, "overlay: script %s %s\n", row.label.c_str(), on ? "on" : "off");
             }
             HelpFor(row);

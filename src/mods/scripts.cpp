@@ -21,7 +21,8 @@
 // The folder is looked at every two seconds: a new or changed file is (re)loaded, a removed
 // one stopped. The settings: scripts (Mods: Scripts, "Lua scripts", on unless turned off),
 // scripts_messages (whether d3.message and errors show on screen, on unless turned off) and
-// scripts_off (the file names turned off in the F10 overlay's Scripts page).
+// scripts_on (the file names turned on in the F10 overlay's Scripts page). A script is off until
+// it is ticked there, so dropping a file into the folder never runs it by itself.
 //
 // What a script sees is the d3 table (the functions below, Lua names in kFunctions) and the
 // event functions it defines (kEvents' comments). Actors (heroes, monsters, items) are numbers,
@@ -87,6 +88,7 @@ struct Script
     lua_State * L = NULL;
     size_t nMemory = 0;
     int nHooks = 0;
+    bool bOff = false;  // turned off: only its description has been read
 };
 
 std::vector<Script *> gScripts;
@@ -167,8 +169,10 @@ void MakeFolder()
     const std::string sExamples = sFolder + "/examples";
     mkdir(sExamples.c_str(), 0755);
     WriteText(sFolder + "/README.txt",
-              "Mod scripts: every .lua file in this folder runs while you play (Options > Mods: Scripts).\n"
-              "The examples folder has working scripts: copy one up into this folder to use it.\n"
+              "Mod scripts: the .lua files in this folder that you turn on run while you play.\n"
+              "A script is off until you tick it on the Scripts page of the overlay menu (F10, or the\n"
+              "controller's two middle buttons together).\n"
+              "The examples folder has working scripts: copy one up into this folder, then tick it.\n"
               "A changed file is loaded again within two seconds. Errors go to d3.log and show on screen.\n"
               "The guide, with every function a script can call: docs/mods/SCRIPTS.md in the NSD3Recomp repository.\n");
     for (const Example & t : kExamples)
@@ -915,9 +919,9 @@ void WriteStatus()
     std::string sText = "Mod scripts (" + std::string(On() ? "on" : "off") + "): " + Folder() + "\n";
     for (Script * pt : gScripts)
     {
-        const bool bOff = d3_mod_has("scripts_off", pt->sName.c_str()) != 0;
+        const bool bOff = d3_mod_has("scripts_on", pt->sName.c_str()) == 0;
         listed.push_back({pt->sName, pt->sDescription, pt->sError, pt->L != NULL});
-        sText += pt->sName + ": " + (pt->L ? "running" : bOff ? "turned off" : !On() ? "scripts are off" : "stopped") +
+        sText += pt->sName + ": " + (pt->L ? "running" : bOff ? "off (tick it on F10's Scripts page)" : !On() ? "scripts are off" : "stopped") +
                  (pt->sError.empty() ? "" : " (" + pt->sError + ")") + "\n";
     }
     {
@@ -997,23 +1001,46 @@ void Scan()
         {
             continue;
         }
-        const bool bWanted = bOn && !d3_mod_has("scripts_off", sName.c_str());
+        const bool bWanted = bOn && d3_mod_has("scripts_on", sName.c_str());
         const bool bFileChanged = st.st_mtime != pt->tModified || st.st_size != pt->nSize;
         if (!bWanted)
         {
+            // Read just the description, so the Scripts page says what a script does before
+            // it is turned on. Nothing of the file runs.
+            if (st.st_mtime != pt->tModified || st.st_size != pt->nSize || pt->L)
+            {
+                std::string sHead;
+                if (FILE * f = fopen(pt->sPath.c_str(), "rb"))
+                {
+                    char buf[512];
+                    const size_t n = fread(buf, 1, sizeof buf, f);
+                    sHead.assign(buf, n);
+                    fclose(f);
+                }
+                if (sHead.size() >= 3 && memcmp(sHead.data(), "\xEF\xBB\xBF", 3) == 0)
+                {
+                    sHead.erase(0, 3);
+                }
+                const std::string sDescription = Description(sHead);
+                bChanged = bChanged || sDescription != pt->sDescription;
+                pt->sDescription = sDescription;
+            }
             if (pt->L)
             {
                 fprintf(stderr, "scripts: %s turned off\n", sName.c_str());
                 Stop(*pt);
                 bChanged = true;
             }
-            pt->tModified = 0;  // loaded afresh when turned on again
-            pt->nSize = -1;
+            // Remembered so the description is read once; cleared when turned on (below).
+            pt->tModified = st.st_mtime;
+            pt->nSize = st.st_size;
+            pt->bOff = true;
             pt->sError.clear();
             continue;
         }
-        if (bFileChanged)
+        if (bFileChanged || pt->bOff)
         {
+            pt->bOff = false;
             pt->tModified = st.st_mtime;
             pt->nSize = st.st_size;
             Load(*pt);
