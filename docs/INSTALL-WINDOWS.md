@@ -336,6 +336,9 @@ pressing Enter, scroll up to read the last lines above that message. Some common
   write, such as `Program Files`. Move it to a folder such as `C:\Games\NSD3Recomp`.
 - **"NSD3Recomp.exe was started from inside the zip"**: you opened the zip and double-clicked
   the program inside it. Extract the whole zip first (right-click it, **Extract All...**).
+- **"Windows' Smart App Control blocked …"**, or in releases up to v0.4.66 **"clang-23: Invalid
+  argument"** and a C compiler that "is not able to compile a simple test program": see
+  [Smart App Control](#smart-app-control).
 
 From a console window, if you need help, copy the last 30 or so lines into your bug report: select them with the
 mouse and press Ctrl+C. (Copy them before pressing Enter, which closes the window.) Running
@@ -351,6 +354,32 @@ The release's programs aren't signed with a paid certificate, so Windows SmartSc
 Microsoft Defender or another antivirus may also scan the thousands of files the setup makes,
 which slows it down. If it flags one of the release's files, download the release again from
 the official Releases page; don't turn off your antivirus.
+
+### Smart App Control
+
+Smart App Control is a part of Windows 11 that only lets programs run if they are signed or
+Microsoft already knows them. The release's compiler isn't signed, and neither is the game, which
+is built on your own PC. So with Smart App Control on, the setup can't finish. Unblocking the zip
+doesn't help, and Microsoft offers
+[no exceptions for single programs](https://support.microsoft.com/en-us/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions).
+
+To see whether it is on, open **Windows Security**, **App & browser control**, **Smart App Control
+settings**. **On** blocks the setup; **Evaluation** and **Off** don't.
+
+The only way to set up and play on that PC is to choose **Off** there, then run the setup again.
+Think about it first:
+
+- It lowers the protection for every program on the PC, not just this one. Microsoft Defender
+  is separate: leave it on.
+- Expect to need it off for playing too, not only for the setup: the game it builds is a new,
+  unsigned program.
+- You may not be able to turn it on again easily. Microsoft says recent Windows updates allow that in
+  the same place; older versions need Windows to be reset or reinstalled. Install all
+  Windows updates before you turn it off.
+
+If you would rather keep it on, set the game up on another PC. If the message names an Application
+Control policy and not Smart App Control, the PC's settings come from a workplace or school: ask
+whoever manages it.
 
 ### The picture is washed out
 

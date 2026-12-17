@@ -320,6 +320,73 @@ def missing_tools(switch=False):
     return missing
 
 
+# --- Windows blocking the tools (issue 466) ---------------------------------------------------
+#
+# Smart App Control (Windows 11) and other Application Control policies refuse to start programs
+# they don't know, and llvm-mingw's compiler isn't signed. Its clang.exe only starts clang-23.exe and
+# reports the refusal as "Invalid argument", so CMake calls the compiler broken without saying why.
+# The setup starts each tool itself first, where Windows gives the real reason.
+
+BLOCKED_ERROR = 4551           # ERROR_SYSTEM_INTEGRITY_POLICY_VIOLATION: the program was not started
+BLOCKED_STATUS = 0xC0E90002    # its NTSTATUS, the exit code when a DLL the program needs was refused
+PROBED = ["llvm-mingw/bin/clang-[0-9]*.exe", "llvm-mingw/bin/clang.exe", "llvm-mingw/bin/clang++.exe",
+          "llvm-mingw/bin/ld.lld.exe", "llvm-mingw/bin/llvm-ar.exe", "cmake/bin/cmake.exe", "ninja/ninja.exe",
+          "glslang/bin/glslang*.exe", "protoc/bin/protoc*.exe", "ps4shader/ps4shader.exe"]
+
+
+def smart_app_control():
+    """Whether Smart App Control is on (1; 0 is off and 2 only watches, blocking nothing)."""
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\CI\Policy") as key:
+            return winreg.QueryValueEx(key, "VerifiedAndReputablePolicyState")[0] == 1
+    except (ImportError, OSError):
+        return False
+
+
+def blocked_message(what):
+    if smart_app_control():
+        return (f"Windows' Smart App Control blocked {what}. It only lets programs run that are signed or that "
+                "Microsoft knows, which the compiler and the game built on your PC are not, and it has no "
+                "exceptions for single programs. To set up and play, it has to be off: Windows Security > App & "
+                "browser control > Smart App Control settings > Off. That lowers your PC's protection for every "
+                "program, and some versions of Windows can't turn it on again without a reset, so first read "
+                "\"Smart App Control\" in docs/INSTALL-WINDOWS.md at "
+                "https://github.com/loremipsum1077/NSD3Recomp. Then set up again.")
+    return (f"An Application Control policy on this PC blocked {what}, so the game can't be built here. Windows or "
+            "whoever manages this PC sets that policy: ask them to allow this folder's programs, or set the game up "
+            "on another PC.")
+
+
+def is_blocked(program):
+    """Whether Windows refuses to run the program. Any other trouble is left for the build to report."""
+    try:
+        code = subprocess.run([str(program), "--version"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                              stderr=subprocess.DEVNULL, timeout=60,
+                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).returncode
+    except OSError as e:
+        return getattr(e, "winerror", None) == BLOCKED_ERROR
+    except subprocess.TimeoutExpired:
+        return False
+    return code & 0xFFFFFFFF == BLOCKED_STATUS
+
+
+def check_blocked():
+    if os.name != "nt" or not IN_RELEASE:
+        return
+    import ctypes
+    kernel32 = ctypes.windll.kernel32
+    before = kernel32.SetErrorMode(1)   # SEM_FAILCRITICALERRORS, inherited: no error box for a refused DLL
+    kernel32.SetErrorMode(before | 1)
+    try:
+        for pattern in PROBED:
+            for program in sorted(TOOLCHAIN.glob(pattern)):
+                if is_blocked(program):
+                    raise Stop(blocked_message(f"a tool the setup needs ({program.name})"))
+    finally:
+        kernel32.SetErrorMode(before)
+
+
 # --- the player's copy ---------------------------------------------------------------------
 
 def copy_folders(game, update):
@@ -791,6 +858,7 @@ def check_tools(switch=False):
     if missing:
         raise Stop("Missing: " + ", ".join(missing) + ". " + (
             "The release is incomplete: download it again." if IN_RELEASE else "Install them, then run this again."))
+    check_blocked()
 
 
 def link_archives(folders):
@@ -913,6 +981,8 @@ def check(args):
     data = pathlib.Path(args.data).resolve()
     check_place(data)
     built = (data / "built.txt").exists() and (data / "build" / mp.EXE).exists()
+    if not built:
+        check_blocked()
     game = args.game
     if not game:
         wrong_input("game", "Choose your game folder first.")
@@ -1343,8 +1413,11 @@ def main():
     except Stop as e:
         print(str(e), flush=True)
         return 1
-    except Exception:
+    except Exception as e:
         traceback.print_exc(file=sys.stdout)
+        if getattr(e, "winerror", None) == BLOCKED_ERROR:   # the game just built, say
+            print(blocked_message("a program the setup just started (the lines above name it)"), flush=True)
+            return 1
         print("The setup stopped with the error above.", flush=True)
         return 1
     minutes = (time.monotonic() - started) / 60
