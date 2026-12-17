@@ -7,7 +7,26 @@ own computer from their Switch copy; iOS is sideload only and will never be on t
 as it is.
 
 
-## Latest release: v0.4.68
+## Latest release: v0.4.69
+
+Released on 2026-12-17. New since v0.4.68:
+
+- **Effects with PS4 data** ([#471](https://github.com/loremipsum1077/NSD3Recomp/issues/471)): fire,
+  skill effects and glows sit where they belong again. Since v0.4.67, PS4 data drew them off
+  their place, such as the braziers at Bastion's Keep spilling fire onto the snow.
+- **F10 overlay:** every Options and Mods setting is now in F10, grouped into Options, Controls,
+  Mods and Extras. Changes made there show in the game's own menus and are kept after a restart.
+  Keys can be changed there too: choose the row, then press the new key.
+- **PC-style controls** ([#116](https://github.com/loremipsum1077/NSD3Recomp/issues/116)): Game
+  Settings and Change Difficulty work by mouse; Q and E change the tab in the Inventory, Skills,
+  Paragon, Party and Quests screens (Q is still the potion while playing), and C opens Character
+  Details. The screen tabs work without a follower, and Escape always skips a conversation.
+
+Tested on Windows with PS4 and Switch data: save and Continue, the Bastion's Keep braziers, F10
+settings kept after a restart, the PC-style menu keys and clicks, and a Nephalem rift. Not tested:
+Greater Rifts, LAN, Linux, macOS, Android and iOS.
+
+## v0.4.68
 
 Released on 2026-12-17. New since v0.4.67:
 
@@ -1868,7 +1887,7 @@ passes on a clean checkout, not before. Last reviewed 2026-12-05.
 | 5 | In game | Create a hero, enter the first area, move and fight | Done: campaign played into Act V, Adventure Mode and rifts work |
 | 6 | Sound | Music, effects and voice play | Done, with reverb and effects; no voice priorities |
 | 7 | Keeps progress | Saves and settings survive a restart | Done |
-| 8 | Release quality | A full act played without a crash; packaged for players | In progress: releases for every system, installable from RecompLauncher; v0.4.68 released |
+| 8 | Release quality | A full act played without a crash; packaged for players | In progress: releases for every system, installable from RecompLauncher; v0.4.69 released |
 | 9 | More platforms | Linux, then Windows, then phones and tablets | In progress: Windows plays; Linux and the Steam Deck draw in a container, not yet played on real hardware (the Linux setup in v0.4.2 and v0.4.3 was broken, [#27](https://github.com/loremipsum1077/NSD3Recomp/issues/27), fixed in v0.4.4); Android (beta) reaches hero creation in the emulator; iOS (beta, sideload only) runs on an iPhone 18 Pro |
 
 ## 0. Foundations
