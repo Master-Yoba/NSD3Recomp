@@ -27,6 +27,9 @@ SDL's names in lower case with `_` for a space) and `mouse_buttons` (such as
 keyboard and mouse the way the PC game does, and the HUD names the keys. It assumes no
 controller: while it is on, the HUD stays PC-style whatever a controller does.
 
+- Hold the left button on an enemy or the right button over the world to repeat a
+  skill or channel it. Release to stop. Opening F10 cancels the hold. Skills that
+  require a fresh press still follow the game’s rules.
 - Keys: **1** to **4** use the skills in the Skill 2 to Skill 5 slots, **Q** drinks a potion,
   **T** Town Portal, **Left Shift** target lock, **I** or **C** the inventory, **Tab** or
   **M** the map (M stays the Map Overlay's key while that mod is on), and **Escape** opens the

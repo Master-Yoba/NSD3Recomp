@@ -238,6 +238,7 @@ void ScriptedMouse()
 // d3_pad_tap holds a pad button down until this tick (0 for none); d3_mouse_stick tilts
 // the left stick (the Mouse mod walks this way).
 Uint32 g_tapUntil[64];
+uint64_t g_mouseButtons;  // world holds, independent of timed menu taps and physical buttons
 int g_mouseStickX, g_mouseStickY;
 
 int MouseButtonOf(Uint8 sdlButton)
@@ -808,6 +809,10 @@ void Sample()
         {
             s.buttons |= 1ull << b;
         }
+    }
+    if (!d3_overlay_is_open() && !g_typing && !KeysChoosing())
+    {
+        s.buttons |= g_mouseButtons;
     }
     s.leftX = Clamp(s.leftX + g_mouseStickX);
     s.leftY = Clamp(s.leftY + g_mouseStickY);
@@ -1752,6 +1757,13 @@ void d3_pad_tap(int button, int milliseconds)
     }
     pthread_mutex_lock(&g_lock);
     g_tapUntil[button] = SDL_GetTicks() + static_cast<Uint32>(milliseconds) | 1;
+    pthread_mutex_unlock(&g_lock);
+}
+
+void d3_mouse_buttons(uint64_t buttons)
+{
+    pthread_mutex_lock(&g_lock);
+    g_mouseButtons = buttons;
     pthread_mutex_unlock(&g_lock);
 }
 
