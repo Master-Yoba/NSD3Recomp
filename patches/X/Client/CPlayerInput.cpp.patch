@@ -194,3 +194,26 @@ BOOL CPlayerCanUsePowerOnTarget(
     {
         if (tInput.eInputMsg == INPUTMSG_CONTROLLERBUTTONUP)
 @@ end
+
+# A held beam can retain the console's first actor lock even as the PC pointer
+# moves. Resolve its point on each use, respecting the power's targeting plane.
+@@ patch mod
+@@ find
+    tTargetLock.Set(tClick.snoOriginalPower, tClick.snoPower, tClick.tTarget, tClick.idACDItemToUse, FALSE);
+@@ replace
+    tTargetLock.Set(tClick.snoOriginalPower, tClick.snoPower, tClick.tTarget, tClick.idACDItemToUse, FALSE);
+    bool D3ModMouseChannelPoint(int, IVector2D &);
+    IVector2D point;
+    if (tClick.snoPower == tClick.snoOriginalPower && D3ModMouseChannelPoint(ptPlayer->nControllerIndex, point) &&
+        PowerIsChannelled(tACDPlayer, AutoPowerDefinitionR(tClick.snoPower)) &&
+        !PowerRequiresActorTarget(tACDPlayer, AutoPowerDefinitionR(tClick.snoPower)) &&
+        !PowerCastTargetNecroCorpsesOnly(tACDPlayer, AutoPowerDefinitionR(tClick.snoPower)))
+    {
+        Target aimed;
+        CPlayerUtilGetTarget(ptPlayer, RACTORID_INVALID, point, tClick.snoPower, aimed, NULL);
+        if (!aimed.IsNone() && !aimed.IsInvalidForSource(&tACDPlayer))
+        {
+            tTargetLock.tTarget = aimed;
+        }
+    }
+@@ end

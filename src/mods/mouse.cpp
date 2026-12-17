@@ -82,6 +82,9 @@ struct d3_mouse_event {
 int d3_mouse_take(struct d3_mouse_event * out, int max);
 void d3_pad_tap(int button, int milliseconds);
 void d3_mouse_stick(int x, int y);
+void d3_mouse_buttons(uint64_t buttons);
+int d3_overlay_is_open(void);
+int d3_input_last_keyboard(void);
 // src/gfx/metal/nvn_metal.mm; absent from builds without the Metal renderer.
 __attribute__((weak)) void d3_present_size(int * width, int * height);
 }
@@ -1004,7 +1007,7 @@ void TiltToward(const ActorCommonData & tHero, const Vector2D & vecTo)
 }
 
 // One update of a held "attack" button. Returns true when it walks (the stick is tilted).
-bool Attack(bool bPressed)
+bool Attack(bool bPressed, uint64_t & buttons)
 {
     Player * ptPlayer = PlayerGetFirstInGame();
     ActorCommonData * ptHero = ptPlayer ? ACDTryToGet(ptPlayer->idPlayerACD) : NULL;
@@ -1063,7 +1066,10 @@ bool Attack(bool bPressed)
     {
         // Face it and use the primary skill; the game's targeting takes the enemy that way.
         TiltToward(*ptHero, vecTarget);
-        d3_pad_tap(nPrimary >= 0 ? nPrimary : D3_PAD_A, kTapMilliseconds);
+        if (nPrimary >= 0)
+        {
+            buttons |= 1ull << nPrimary;
+        }
         return true;
     }
     // A person, object or item: walk there, then use it with A (talk, open, pick up).
@@ -1179,6 +1185,15 @@ bool AdvanceConversation()
 }
 
 }  // namespace
+
+// Use the same game pixel coordinates as the PC picker. UpdateAim has
+// already checked the current screen, player and ground under the pointer.
+bool D3ModMouseChannelPoint(int controller, IVector2D & point)
+{
+    if (!gbAim || controller != gnAimController || !d3_input_last_keyboard()) return false;
+    point = gPoint;
+    return true;
+}
 
 // For ControllerUtils.cpp's patch (PC-style controls): the world direction from the hero of the
 // player on controller nControllerIndex toward the ground under the pointer, so skills fired with
@@ -1436,8 +1451,15 @@ void D3ModMouseUpdate()
         }
         d3_pad_tap(D3_PAD_A, kTapMilliseconds);
     }
-    if (!MouseOn())
+    if (!MouseOn() || d3_overlay_is_open())
     {
+        d3_mouse_event discard[64];
+        while (d3_mouse_take(discard, 64)) {}
+        memset(gHeld, 0, sizeof gHeld);
+        geGo = GO_NONE;
+        d3_mouse_buttons(0);
+        if (gWalking) d3_mouse_stick(0, 0);
+        gWalking = false;
         gbAim = false;
         return;
     }
@@ -1574,25 +1596,25 @@ void D3ModMouseUpdate()
         }
     }
 
-    if (AnyHeld() && (!UIReady() || !InWorld()))
+    if (!UIReady() || !InWorld())
     {
         memset(gHeld, 0, sizeof gHeld);
-    }
-    if (arPressed[D3_MOUSE_RIGHT] && BindOf(D3_MOUSE_RIGHT) == BIND_SKILL6)
-    {
-        D3ModMouseSkillPressed();
-    }
-    if (!UIReady() || !InWorld() || D3ModMouseCasting())
-    {
+        memset(arPressed, 0, sizeof arPressed);
         geGo = GO_NONE;
     }
+    for (int m = 0; m < kMouseButtons; ++m)
+    {
+        if (arPressed[m] && BindOf(m) == BIND_SKILL6) D3ModMouseSkillPressed();
+    }
+    if (D3ModMouseCasting()) geGo = GO_NONE;
+
+    // Down and up can arrive in one update. Sample the press once in that
+    // case. Otherwise release on the actual up, even for a channel.
+    uint64_t buttons = 0;
     bool bWalk = false, bSteered = false;
     for (int m = 0; m < kMouseButtons; m++)
     {
-        if (!gHeld[m])
-        {
-            continue;
-        }
+        if (!gHeld[m] && !arPressed[m]) continue;
         const int nPad = BindOf(m);
         if (nPad == BIND_WALK)
         {
@@ -1600,21 +1622,15 @@ void D3ModMouseUpdate()
         }
         else if (nPad == BIND_ATTACK)
         {
-            bSteered = Attack(arPressed[m]) || bSteered;
+            bSteered = Attack(arPressed[m], buttons) || bSteered;
         }
-        else if (nPad == BIND_SKILL6)
+        else
         {
-            const int nSkill6 = D3ModPcMousePad(true);
-            if (nSkill6 >= 0)
-            {
-                d3_pad_tap(nSkill6, kTapMilliseconds);
-            }
-        }
-        else if (nPad >= 0)
-        {
-            d3_pad_tap(nPad, kTapMilliseconds);  // renewed every update while held
+            const int pad = nPad == BIND_SKILL6 ? D3ModPcMousePad(true) : nPad;
+            if (pad >= 0) buttons |= 1ull << pad;
         }
     }
+    d3_mouse_buttons(buttons);
     if (!AnyHeld())
     {
         bSteered = GoOn();
