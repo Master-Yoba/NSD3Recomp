@@ -64,6 +64,10 @@ if(D3_OVERLAY AND _d3_overlay_renderer)
         message(FATAL_ERROR "No Dear ImGui source in ${_imgui} (it needs imgui.h)")
     endif()
     set(_imgui_sources "${_imgui}/imgui.cpp" "${_imgui}/imgui_draw.cpp" "${_imgui}/imgui_tables.cpp" "${_imgui}/imgui_widgets.cpp")
+    add_executable(d3_script_hud_test EXCLUDE_FROM_ALL tools/test_script_hud.cpp src/host/script_hud.cpp ${_imgui_sources})
+    target_include_directories(d3_script_hud_test PRIVATE src "${_imgui}")
+    target_compile_features(d3_script_hud_test PRIVATE cxx_std_17)
+    target_compile_definitions(d3_script_hud_test PRIVATE IMGUI_DISABLE_OBSOLETE_FUNCTIONS IMGUI_DISABLE_TIME_FUNCTIONS)
     if(_d3_overlay_renderer STREQUAL "metal")
         list(APPEND _imgui_sources "${_imgui}/backends/imgui_impl_metal.mm")
         set_source_files_properties("${_imgui}/backends/imgui_impl_metal.mm" PROPERTIES COMPILE_OPTIONS -fobjc-arc)
@@ -73,7 +77,11 @@ if(D3_OVERLAY AND _d3_overlay_renderer)
         set_source_files_properties("${_imgui}/backends/imgui_impl_vulkan.cpp" PROPERTIES
             COMPILE_DEFINITIONS IMGUI_IMPL_VULKAN_NO_PROTOTYPES INCLUDE_DIRECTORIES "${D3_VULKAN_INCLUDE}")
     endif()
-    target_sources(d3_platform PRIVATE ${_imgui_sources} src/host/overlay.cpp src/host/overlay_menu.cpp src/host/overlay_loot.cpp src/host/overlay_stats.cpp)
+    target_sources(d3_platform PRIVATE ${_imgui_sources} src/host/overlay.cpp src/host/overlay_menu.cpp src/host/overlay_loot.cpp src/host/overlay_stats.cpp src/host/script_hud.cpp)
+    set(_script_hud_sources src/mods/controller_icons.cpp src/mods/scripts.cpp
+        "${CMAKE_BINARY_DIR}/generated/mods/X/Client/UserInterface/Console/UIConsoleHUD.cpp")
+    set_property(SOURCE ${_script_hud_sources} APPEND PROPERTY COMPILE_DEFINITIONS D3_SCRIPT_HUD)
+    set_property(SOURCE ${_script_hud_sources} APPEND PROPERTY INCLUDE_DIRECTORIES "${PROJECT_SOURCE_DIR}/src")
     target_include_directories(d3_platform PRIVATE "${_imgui}" "${_imgui}/backends")
     # IMGUI_DISABLE_TIME_FUNCTIONS: ImGui defines its own localtime_r on Windows, which src/compat/win32/d3_posix.h
     # already has; it only stamps debug logs with it.

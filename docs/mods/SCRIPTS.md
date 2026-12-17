@@ -35,6 +35,7 @@ They are in this repository's [`docs/scripts/`](../scripts/) too.
 
 | Script | What it does |
 |---|---|
+| [`action_bar.lua`](../scripts/action_bar.lua) | A movable action bar with life and resource globes, bindings and cooldowns |
 | [`welcome.lua`](../scripts/welcome.lua) | Says hello as a game starts, with the hero's level and world |
 | [`gold_per_kill.lua`](../scripts/gold_per_kill.lua) | Extra gold for each kill, more for elites and bosses and on higher difficulties |
 | [`kill_streak.lua`](../scripts/kill_streak.lua) | Kills close together build a streak; 10, 25, 50 and 100 give bonus experience |
@@ -54,6 +55,7 @@ description on the Scripts page. The file runs once as it loads; after that the 
 | `OnGameStart()` / `OnGameEnd()` | A game began (heroes are in it) / ended. A script loaded during a game gets `OnGameStart` at once |
 | `OnHeroJoin(hero)` / `OnHeroLeave(hero)` | A hero came into the game (the first one too) / left |
 | `OnUpdate(seconds)` | Every server update (60 a second), with the seconds since the last |
+| `OnHUDUpdate()` | Describe a [HUD panel](#hud-panels) each update in solo play on desktop overlay builds |
 | `OnSecond()` | Once a second |
 | `OnKill(monster, killer)` | A monster died. `monster` is a table: `id`, `name` (its actor's name), `elite` (true for champions, rares, uniques and bosses), `rarity` (`"normal"`, `"champion"`, `"rare"`, `"minion"`, `"unique"`, `"boss"`), `level`, `x`, `y`, `z`. `killer` is whoever controls what killed it (the hero for their pets and followers), or nil |
 | `OnLevelUp(hero, level)` | A hero gained a level (once for a jump of several, with the new level) |
@@ -106,6 +108,48 @@ Scripts also have Lua's `string`, `table`, `math` and `coroutine` libraries. Eac
 own variables between calls, but they start afresh when the file is loaded again or the game
 restarts. A script added while the F10 menu is open shows on its Scripts page once the menu is
 opened again; the pause menu's rows take effect when you go back to the game.
+
+## HUD panels
+
+Copy [action_bar.lua](../scripts/action_bar.lua) to `scripts/` and enter a solo game.
+For the PC bindings, enable **PC-style Controls and HUD** under Keyboard and Mouse.
+To hide the original HUD, **No HUD** under Gameplay also hides the minimap and objectives.
+For a single run use `--set pc_controls=1 --set qol=NoHUD`. The latter replaces the other
+quality-of-life settings for that run.
+
+Drag a globe or the frame to move the bar. Click a ready skill, drag it into the world
+and release to aim, or hold a channelled skill and move the pointer to steer.
+The game checks the current assignment and cooldown before accepting the press.
+The sweep uses the game's cooldown start and end ticks. Numbers show seconds remaining.
+
+Each script can describe one panel per update. The overlay draws the last complete
+layout from each of up to 16 scripts. These calls are only valid inside `OnHUDUpdate`.
+
+| Call | Result |
+| --- | --- |
+| `d3.ui.action_bar()` | Start with this call to draw the globes and frame for up to six skills. |
+| `d3.ui.skill(n)` | Draw a native button for Skill 1 through 6 as numbered in Controls. The PC order is 2, 3, 4, 5, 1, 6. |
+| `d3.ui.bar(label, current, maximum, rgb)` | Draw a meter with a positive maximum and an RGB integer in a plain panel. |
+
+Omit `action_bar()` for a plain panel with up to 32 meters or skills. For example,
+this script uses the existing hero API to show life.
+
+```lua
+function OnHUDUpdate()
+    local hero = d3.heroes()[1]
+    if hero then
+        local life, maximum = d3.health(hero)
+        if maximum and maximum > 0 then
+            d3.ui.bar("Life", life, maximum, 0xAA2233)
+        end
+    end
+end
+```
+
+HUD calls only describe widgets. They expose no input or cast function. The rest of
+the script has the usual mod API, including functions that change heroes and saves.
+Use scripts you trust. Lua stays on the server thread. The client supplies the local
+skill icons and timers, and the overlay draws from copied data.
 
 ## Safety and errors
 

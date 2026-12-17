@@ -5,6 +5,7 @@
 // ImGui is used from the render thread only: the window's input arrives on the main thread,
 // so it is queued here and handed to ImGui at the start of each frame.
 #include "host/overlay.h"
+#include "script_hud.h"
 #include "host/window.h"
 
 #include "imgui.h"
@@ -212,14 +213,15 @@ extern "C" void d3_overlay_toast(const char * text, float seconds)
     }
 }
 
-extern "C" int d3_overlay_has_toasts(void)
+extern "C" int d3_overlay_has_content(void)
 {
-    return ToastsLeft() ? 1 : 0;
+    return ScriptHUD::Visible() || ToastsLeft();
 }
 
 extern "C" void d3_overlay_toggle(void)
 {
     const bool open = !g_open.load();
+    ScriptHUD::Cancel();
     g_open.store(open);
     fprintf(stderr, "overlay: %s\n", open ? "opened" : "closed");
 }
@@ -306,20 +308,21 @@ extern "C" int d3_overlay_text(const char * utf8)
 
 extern "C" int d3_overlay_mouse_move(float x, float y)
 {
-    if (!d3_overlay_is_open())
+    if (!d3_overlay_is_open() && !ScriptHUD::Visible())
     {
         return 0;
     }
     Push({Event::MOVE, 0, 0, x, y, {}});
-    return 1;
+    return d3_overlay_is_open() || ScriptHUD::Hit(x, y);
 }
 
 extern "C" int d3_overlay_mouse_button(int button, int down)
 {
-    if (!d3_overlay_is_open())
+    if (!d3_overlay_is_open() && !ScriptHUD::Visible())
     {
         return 0;
     }
+    if (!down && button == D3_OVERLAY_MOUSE_LEFT) ScriptHUD::Release();
     Push({Event::BUTTON, button, down, 0, 0, {}});
     return 1;
 }
@@ -367,7 +370,8 @@ extern "C" void d3_overlay_context(void)
 extern "C" int d3_overlay_frame(int width, int height)
 {
     const bool menuOpen = d3_overlay_is_open() && width > 0 && height > 0;
-    if (!menuOpen)
+    const bool hud = !menuOpen && width > 0 && height > 0 && ScriptHUD::Visible();
+    if (!menuOpen && !hud)
     {
         // Closed: forget what was queued, and let go of held keys so none stick on reopening.
         std::lock_guard<std::mutex> lock(g_mutex);
@@ -378,8 +382,8 @@ extern "C" int d3_overlay_frame(int width, int height)
             ImGui::GetIO().ClearInputMouse();
         }
     }
-    // With the menu closed, a frame is built only for messages (d3_overlay_toast).
-    if (!menuOpen && (width <= 0 || height <= 0 || d3_overlay_is_open() || !ToastsLeft()))
+
+    if (!menuOpen && !hud && (width <= 0 || height <= 0 || d3_overlay_is_open() || !ToastsLeft()))
     {
         return 0;
     }
@@ -404,7 +408,7 @@ extern "C" int d3_overlay_frame(int width, int height)
         s_scale = scale;
     }
 
-    if (menuOpen)
+    if (menuOpen || hud)
     {
         std::lock_guard<std::mutex> lock(g_mutex);
         for (const Event & e : g_events)
@@ -435,7 +439,7 @@ extern "C" int d3_overlay_frame(int width, int height)
             }
         }
         g_events.clear();
-        PadToImGui(io, g_padButtons, g_padSticks, g_padConnected);
+        if (menuOpen) PadToImGui(io, g_padButtons, g_padSticks, g_padConnected);
     }
 
     // Escape, or B on a controller, closes the menu when there was nothing to cancel first (no
@@ -451,6 +455,7 @@ extern "C" int d3_overlay_frame(int width, int height)
             open = false;
         }
     }
+    if (hud) ScriptHUD::Draw();
     ToastsLeft();
     DrawToasts(static_cast<float>(width), static_cast<float>(height));
     ImGui::Render();

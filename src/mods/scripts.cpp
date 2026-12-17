@@ -38,6 +38,8 @@
 #include "X/Server/LuaScript/ScriptUtil.h"
 #include "X/Sigma/MemoryPools.h"
 #include "scripts.h"
+#include "../host/script_hud.h"
+#include <cmath>
 
 #include "Contrib/Contrib/lua/src/lua.h"
 #include "Contrib/Contrib/lua/src/lauxlib.h"
@@ -717,6 +719,49 @@ int l_difficulty(lua_State * L)
     return 1;
 }
 
+// Only populated while the server is in OnHUDUpdate. Do all checks before
+// constructing a widget, as a Lua error can longjmp out of this function.
+ScriptHUD::Panel * gPanel;
+
+int l_action_bar(lua_State * L)
+{
+    if (!gPanel || gPanel->actionBar || !gPanel->widgets.empty())
+        return luaL_error(L, "action_bar must start an OnHUDUpdate layout");
+    gPanel->actionBar = true;
+    return 0;
+}
+
+int l_skill(lua_State * L)
+{
+    if (!gPanel || gPanel->widgets.size() >= (gPanel->actionBar ? 6u : 32u))
+        return luaL_error(L, "skill outside OnHUDUpdate or panel full");
+    double n = luaL_checknumber(L, 1);
+    if (!(n >= 1 && n <= 6 && std::floor(n) == n))
+        return luaL_error(L, "expected a skill number from 1 to 6");
+    ScriptHUD::Widget widget = {};
+    widget.slot = int(n);
+    gPanel->widgets.push_back(widget);
+    return 0;
+}
+
+int l_bar(lua_State * L)
+{
+    if (!gPanel || gPanel->actionBar || gPanel->widgets.size() >= 32)
+        return luaL_error(L, "bar needs space in a plain OnHUDUpdate panel");
+    const char * label = luaL_checkstring(L, 1);
+    float value = luaL_checknumber(L, 2), maximum = luaL_checknumber(L, 3);
+    double rgb = luaL_checknumber(L, 4);
+    if (!std::isfinite(value) || !std::isfinite(maximum) || !(maximum > 0) || !(rgb >= 0 && rgb <= 0xffffff))
+        return luaL_error(L, "invalid meter values");
+    ScriptHUD::Widget widget = {};
+    snprintf(widget.label, sizeof widget.label, "%s", label);
+    widget.value = value;
+    widget.maximum = maximum;
+    widget.color = int(rgb);
+    gPanel->widgets.push_back(widget);
+    return 0;
+}
+
 const luaL_Reg kFunctions[] = {
     {"heroes", l_heroes},           {"hero", l_hero},
     {"exists", l_exists},           {"is_hero", l_is_hero},
@@ -829,6 +874,14 @@ void Load(Script & t)
         lua_pushcfunction(L, p->func);
         lua_setfield(L, -2, p->name);
     }
+    lua_newtable(L);
+    lua_pushcfunction(L, l_action_bar);
+    lua_setfield(L, -2, "action_bar");
+    lua_pushcfunction(L, l_skill);
+    lua_setfield(L, -2, "skill");
+    lua_pushcfunction(L, l_bar);
+    lua_setfield(L, -2, "bar");
+    lua_setfield(L, -2, "ui");
     lua_pushstring(L, t.sName.c_str());
     lua_setfield(L, -2, "script");
     lua_setfield(L, LUA_GLOBALSINDEX, "d3");
@@ -1164,6 +1217,26 @@ void D3ModScriptsUpdate()
         gKills.clear();
         Each("OnGameEnd");
     }
+#ifdef D3_SCRIPT_HUD
+    // Never share a Lua state with the renderer or publish a partial layout.
+    std::vector<ScriptHUD::Panel> panels;
+    if (gInGame && PlayerGetNumPlayers() == 1)
+    {
+        for (Script * script : gScripts)
+        {
+            if (!script->L || !PushEvent(*script, "OnHUDUpdate")) continue;
+            ScriptHUD::Panel panel;
+            panel.name = script->sName;
+            gPanel = &panel;
+            bool ok = Call(*script, 0, "OnHUDUpdate");
+            gPanel = NULL;
+            if (!ok) WriteStatus();
+            else if ((panel.actionBar || !panel.widgets.empty()) && panels.size() < 16)
+                panels.push_back(std::move(panel));
+        }
+    }
+    ScriptHUD::Layout(std::move(panels));
+#endif
     if (!gInGame)
     {
         return;
