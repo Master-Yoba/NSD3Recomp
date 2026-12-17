@@ -272,8 +272,10 @@ corruption and the developer keys.
     the stash is kept in is fixed when the game is built, and this build makes it 100 tabs
     high (the PC's is 13). The stash never shrinks. Items past tab 13 need this build or a
     later one: an older release, whose grid ends at 13 tabs, would drop them when loading.
-    Saves get bigger with every item stored, and a very full stash takes longer to save.
-  - **One stash for seasonal and non-seasonal** (setting `stash_shared`; issue #462; takes
+    A game holds 11,776 things at once (items, monsters, objects), everyone's stash included:
+    one full stash fits, but two players with very full ones in one game may not. Saves get
+    bigger with every item stored (about 700 KB with 7,000). A LAN game with PS4s shows 13 tabs.
+  - **Shared seasonal stash** (setting `stash_shared`; issue #462; takes
     effect at the next start): seasonal heroes open the non-seasonal stash (normal with
     normal, hardcore with hardcore), so both sides share one. On the main menu the seasonal
     stash's items move into its free squares, with their gems, and both sides get the larger

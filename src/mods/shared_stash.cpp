@@ -22,6 +22,7 @@
 #include "X/Common/Protobuf/Items.pb.h"
 #include "X/Common/Protobuf/AttributeSerializer.pb.h"
 #include "X/Client/Console/GamerProfile.h"
+#include "X/Client/Console/Online.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -136,6 +137,7 @@ int sMerge(D3::Account::AccountPartition & tTo, D3::Account::AccountPartition & 
     D3::Items::ItemList tKeep;
     std::vector<int> arMoved;  // indexes into tFrom of the stash items moved
     int nMoved = 0;
+    bool abFull[3] = {};  // by height: no room for such an item, so don't look again (this runs every frame)
     for (int i = 0; i < tFrom.items().items_size(); i++)
     {
         const D3::Items::SavedItem & tItem = tFrom.items().items(i);
@@ -145,7 +147,7 @@ int sMerge(D3::Account::AccountPartition & tTo, D3::Account::AccountPartition & 
         }
         const int nTall = ItemIsLargeSlotItem(tItem.generator().gb_handle().gbid()) ? 2 : 1;
         int nFound = -1;
-        for (int nAt = 0; nAt < (int)arUsed.size() && nFound < 0; nAt++)
+        for (int nAt = 0; !abFull[nTall] && nAt < (int)arUsed.size() && nFound < 0; nAt++)
         {
             const int y = nAt / kStashWidth;
             if (arUsed[nAt] || (nTall == 2 && ((y + 1) % kPageHeight == 0 || y + 1 >= nRows || arUsed[nAt + kStashWidth])))
@@ -156,6 +158,7 @@ int sMerge(D3::Account::AccountPartition & tTo, D3::Account::AccountPartition & 
         }
         if (nFound < 0)
         {
+            abFull[nTall] = true;
             ++*pnLeft;
             continue;
         }
@@ -239,7 +242,7 @@ void D3ModSharedStashMerge()
             nMovedAll += sMerge(*ptTo, *ptFrom, &nLeft);
             nLeftAll += nLeft;
         }
-        static int s_anLeftSaid[4] = {-1, -1, -1, -1};
+        static int s_anLeftSaid[4];
         if (nMovedAll == 0 && nLeftAll == s_anLeftSaid[nUser])
         {
             continue;
@@ -248,6 +251,13 @@ void D3ModSharedStashMerge()
         if (nMovedAll > 0)
         {
             ::Console::GamerProfile::Save(nUser, ::Console::GamerProfile::SaveCallback());
+            // The party keeps the copy of the account that the hero joins a game with, made when
+            // the hero was chosen. Left as it was, the hero would join with the stash from before
+            // the move, and that game's save would then write it back over the moved items.
+            if (::Console::Online::PartyIsInParty(nUser))
+            {
+                ::Console::Online::PartyUpdatePlayerHero(nUser);
+            }
         }
         char szText[160];
         if (nLeftAll > 0)

@@ -65,3 +65,13 @@ static D3::Account::AccountPartition & sGetAccountPartitionForHero(
 
         *tD3ModStashPartition.mutable_items()->mutable_items(), uSlotsToSave, true);
 @@ end
+
+# Bigger stash (issue #451): with PS4s on the LAN the host sends a stash of more than 13 tabs
+# as 13 (AttributeCompressor.cpp.patch). A stash that seems to have shrunk stops the hero from
+# being saved, so the size the account already has is put back first.
+@@ patch mod
+@@ find
+int32 nNew = ptACDPlayer->AttributesGetInt(FastAttribKey(ATTRIBUTE_SHARED_STASH_SLOTS)); if (nNew < nExisting) { return FALSE; } }
+@@ replace
+int32 nNew = ptACDPlayer->AttributesGetInt(FastAttribKey(ATTRIBUTE_SHARED_STASH_SLOTS)); if (nNew == 910 && nExisting > 910) { ptACDPlayer->AttributesSetInt(FastAttribKey(ATTRIBUTE_SHARED_STASH_SLOTS), nExisting); nNew = nExisting; } if (nNew < nExisting) { return FALSE; } }
+@@ end
