@@ -118,7 +118,8 @@ opened again; the pause menu's rows take effect when you go back to the game.
 
 ## HUD panels
 
-Copy [action_bar.lua](../scripts/action_bar.lua) to `scripts/` and enter a solo game.
+Copy [action_bar.lua](../scripts/action_bar.lua) to `scripts/`, tick it on the F10 **Scripts (beta)**
+page and enter a solo game.
 For the PC bindings, enable **PC-style Controls and HUD** under Keyboard and Mouse.
 To hide the original HUD, **No HUD** under Gameplay also hides the minimap and objectives.
 For a single run use `--set pc_controls=1 --set qol=NoHUD`. The latter replaces the other
