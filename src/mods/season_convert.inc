@@ -23,6 +23,10 @@ namespace Console { namespace GamerProfile {
 BOOL IsAccountLoaded(int32 nUserIdx);                                                // GamerProfileNX64.cpp
 void SetHero(int32 nUserIdx, const D3::Hero::SavedDefinition & tSavedDefinition);    // GamerProfileNX64.cpp
 } }
+namespace Console { namespace UIOnlineActions {
+void SetGameParamsForHero(const D3::Account::SavedDefinition & tAccount, const D3::Hero::SavedDefinition & tHero, Online::GameParams & tParams);  // OnlineActions.cpp
+} }
+namespace UIMainMenu { namespace Console { void sCheckForSeasonalHero(int32 nControllerIndex); } }  // below, in UIConsoleMainMenu.cpp
 
 static void sD3ModSeasonConvertSay(const char * szText)
 {
@@ -83,6 +87,19 @@ void D3ModSeasonConvertUpdate()
     ::Console::GamerProfile::SetHero(nUser, tHero);  // the loaded hero and the hero list's entry
     ::Console::GamerProfile::Save(nUser, ::Console::GamerProfile::SaveCallback());
     ::Console::Online::PartyUpdatePlayerHero(nUser);
+    // The party's next game is seasonal or not by its own settings, taken from the hero when one
+    // is chosen (UIConsoleHeroSelect.cpp); left as they were, Continue refuses the changed hero.
+    ::Console::Online::GameParams tGameParams;
+    if (::Console::Online::PartyIsInParty() && ::Console::Online::PartyIsHost() && ::Console::Online::PartyGetGameParams(tGameParams))
+    {
+        ::Console::UIOnlineActions::SetGameParamsForHero(::Console::GamerProfile::GetAccount(nUser), tHero, tGameParams);
+        ::Console::Online::PartySetGameParams(tGameParams);
+    }
+    // "Create Seasonal Hero" shows only without one: look through the heroes again.
+    if (::Console::Online::IsSeasonsInitialized() && OnlineService::GetSeasonState() == OnlineService::SEASON_STATE_ACTIVE)
+    {
+        ::UIMainMenu::Console::sCheckForSeasonalHero(nUser);
+    }
     snprintf(szText, sizeof szText, "%s is now %s (season %u -> %u)", tHero.digest().hero_name().c_str(),
              bToSeasonal ? "seasonal" : "non-seasonal", uWas, uTo);
     sD3ModSeasonConvertSay(szText);

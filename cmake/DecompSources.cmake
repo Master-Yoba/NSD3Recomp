@@ -1607,11 +1607,13 @@ d3_patch_source("X/Common/Items.cpp"
 # theirs as before. Drops don't roll sockets on the new types: the gift is the way to add one.
 # A gem in one of the new slots gives the effect its table lists for the slot's item type, or
 # none (the AnySocket wrappers above keep that from stopping the game). Turned off, a socket
-# already added stays.
+# already added stays: an item keeps only the mark that a gift was used, and its sockets are
+# counted from the type's most again each time it loads, so that number is one whatever the
+# setting, and only the gift asks for the setting.
 # Kind: mod.
 d3_patch_source("X/Common/Items.cpp"
     --replace "            return ptItemTypeDef->nMaxSockets$<SEMICOLON>"
-              "            { int32 nD3ModMax = ptItemTypeDef->nMaxSockets$<SEMICOLON> if (nD3ModMax == 0 && d3_mod_on(\"sockets_everywhere\") && (ACDInventoryItemAllowedInThisSlotType(gbidItem, SLOT_PLAYER_SHOULDERS) || ACDInventoryItemAllowedInThisSlotType(gbidItem, SLOT_PLAYER_HANDS) || ACDInventoryItemAllowedInThisSlotType(gbidItem, SLOT_PLAYER_BRACERS) || ACDInventoryItemAllowedInThisSlotType(gbidItem, SLOT_PLAYER_WAIST) || ACDInventoryItemAllowedInThisSlotType(gbidItem, SLOT_PLAYER_FEET) || ACDInventoryItemAllowedInThisSlotType(gbidItem, SLOT_PLAYER_RIGHT_HAND))) nD3ModMax = 1$<SEMICOLON> return nD3ModMax$<SEMICOLON> }"
+              "            { int32 nD3ModMax = ptItemTypeDef->nMaxSockets$<SEMICOLON> if (nD3ModMax == 0 && (ACDInventoryItemAllowedInThisSlotType(gbidItem, SLOT_PLAYER_SHOULDERS) || ACDInventoryItemAllowedInThisSlotType(gbidItem, SLOT_PLAYER_HANDS) || ACDInventoryItemAllowedInThisSlotType(gbidItem, SLOT_PLAYER_BRACERS) || ACDInventoryItemAllowedInThisSlotType(gbidItem, SLOT_PLAYER_WAIST) || ACDInventoryItemAllowedInThisSlotType(gbidItem, SLOT_PLAYER_FEET) || ACDInventoryItemAllowedInThisSlotType(gbidItem, SLOT_PLAYER_RIGHT_HAND))) nD3ModMax = 1$<SEMICOLON> return nD3ModMax$<SEMICOLON> }"
     --replace "        if (!ACDInventoryItemAllowedInThisSlotType(tACDItemTarget.hGB.gbid, SLOT_PLAYER_LEFT_HAND))"
               "        if (!ACDInventoryItemAllowedInThisSlotType(tACDItemTarget.hGB.gbid, SLOT_PLAYER_LEFT_HAND) && !d3_mod_on(\"sockets_everywhere\"))")
 list(APPEND D3_DECOMP_SOURCES "${PROJECT_SOURCE_DIR}/src/mods/quiet_start.cpp")
