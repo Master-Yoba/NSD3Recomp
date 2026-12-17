@@ -6,7 +6,8 @@
 # sUpdateCachedStickInfo), so a skill key fired the skill that way. With the mod on, the stick let
 # go and the pointer over the world, the direction is from the hero toward the pointer
 # (src/mods/mouse.cpp's D3ModMouseAimDirection): the auto-targeting cone, ground targets and the
-# hero's facing then follow the pointer. A tilted stick (walking) keeps its own direction.
+# hero's facing then follow the pointer. A tilted stick (walking) keeps its own direction,
+# except when a skill is used on the way to a click (D3ModMouseCasting), which ends that walk.
 @@ patch mod
 @@ find
 const Vector2D & GetLStickWorldDirection(int32 nControllerIndex)
@@ -18,7 +19,7 @@ const Vector2D & GetLStickWorldDirection(int32 nControllerIndex)
 {
     static Vector2D s_vD3ModAim;
     if (D3ModMouseAimDirection && D3ModMouseAimDirection(nControllerIndex, s_vD3ModAim.x, s_vD3ModAim.y) &&
-        LStickIsInDeadZone(nControllerIndex, TRUE))
+        (LStickIsInDeadZone(nControllerIndex, TRUE) || D3ModMouseCasting()))
     {
         return s_vD3ModAim;
     }
@@ -32,4 +33,5 @@ const Vector2D & GetLStickWorldDirection(int32 nControllerIndex)
 @@ replace
 #include "ControllerUtils.h"
 bool D3ModMouseAimDirection(int nControllerIndex, float & flX, float & flY) __attribute__((weak));  // src/mods/mouse.cpp
+bool D3ModMouseCasting() __attribute__((weak));  // src/mods/mouse.cpp
 @@ end

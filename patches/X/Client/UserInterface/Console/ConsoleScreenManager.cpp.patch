@@ -184,11 +184,16 @@ int D3ModScreenTabs(int * pnCurrent)
 int D3ModScreenTabs(int * pnCurrent)
 {
 @@ replace
+extern UIID UIWND_CONSOLE_UIRACTOR_ROOT;  // UIIDs.cpp
+
 UIID D3ModTopModalDialog()
 {
     if (gptScreenManagerData == NULL || gptScreenManagerData->m_listModalDialogInfoStack.Count() == 0)
         return GetUIIDNone();
-    return gptScreenManagerData->m_listModalDialogInfoStack.GetTail().m_idModalDialog;
+    // The pause menu and the options keep the hero's figure here, not their own window
+    // (ShowModalDialog's idLightboxOverride): nothing is under them to keep the mouse from.
+    const UIID & idDialog = gptScreenManagerData->m_listModalDialogInfoStack.GetTail().m_idModalDialog;
+    return idDialog == UIWND_CONSOLE_UIRACTOR_ROOT ? GetUIIDNone() : idDialog;
 }
 
 int D3ModScreenTabs(int * pnCurrent)

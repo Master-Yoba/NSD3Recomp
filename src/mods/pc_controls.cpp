@@ -49,6 +49,7 @@ extern "C" int d3_keys_text(int row, char * out, int size);     // src/host/wind
 int D3ModControlsButton(int nController, int nWhat, int nDefault);  // src/mods/controls.cpp
 const char * D3ModMouseBindWord(int nButton);                   // src/mods/mouse.cpp
 bool D3ModIconsHaveMouse();                                     // src/mods/controller_icons.cpp
+void D3ModMouseSkillPressed();                                  // src/mods/mouse.cpp
 namespace UIMap { BOOL IsOpen(); }                              // X/Client/UserInterface/Interface/UIMap.cpp
 namespace Console { namespace Screens {                         // X/Client/UserInterface/Console/ConsoleScreenManager.cpp
 BOOL IsScreenManagerValid(); BOOL IsScreenSetOpen(); BOOL IsModalDialogVisible(); void UpdateButtonLegendText(); } }
@@ -194,6 +195,10 @@ extern "C" int d3_pc_pad(int nAction)
     }
     if (sgbPlaying)
     {
+        if (nAction <= PC_SKILL5)
+        {
+            D3ModMouseSkillPressed();
+        }
         return sgnPads[nAction];
     }
     if (nAction == PC_MENU || (sgbInGame && (nAction == PC_INVENTORY || nAction == PC_MAP)))
@@ -455,6 +460,21 @@ bool D3ModPcLegendInput(int nInput, CRefString & sLabel)
         return true;
     }
     return false;
+}
+
+// For src/mods/mouse.cpp: the pad button a dialog's button names ("[Esc] Cancel", as
+// D3ModPcIconText below writes its picture), or -1.
+int D3ModPcPadOfLabel(const char * szText)
+{
+    for (int nInput = 4; szText && nInput <= 7; nInput++)  // the face buttons
+    {
+        CRefString sLabel;
+        if (D3ModPcLegendInput(nInput, sLabel) && strncmp(szText, sLabel.str(), strlen(sLabel.str())) == 0)
+        {
+            return D3ModPadOfControllerInput(nInput);
+        }
+    }
+    return -1;
 }
 
 namespace {

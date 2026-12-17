@@ -33,6 +33,8 @@
 #include "X/Client/UserInterface/Controls/UIButtonControl.h"
 #include "X/Client/UserInterface/Controls/UIConsoleListboxControl.h"
 #include "X/Client/UserInterface/Controls/UIControlControl.h"
+#include "X/Client/UserInterface/Controls/UIRadioButtonControl.h"
+#include "X/Client/UserInterface/Controls/UIRadioButtonGroupControl.h"
 #include "X/Client/UserInterface/Controls/UIWindowControl.h"
 #include "X/Client/UserInterface/Interface/UIGame.h"
 #include "X/Client/UserInterface/UI.h"
@@ -48,6 +50,7 @@
 #include "X/Common/WorldPlace.h"
 #include "X/Sigma/Math/Ray.h"
 
+#include <atomic>
 #include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -89,6 +92,7 @@ bool D3ModGameScreenOpen();  // src/mods/pc_controls.cpp
 int D3ModScreenTabs(int * pnCurrent);  // ConsoleScreenManager.cpp's patch
 int D3ModLegendInputAt(const IVector2D & ptPixels);  // ConsoleScreenManager.cpp's patch
 int D3ModPadOfControllerInput(int nInput);  // src/mods/pc_controls.cpp
+int D3ModPcPadOfLabel(const char * szText);  // src/mods/pc_controls.cpp
 UIID D3ModTopModalDialog();  // ConsoleScreenManager.cpp's patch
 namespace UIConversation {  // X/Client/UserInterface/Interface/UIConversations.cpp
 BOOL CanCancel(); BOOL IsCancelButtonOnCooldown(); void ConsoleAdvance(const UIID & id, const int32 nControllerIndex); }
@@ -412,7 +416,7 @@ struct ButtonClick : UIButton {
 bool ClickTab(UIButton & tTab)
 {
     LPCSTR szText = tTab.GetText().GetText();
-    if (!szText || !szText[0] || strchr(szText, '{'))
+    if (!szText || !szText[0] || strchr(szText, '{') || D3ModPcPadOfLabel(szText) >= 0)
     {
         return false;
     }
@@ -489,6 +493,20 @@ bool PressButtonAt(const IVector2D & point)
     {
         fprintf(stderr, "mouse: button \"%s\" action %d\n", ptButton->GetText().GetText(), ptButton->GetUIAction());
     }
+    // One of a row to choose from (Change Difficulty's columns): chosen, as the d-pad does.
+    if (ptButton->IsType(UIT_RADIOBUTTON))
+    {
+        UIRadioButton & tRadio = static_cast<UIRadioButton &>(*ptButton);
+        const UIID idGroup = tRadio.GetRadioButtonGroup();
+        if (idGroup != GetUIIDNone() && UI_TestID(idGroup))
+        {
+            if (tRadio.IsEnabled())
+            {
+                UI_GetRadioButtonGroupFromID(idGroup).SetSelection(tRadio.GetValue(), FALSE);
+            }
+            return true;
+        }
+    }
     if (ptButton->GetUIAction() == -1 && ClickTab(*ptButton))
     {
         return true;
@@ -500,7 +518,12 @@ bool PressButtonAt(const IVector2D & point)
         // X, Y), so press it. Otherwise run its click function, as a touch would.
         LPCSTR szText = ptButton->GetText().GetText();
         LPCSTR szIcon = szText ? strstr(szText, "{icon:button") : NULL;
-        if (szIcon && szIcon[12] >= '1' && szIcon[12] <= '4' && (szIcon[13] < '0' || szIcon[13] > '9'))
+        const int nNamed = D3ModPcPadOfLabel(szText);  // "[Enter] Accept" with PC-style controls
+        if (nNamed >= 0)
+        {
+            d3_pad_tap(nNamed, kTapMilliseconds);
+        }
+        else if (szIcon && szIcon[12] >= '1' && szIcon[12] <= '4' && (szIcon[13] < '0' || szIcon[13] > '9'))
         {
             d3_pad_tap(D3_PAD_A + (szIcon[12] - '1'), kTapMilliseconds);
         }
@@ -717,6 +740,12 @@ uint64 NowMs()
     clock_gettime(CLOCK_MONOTONIC, &t);
     return (uint64)t.tv_sec * 1000 + t.tv_nsec / 1000000;
 }
+
+// PC-style controls: until when a skill just used aims at the pointer though the hero was on the
+// way to a click (the stick is still tilted that way for an update or two). Set on the input
+// thread for keys.
+std::atomic<uint64> gnCastUntil{0};
+const uint64 kCastMilliseconds = 200;
 
 // The ground under the pointer, at the hero's height.
 bool SpotAtPointer(const ActorCommonData & tHero, Vector3D & wp)
@@ -1029,6 +1058,22 @@ bool D3ModMouseAimDirection(int nControllerIndex, float & flX, float & flY)
     flX = dx / flLength;
     flY = dy / flLength;
     return true;
+}
+
+// A skill's key or button went down (src/mods/pc_controls.cpp for the keys): it ends the walk to
+// the last click and aims at the pointer, as on the PC.
+void D3ModMouseSkillPressed()
+{
+    if (geGo != GO_NONE)
+    {
+        gnCastUntil = NowMs() + kCastMilliseconds;
+    }
+}
+
+// For the aiming patches: such a skill was just used.
+bool D3ModMouseCasting()
+{
+    return gnCastUntil != 0 && NowMs() < gnCastUntil;
 }
 
 // For ConsoleTargeting.cpp's patch: how far the ground under the pointer is from the hero, for a
@@ -1380,7 +1425,11 @@ void D3ModMouseUpdate()
     {
         memset(gHeld, 0, sizeof gHeld);
     }
-    if (!UIReady() || !InWorld())
+    if (arPressed[D3_MOUSE_RIGHT] && BindOf(D3_MOUSE_RIGHT) == BIND_SKILL6)
+    {
+        D3ModMouseSkillPressed();
+    }
+    if (!UIReady() || !InWorld() || D3ModMouseCasting())
     {
         geGo = GO_NONE;
     }

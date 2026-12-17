@@ -11,6 +11,7 @@
 @@ replace
 #include "ConsoleTargeting.h"
 float D3ModMouseAimDistance(int nControllerIndex) __attribute__((weak));  // src/mods/mouse.cpp
+bool D3ModMouseCasting() __attribute__((weak));  // src/mods/mouse.cpp
 @@ end
 
 @@ patch mod
@@ -19,7 +20,7 @@ float D3ModMouseAimDistance(int nControllerIndex) __attribute__((weak));  // src
         vOffset *= Math::Max(1.0f, flAdjustment);
 @@ replace
         float flAdjustment = ptPlayer->tTargetComponent.GetTargetRangeAdjustment(pdefPower);
-        const float flD3ModAim = D3ModMouseAimDistance && ::Console::ControllerUtils::LStickIsInDeadZone(ptPlayer->nControllerIndex, TRUE)
+        const float flD3ModAim = D3ModMouseAimDistance && (::Console::ControllerUtils::LStickIsInDeadZone(ptPlayer->nControllerIndex, TRUE) || D3ModMouseCasting())
                                      ? D3ModMouseAimDistance(ptPlayer->nControllerIndex) : -1.0f;
         if (flD3ModAim >= 0.0f)
         {
