@@ -1,0 +1,33 @@
+# Patches to the decomp's src/X/Client/Targeting/ConsoleTargeting.cpp (docs/PATCHES.md).
+
+# PC-style controls (issue 116): a skill aimed at the ground (no enemy to take) lands where the
+# pointer is, as on the PC, rather than at the console's fixed distance along the stick. The
+# direction is already the pointer's (ControllerUtils.cpp's patch); the distance is the pointer's,
+# kept between 1 and the power's controller range (TAG_POWER_CONTROLLER_MAX_RANGE, or the
+# console's own distance where that is larger).
+@@ patch mod
+@@ find
+#include "ConsoleTargeting.h"
+@@ replace
+#include "ConsoleTargeting.h"
+float D3ModMouseAimDistance(int nControllerIndex) __attribute__((weak));  // src/mods/mouse.cpp
+bool D3ModMouseCasting() __attribute__((weak));  // src/mods/mouse.cpp
+@@ end
+
+@@ patch mod
+@@ find
+        float flAdjustment = ptPlayer->tTargetComponent.GetTargetRangeAdjustment(pdefPower);
+        vOffset *= Math::Max(1.0f, flAdjustment);
+@@ replace
+        float flAdjustment = ptPlayer->tTargetComponent.GetTargetRangeAdjustment(pdefPower);
+        const float flD3ModAim = D3ModMouseAimDistance && (::Console::ControllerUtils::LStickIsInDeadZone(ptPlayer->nControllerIndex, TRUE) || D3ModMouseCasting())
+                                     ? D3ModMouseAimDistance(ptPlayer->nControllerIndex) : -1.0f;
+        if (flD3ModAim >= 0.0f)
+        {
+            const float flD3ModMax = Math::Max(Math::Max(1.0f, flAdjustment),
+                PowerGetFormulaValue(&tACDPlayer, AutoPowerDefinitionR(pdefPower), TAG_POWER_CONTROLLER_MAX_RANGE, -1, -1, 0));
+            vOffset *= Math::Pin(flD3ModAim, 1.0f, flD3ModMax);
+        }
+        else
+        vOffset *= Math::Max(1.0f, flAdjustment);
+@@ end

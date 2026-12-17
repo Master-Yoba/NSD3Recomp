@@ -1,0 +1,37 @@
+# Patches to the decomp's src/X/Client/Console/ControllerUtils.cpp (docs/PATCHES.md).
+
+# PC-style controls (setting pc_controls, issue 116): on the PC a skill goes where the pointer
+# is, and the hero turns to face it. The console aims with the left stick: with the stick let go
+# its world direction is the way the hero already faces (CPlayerInput.cpp's
+# sUpdateCachedStickInfo), so a skill key fired the skill that way. With the mod on, the stick let
+# go and the pointer over the world, the direction is from the hero toward the pointer
+# (src/mods/mouse.cpp's D3ModMouseAimDirection): the auto-targeting cone, ground targets and the
+# hero's facing then follow the pointer. A tilted stick (walking) keeps its own direction,
+# except when a skill is used on the way to a click (D3ModMouseCasting), which ends that walk.
+@@ patch mod
+@@ find
+const Vector2D & GetLStickWorldDirection(int32 nControllerIndex)
+{
+    return sgtControllerGlobals.arControllers[nControllerIndex].tLStickWorldDir;
+}
+@@ replace
+const Vector2D & GetLStickWorldDirection(int32 nControllerIndex)
+{
+    static Vector2D s_vD3ModAim;
+    if (D3ModMouseAimDirection && D3ModMouseAimDirection(nControllerIndex, s_vD3ModAim.x, s_vD3ModAim.y) &&
+        (LStickIsInDeadZone(nControllerIndex, TRUE) || D3ModMouseCasting()))
+    {
+        return s_vD3ModAim;
+    }
+    return sgtControllerGlobals.arControllers[nControllerIndex].tLStickWorldDir;
+}
+@@ end
+
+@@ patch mod
+@@ find
+#include "ControllerUtils.h"
+@@ replace
+#include "ControllerUtils.h"
+bool D3ModMouseAimDirection(int nControllerIndex, float & flX, float & flY) __attribute__((weak));  // src/mods/mouse.cpp
+bool D3ModMouseCasting() __attribute__((weak));  // src/mods/mouse.cpp
+@@ end

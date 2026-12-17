@@ -6,14 +6,18 @@
 //
 //   keys    1 to 4 use the skills the game's controller screen calls Skill 2 to Skill 5, Q the
 //           potion, T Town Portal, Left Shift target lock, I or C the inventory, Tab or M the map,
-//           and Escape opens the game menu while playing and goes back in menus. The host's
+//           and Escape opens the game menu while playing, skips a conversation and goes back in
+//           menus. The host's
 //           keyboard (src/host/keys.cpp, kPcKeys) asks d3_pc_pad below which pad button each
 //           presses: Mods: Controls can move the potion, portal, lock and skills to other
 //           buttons, and the keys follow.
 //   mouse   left button: walks to the pointer, or, with an enemy under the pointer, turns to it
 //           and uses the primary skill (Skill 1); with a person, object or item under it, walks
 //           there and talks to it, opens it or picks it up. Right button: Skill 6. Clicks on
-//           menus still click them (src/mods/mouse.cpp, binds "attack" and "skill6").
+//           menus still click them (src/mods/mouse.cpp, binds "attack" and "skill6"). In a
+//           conversation a left click goes to the next line. Skills aim at the pointer: with no
+//           enemy to take they go toward it (ground skills land on it) and the hero turns to
+//           face it (ControllerUtils.cpp's and ConsoleTargeting.cpp's patches).
 //   HUD     the skill bar, the potion and the skills screen show the key or mouse button instead
 //           of the controller's: 1 2 3 4, LMB and RMB, Q. The mod is for playing with the
 //           keyboard and mouse, so this stays while it is on, whatever a controller does.
@@ -45,10 +49,13 @@ extern "C" int d3_keys_text(int row, char * out, int size);     // src/host/wind
 int D3ModControlsButton(int nController, int nWhat, int nDefault);  // src/mods/controls.cpp
 const char * D3ModMouseBindWord(int nButton);                   // src/mods/mouse.cpp
 bool D3ModIconsHaveMouse();                                     // src/mods/controller_icons.cpp
+void D3ModMouseSkillPressed();                                  // src/mods/mouse.cpp
 namespace UIMap { BOOL IsOpen(); }                              // X/Client/UserInterface/Interface/UIMap.cpp
 namespace Console { namespace Screens {                         // X/Client/UserInterface/Console/ConsoleScreenManager.cpp
 BOOL IsScreenManagerValid(); BOOL IsScreenSetOpen(); BOOL IsModalDialogVisible(); void UpdateButtonLegendText(); } }
 namespace UINPC { namespace Console { BOOL InteractMenuIsActive(); } }  // UIConsoleNPC.cpp
+namespace UIConversation {                                      // X/Client/UserInterface/Interface/UIConversations.cpp
+BOOL CanCancel(); BOOL IsSkipAllButtonOnCooldown(); void ConsoleCancel(const UIID & id, const int32 nControllerIndex); }
 namespace Controller {                                          // X/Client/Definitions/ControllerSchemeDefinition.cpp
 int32 GetButtonFromSlot(int32 nSlot, const Player * ptPlayer); int32 GetPotionButton(const Player * ptPlayer); }
 
@@ -79,6 +86,8 @@ std::atomic<int> sgnPads[kActions];
 std::atomic<bool> sgbInGame{false};  // a hero is in a game
 std::atomic<bool> sgbPlaying{false};  // ... and no menu or dialog is open
 std::atomic<bool> sgbReady{false};
+std::atomic<bool> sgbTalking{false};  // a conversation's dialog is up (and can be skipped)
+std::atomic<bool> sgbSkipTalk{false};  // Escape asked to skip it, for the UI thread
 
 // The skill bar's slots for Skill 2 to Skill 6 (ControllerSchemeDefinition's SkillSlotBindings,
 // as src/mods/controls.cpp numbers them).
@@ -157,6 +166,15 @@ void D3ModPcControlsUpdate()
     }
     const bool bInGame = PlayerGetFirstInGame() != NULL;
     sgbInGame = bInGame;
+    // A conversation (the dialog with a portrait): Escape skips it, as on the PC and as the
+    // console's skip button (UIConversation::ConsoleCancel; a left click goes to the next line,
+    // src/mods/mouse.cpp).
+    const bool bTalking = bInGame && UIConversation::CanCancel();
+    sgbTalking = bTalking;
+    if (sgbSkipTalk.exchange(false) && bTalking && !UIConversation::IsSkipAllButtonOnCooldown())
+    {
+        UIConversation::ConsoleCancel(GetUIIDNone(), PlayerGetFirstInGame()->nControllerIndex);
+    }
     // The map is a screen of its own, not a menu to the game: Tab and Escape close it.
     sgbPlaying = bInGame && !D3ModGameScreenOpen() && !UIMap::IsOpen() && !GameIsPaused();
 }
@@ -170,8 +188,17 @@ extern "C" int d3_pc_pad(int nAction)
     {
         return -1;
     }
+    if (sgbPlaying && sgbTalking && nAction == PC_MENU)
+    {
+        sgbSkipTalk = true;  // D3ModPcControlsUpdate skips the conversation
+        return -1;
+    }
     if (sgbPlaying)
     {
+        if (nAction <= PC_SKILL5)
+        {
+            D3ModMouseSkillPressed();
+        }
         return sgnPads[nAction];
     }
     if (nAction == PC_MENU || (sgbInGame && (nAction == PC_INVENTORY || nAction == PC_MAP)))
@@ -433,6 +460,21 @@ bool D3ModPcLegendInput(int nInput, CRefString & sLabel)
         return true;
     }
     return false;
+}
+
+// For src/mods/mouse.cpp: the pad button a dialog's button names ("[Esc] Cancel", as
+// D3ModPcIconText below writes its picture), or -1.
+int D3ModPcPadOfLabel(const char * szText)
+{
+    for (int nInput = 4; szText && nInput <= 7; nInput++)  // the face buttons
+    {
+        CRefString sLabel;
+        if (D3ModPcLegendInput(nInput, sLabel) && strncmp(szText, sLabel.str(), strlen(sLabel.str())) == 0)
+        {
+            return D3ModPadOfControllerInput(nInput);
+        }
+    }
+    return -1;
 }
 
 namespace {

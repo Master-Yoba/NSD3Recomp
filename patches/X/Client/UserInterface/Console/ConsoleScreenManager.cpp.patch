@@ -175,3 +175,27 @@ int D3ModLegendInputAt(const IVector2D & ptPixels)
 
 int D3ModScreenTabs(int * pnCurrent)
 @@ end
+
+# Mouse (issue 116): the dialog on top of the modal stack (Change Difficulty over the pause menu,
+# say), so src/mods/mouse.cpp only hovers and clicks inside it. The screen under a dialog keeps
+# its lists active, and the pointer over them gave them the focus back.
+@@ patch mod
+@@ find
+int D3ModScreenTabs(int * pnCurrent)
+{
+@@ replace
+extern UIID UIWND_CONSOLE_UIRACTOR_ROOT;  // UIIDs.cpp
+
+UIID D3ModTopModalDialog()
+{
+    if (gptScreenManagerData == NULL || gptScreenManagerData->m_listModalDialogInfoStack.Count() == 0)
+        return GetUIIDNone();
+    // The pause menu and the options keep the hero's figure here, not their own window
+    // (ShowModalDialog's idLightboxOverride): nothing is under them to keep the mouse from.
+    const UIID & idDialog = gptScreenManagerData->m_listModalDialogInfoStack.GetTail().m_idModalDialog;
+    return idDialog == UIWND_CONSOLE_UIRACTOR_ROOT ? GetUIIDNone() : idDialog;
+}
+
+int D3ModScreenTabs(int * pnCurrent)
+{
+@@ end

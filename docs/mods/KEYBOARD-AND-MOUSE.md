@@ -30,13 +30,17 @@ controller: while it is on, the HUD stays PC-style whatever a controller does.
 - Keys: **1** to **4** use the skills in the Skill 2 to Skill 5 slots, **Q** drinks a potion,
   **T** Town Portal, **Left Shift** target lock, **I** or **C** the inventory, **Tab** or
   **M** the map (M stays the Map Overlay's key while that mod is on), and **Escape** opens the
-  game menu while playing and closes the open screen, vendor window or map otherwise. If
+  game menu while playing, skips a conversation, and closes the open screen, vendor window or
+  map otherwise. Skills aim at the pointer: the hero turns to face it, an enemy near that way is
+  taken first, and a skill aimed at the ground lands on the pointer (as far as the skill
+  reaches). If
   Mods: Controls moves a skill, the potion, portal or lock to another button, the key
   follows. The rows for B, X, Y, L, R, ZL, ZR, Inventory, Pause Menu and the right stick start
   with no key; a key you give one of them wins over the PC key.
 - Mouse (Use the mouse turns on with it): **left button** on an enemy turns to it and uses the
   primary skill; on a person, object or item it walks there and talks, opens or picks up; on
-  the ground it walks there, all the way after a short click. **Right button** uses Skill 6.
+  the ground it walks there, all the way after a short click; in a conversation it goes to the
+  next line. **Right button** uses Skill 6.
   Clicks on open screens click their buttons. The mouse rows' choices `attack` and `skill6`
   are these two.
 - Screens (inventory, artisans, vendors, stash and the others built like them): a click on a
@@ -46,7 +50,8 @@ controller: while it is on, the HUD stays PC-style whatever a controller does.
   (**[Enter]**, **[Esc]**, or a key you gave that button's row; the others keep the
   controller's picture), and a click on a hint does it. Dialogs, pop-ups and other text name
   the keys the same way. On long lists such as the game menu, the mouse wheel scrolls, and a
-  click on the list's scroll arrows moves it a row.
+  click on the list's scroll arrows moves it a row. While a window is open over a screen (such
+  as Change Difficulty over the game menu), the mouse works only that window.
 - HUD: the skill bar shows the skills in the PC's order, 1 2 3 4 then the left and right mouse
   buttons (a small mouse with that button lit), with each key's name
   small on the slot's bottom edge (the console bar sits on the screen's edge, so there is no
