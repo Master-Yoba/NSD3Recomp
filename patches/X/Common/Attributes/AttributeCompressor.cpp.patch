@@ -1,0 +1,40 @@
+# Patches to the decomp's src/X/Common/Attributes/AttributeCompressor.cpp (docs/PATCHES.md).
+
+# Bigger stash past the PC's 13 tabs (issue #451). The host sends each hero's stash size
+# (Shared_Stash_Slots, the only number with the range 0 to 910) in 10 bits and stops the game
+# at anything above 910. The 10 bits also hold 911 to 1023, which the game never sends: those
+# stand for 14 tabs and up, so nothing else in the messages moves. A PS4 doesn't know them, so
+# in a game with PS4s on the LAN a bigger stash is sent as the 13 tabs a PS4 can have.
+@@ patch mod
+@@ find
+BOOL AttributeCompressorBoundedInt::_Encode(XEncoder & tEncoder, NetAttributeKeyValue & tKeyValue) const {
+    if (tEncoder.Used() + m_dwBits > tEncoder.Size()) return FALSE;
+    int32 nValToEncode;
+@@ replace
+extern "C" __attribute__((weak)) int d3_ps4_lan_active(void);
+enum { D3_STASH_MOST = 910, D3_STASH_TAB = 70, D3_STASH_TABS = D3_STASH_MOST / D3_STASH_TAB };
+BOOL AttributeCompressorBoundedInt::_Encode(XEncoder & tEncoder, NetAttributeKeyValue & tKeyValue) const {
+    if (tEncoder.Used() + m_dwBits > tEncoder.Size()) return FALSE;
+    if (m_nMin == 0 && m_nMax == D3_STASH_MOST && tKeyValue.nValue > D3_STASH_MOST)
+    {
+        const int32 nTabsMore = d3_ps4_lan_active && d3_ps4_lan_active() ? 0 : tKeyValue.nValue / D3_STASH_TAB - D3_STASH_TABS;
+        tEncoder.Put(D3_STASH_MOST + (nTabsMore < (1 << m_dwBits) - 1 - D3_STASH_MOST ? nTabsMore : (1 << m_dwBits) - 1 - D3_STASH_MOST), m_dwBits);
+        return TRUE;
+    }
+    int32 nValToEncode;
+@@ end
+
+@@ patch mod
+@@ find
+    nDecodedVal += m_nMin;
+    if (nDecodedVal > m_nMax || nDecodedVal < m_nMin) return XDecoder::RESULT_CORRUPTED;
+@@ replace
+    nDecodedVal += m_nMin;
+    if (m_nMin == 0 && m_nMax == D3_STASH_MOST && nDecodedVal > D3_STASH_MOST)
+    {
+        nDecodedVal = (nDecodedVal - D3_STASH_MOST + D3_STASH_TABS) * D3_STASH_TAB;
+        tKeyValue.nValue = nDecodedVal;
+        return eResult;
+    }
+    if (nDecodedVal > m_nMax || nDecodedVal < m_nMin) return XDecoder::RESULT_CORRUPTED;
+@@ end

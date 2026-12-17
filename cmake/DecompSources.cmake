@@ -460,6 +460,18 @@ d3_patch_source("X/Client/Console/LobbyService.cpp"
     --replace "blz::atomic_bool sbSeasonsInitialized(false)$<SEMICOLON>" "blz::atomic_bool sbSeasonsInitialized(${_season} > 0)$<SEMICOLON>"
     --replace "::execute>(pfnCallback, FALSE))$<SEMICOLON>" "::execute>(pfnCallback, ${_season} > 0 ? TRUE : FALSE))$<SEMICOLON>")
 list(APPEND D3_DECOMP_SOURCES "${PROJECT_SOURCE_DIR}/src/mods/season_cache.cpp")
+# Convert a hero between seasonal and non-seasonal (setting season_convert, issue #463): the
+# main menu acts on the request for the hero it shows (src/mods/season_convert.inc). With one
+# stash for both sides (setting stash_shared, issue #462) the main menu also moves seasonal
+# stash items into the non-seasonal stash (src/mods/shared_stash.cpp); out of a game, so no
+# hero has the stash loaded.
+# Kind: mod.
+d3_patch_source("X/Client/UserInterface/Console/UIConsoleMainMenu.cpp"
+    --replace "} }@D3_PATCH_NEWLINE@namespace UIMainMenu { namespace Console {@D3_PATCH_NEWLINE@"
+              "} }@D3_PATCH_NEWLINE@#include \"${PROJECT_SOURCE_DIR}/src/mods/season_convert.inc\"@D3_PATCH_NEWLINE@void D3ModSharedStashMerge()$<SEMICOLON>@D3_PATCH_NEWLINE@namespace UIMainMenu { namespace Console {@D3_PATCH_NEWLINE@"
+    --replace "    UpdateLogoText()$<SEMICOLON>@D3_PATCH_NEWLINE@"
+              "    UpdateLogoText()$<SEMICOLON> ::D3ModSeasonConvertUpdate()$<SEMICOLON> if (!::Console::Screens::IsModalDialogVisible() && !::Console::Screens::IsScreenTransitioning()) ::D3ModSharedStashMerge()$<SEMICOLON>@D3_PATCH_NEWLINE@")
+list(APPEND D3_DECOMP_SOURCES "${PROJECT_SOURCE_DIR}/src/mods/shared_stash.cpp")
 # Starting a seasonal game warns that players not signed in online miss the leaderboards;
 # offline there are none, so the check is skipped.
 # Kind: port.
@@ -1102,9 +1114,18 @@ d3_patch_source_lines("X/Common/ActorInventory.cpp" [=[int32 ACDInventoryGetNumU
 {
     return MAX_STASH_TABS_CONSOLE;]=] [=[int32 ACDInventoryGetNumUnlockedStashTabs(ActorCommonData & tACDPlayer)
 {
-    if (d3_mod_int("stash_tabs", 0) > MAX_STASH_TABS_CONSOLE) return MAX_STASH_TABS;
+    { const int nD3ModTabs = d3_mod_int("stash_tabs", 0); if (nD3ModTabs > MAX_STASH_TABS_CONSOLE) return nD3ModTabs < 100 ? nD3ModTabs : 100; }
     return MAX_STASH_TABS_CONSOLE;]=])
 list(APPEND D3_DECOMP_SOURCES "${PROJECT_SOURCE_DIR}/src/mods/unlocks.cpp")
+# Bigger stash past the PC's 13 tabs (issue #451): the stash's grid, which every player's
+# inventory is made with, is 100 tabs (7,000 squares) high instead of 13, whatever the setting:
+# it must not change while a game runs, and a smaller grid would delete saved items past its
+# end. The width stays 7, so saved positions keep their meaning. How much of it a hero can use
+# is still ATTRIBUTE_SHARED_STASH_SLOTS (the stash_tabs setting raises it, src/mods/unlocks.cpp).
+# Kind: mod.
+d3_patch_source("X/Common/ActorInventory.cpp"
+    --replace "    case SLOT_PLAYER_SHARED_STASH: tSize.Set(7, 10 * MAX_STASH_TABS)$<SEMICOLON> break$<SEMICOLON>"
+              "    case SLOT_PLAYER_SHARED_STASH: tSize.Set(7, 10 * 100)$<SEMICOLON> break$<SEMICOLON>")
 
 # Kind: mod.
 d3_patch_source_lines("X/Common/ActorInventory.cpp"
@@ -1578,6 +1599,23 @@ d3_patch_source("X/Common/Items.cpp"
               "static BOOL sD3ModGemHasEffect(GBID gbidGem, GBHandle hgbInto) { GBHandleList lstEffects(GBGetHandlePool())$<SEMICOLON> GBEnumerate(GB_SOCKETED_EFFECTS, lstEffects)$<SEMICOLON> BOOL bFound = FALSE$<SEMICOLON> POS pos = lstEffects.GetHeadPosition()$<SEMICOLON> while (pos && !bFound) { const GBHandle & hGB = lstEffects.GetNext(pos)$<SEMICOLON> const GameBalanceDefinition * pdefGB$<SEMICOLON> SocketedEffectsTableEntry * ptEffectDef = (SocketedEffectsTableEntry *)GBLockR(hGB, pdefGB, TRUE)$<SEMICOLON> bFound = ptEffectDef->gbidItemBeingSocketed == gbidGem && (ptEffectDef->gbidItemTypeSocketedInto == StringToGBID(\"All\") || ItemIsOfType(hgbInto, ptEffectDef->gbidItemTypeSocketedInto))$<SEMICOLON> GBUnlockR(pdefGB)$<SEMICOLON> } return bFound$<SEMICOLON> } static BOOL sD3ModRemoveSocketed(ActorCommonData &, const ActorCommonData &)$<SEMICOLON> BOOL ItemRemoveSocketedItemAttributes(ActorCommonData & a, const ActorCommonData & b) { if (ItemIsGem(a.hGB.gbid) && !ItemIsJewel(a.hGB.gbid) && !sD3ModGemHasEffect(a.hGB.gbid, b.hGB)) { return TRUE$<SEMICOLON> } return sD3ModRemoveSocketed(a, b)$<SEMICOLON> } static BOOL sD3ModRemoveSocketed(ActorCommonData & tACDItemToSocket, const ActorCommonData & tACDItemSocketedInto)"
     --replace "BOOL ItemAddSocketedItemAttributes(ActorCommonData & tACDItemToSocket, const ActorCommonData & tACDItemSocketedInto)"
               "static BOOL sD3ModAddSocketed(ActorCommonData &, const ActorCommonData &)$<SEMICOLON> BOOL ItemAddSocketedItemAttributes(ActorCommonData & a, const ActorCommonData & b) { if (ItemIsGem(a.hGB.gbid) && !ItemIsJewel(a.hGB.gbid) && !sD3ModGemHasEffect(a.hGB.gbid, b.hGB)) { return TRUE$<SEMICOLON> } return sD3ModAddSocketed(a, b)$<SEMICOLON> } static BOOL sD3ModAddSocketed(ActorCommonData & tACDItemToSocket, const ActorCommonData & tACDItemSocketedInto)")
+# Sockets on every item (setting sockets_everywhere, issue #437): shoulders, gloves, bracers,
+# belts, boots and off-hands, whose item types allow no socket, allow one, and Ramaladni's
+# Gift, which only goes on weapons, goes on any item that can have a socket and has none
+# (IsSocketAddable's weapon case, which the server and the console's item list both ask). The
+# gift gives an item its type's most sockets, so these get one; chests, legs and helms get
+# theirs as before. Drops don't roll sockets on the new types: the gift is the way to add one.
+# A gem in one of the new slots gives the effect its table lists for the slot's item type, or
+# none (the AnySocket wrappers above keep that from stopping the game). Turned off, a socket
+# already added stays: an item keeps only the mark that a gift was used, and its sockets are
+# counted from the type's most again each time it loads, so that number is one whatever the
+# setting, and only the gift asks for the setting.
+# Kind: mod.
+d3_patch_source("X/Common/Items.cpp"
+    --replace "            return ptItemTypeDef->nMaxSockets$<SEMICOLON>"
+              "            { int32 nD3ModMax = ptItemTypeDef->nMaxSockets$<SEMICOLON> if (nD3ModMax == 0 && (ACDInventoryItemAllowedInThisSlotType(gbidItem, SLOT_PLAYER_SHOULDERS) || ACDInventoryItemAllowedInThisSlotType(gbidItem, SLOT_PLAYER_HANDS) || ACDInventoryItemAllowedInThisSlotType(gbidItem, SLOT_PLAYER_BRACERS) || ACDInventoryItemAllowedInThisSlotType(gbidItem, SLOT_PLAYER_WAIST) || ACDInventoryItemAllowedInThisSlotType(gbidItem, SLOT_PLAYER_FEET) || ACDInventoryItemAllowedInThisSlotType(gbidItem, SLOT_PLAYER_RIGHT_HAND))) nD3ModMax = 1$<SEMICOLON> return nD3ModMax$<SEMICOLON> }"
+    --replace "        if (!ACDInventoryItemAllowedInThisSlotType(tACDItemTarget.hGB.gbid, SLOT_PLAYER_LEFT_HAND))"
+              "        if (!ACDInventoryItemAllowedInThisSlotType(tACDItemTarget.hGB.gbid, SLOT_PLAYER_LEFT_HAND) && !d3_mod_on(\"sockets_everywhere\"))")
 list(APPEND D3_DECOMP_SOURCES "${PROJECT_SOURCE_DIR}/src/mods/quiet_start.cpp")
 list(APPEND D3_DECOMP_SOURCES "${PROJECT_SOURCE_DIR}/src/mods/achievement_repair.cpp")
 # NoTargetBar: the console HUD's target bar (hp_bar_normal, _minion, _special and the rest),

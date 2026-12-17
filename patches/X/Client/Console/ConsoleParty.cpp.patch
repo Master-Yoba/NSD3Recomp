@@ -102,3 +102,23 @@ bOk && (d3_ps4_lan_active() || ptBitBuffer->readFull(m_tAdditionalPlatformInfo))
     if (ptConnection == m_ptHostConnection)
     {
 @@ end
+
+# One stash for seasonal and non-seasonal heroes (setting stash_shared, issue #462): the
+# account a hero joins a game with gets the non-seasonal stash in a seasonal hero's partition,
+# before it is cut down to that partition (src/mods/shared_stash.cpp).
+@@ patch mod
+@@ find
+#include "ConsoleParty.h"
+@@ replace
+#include "ConsoleParty.h"
+namespace D3 { namespace Account { class SavedDefinition; } }
+void D3ModSharedStashForParty(D3::Account::SavedDefinition & tAccount, BOOL bHardcore, BOOL bSeasonal, BOOL bSolo);
+@@ end
+
+@@ patch mod
+@@ find
+    D3AccountPartition idPartition = GetPartition(bIsHardcore, bIsSeasonal, bIsSolo);
+@@ replace
+    D3AccountPartition idPartition = GetPartition(bIsHardcore, bIsSeasonal, bIsSolo);
+    ::D3ModSharedStashForParty(*m_ptAccountDefinition, bIsHardcore, bIsSeasonal, bIsSolo);
+@@ end
