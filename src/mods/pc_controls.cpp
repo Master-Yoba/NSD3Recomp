@@ -254,7 +254,7 @@ static bool RowKey(int nPad, char * szKey, int nSize)
 }
 
 // The key or mouse button that presses a pad button (PAD_*), as the HUD shows it.
-static bool PadLabel(int nPad, CRefString & sLabel)
+static bool PadLabel(int nPad, CRefString & sLabel, bool pictures = true)
 {
     if (nPad < 0)
     {
@@ -275,7 +275,7 @@ static bool PadLabel(int nPad, CRefString & sLabel)
         {
             // The left and right buttons as pictures where the button sheets got them
             // (src/mods/controller_icons.cpp); D3ModPcFitLabel sizes them as a key's name.
-            if ((m == 0 || m == 2) && D3ModIconsHaveMouse())
+            if (pictures && (m == 0 || m == 2) && D3ModIconsHaveMouse())
             {
                 sLabel = m == 0 ? "{icon:lmb}" : "{icon:rmb}";
                 return true;
@@ -716,4 +716,18 @@ void D3ModPcFitKey(UIText & tText, const char * szGameText, const char * szKey)
 bool D3ModPcSkillOrder()
 {
     return On() && PlayerGetLocalPlayerCount() <= 1;
+}
+
+// The script HUD uses the same numbered skills and bindings as the PC keys.
+// ImGui displays text labels, including LMB and RMB, without game markup.
+int D3ModScriptSkill(int index, const Player * player, int & pad, CRefString & label)
+{
+    int slot = index == 0 ? 0 : kSkillSlot[index - 1];
+    pad = PadOfGameButton(Controller::GetButtonFromSlot(slot, player));
+    if (!On() || !PadLabel(pad, label, false))
+    {
+        char key[64];
+        label = RowKey(pad, key, sizeof key) ? key : "Unbound";
+    }
+    return slot;
 }

@@ -5220,7 +5220,7 @@ void DrawOverlay(MTLRenderPassDescriptor * d, id<MTLRenderCommandEncoder> pass, 
 {
 #ifdef D3_OVERLAY
     static bool s_ready, s_failed;
-    if ((d3_overlay_is_open() || d3_overlay_has_toasts()) && !s_ready && !s_failed)
+    if ((d3_overlay_is_open() || d3_overlay_has_content()) && !s_ready && !s_failed)
     {
         d3_overlay_context();
         s_ready = ImGui_ImplMetal_Init(g_device);
@@ -5232,8 +5232,8 @@ void DrawOverlay(MTLRenderPassDescriptor * d, id<MTLRenderCommandEncoder> pass, 
     {
         d3_overlay_toggle();  // it cannot be drawn, so it must not hold the input either
     }
-    // Closed, it still draws mod scripts' messages (d3_overlay_toast) while there are any.
-    if (!d3_overlay_is_open() && (!s_ready || !d3_overlay_has_toasts()))
+    // When closed, draw script HUDs and messages without taking over gameplay.
+    if (!d3_overlay_is_open() && (!s_ready || !d3_overlay_has_content()))
     {
         d3_overlay_frame(0, 0);  // lets go of held keys while closed
         return;

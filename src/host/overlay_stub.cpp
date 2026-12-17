@@ -13,4 +13,4 @@ extern "C" void d3_overlay_pad(uint64_t, int, int, int, int) {}
 extern "C" int d3_overlay_frame(int, int) { return 0; }
 extern "C" void d3_overlay_context(void) {}
 extern "C" void d3_overlay_toast(const char *, float) {}
-extern "C" int d3_overlay_has_toasts(void) { return 0; }
+extern "C" int d3_overlay_has_content(void) { return 0; }

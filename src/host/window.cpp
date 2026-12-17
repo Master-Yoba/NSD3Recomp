@@ -22,6 +22,9 @@
 // so a game with more local heroes (D3_PLAYERS) can be tried with one controller.
 #include "window.h"
 #include "overlay.h"
+#ifdef D3_OVERLAY
+#include "script_hud.h"
+#endif
 #include "keys.h"
 #include "compat/d3_mod_settings.h"
 
@@ -188,6 +191,20 @@ void QueueMouse(int type, int button, int wheel, int x, int y)
     QueueMouseAt(type, button, wheel, u < 0 ? 0 : u > 1 ? 1 : u, v < 0 ? 0 : v > 1 ? 1 : v);
 }
 
+// Route each release to the owner of its press, even after dragging off a slot.
+bool captured[D3_MOUSE_FORWARD + 1];
+bool OverlayButton(int button, bool down, bool hit)
+{
+    if (button < 0 || button > D3_MOUSE_FORWARD) return false;
+    bool take = down ? hit : captured[button];
+    captured[button] = down && take;
+    if (!take && !d3_overlay_is_open()) return false;
+    if (button <= D3_MOUSE_RIGHT)
+        d3_overlay_mouse_button(button == D3_MOUSE_RIGHT ? D3_OVERLAY_MOUSE_RIGHT :
+                                button == D3_MOUSE_MIDDLE ? D3_OVERLAY_MOUSE_MIDDLE : D3_OVERLAY_MOUSE_LEFT, down);
+    return true;
+}
+
 // Scripted mouse, for testing without a person: D3_MOUSE_SCRIPT="40:left:0.5,0.4
 // 45:right:0.6,0.5@2 50:move:0.3,0.3" moves to the given fraction of the window at the
 // given number of seconds after the window opened and, for left/right/middle, presses
@@ -231,6 +248,8 @@ void ScriptedMouse()
     for (; next < steps->size() && (*steps)[next].at <= now; next++)
     {
         const Step & s = (*steps)[next];
+        bool hit = d3_overlay_mouse_move(s.x, s.y);
+        if (s.type == D3_MOUSE_MOVE ? hit : OverlayButton(s.button, s.type == D3_MOUSE_DOWN, hit)) continue;
         QueueMouseAt(s.type, s.button, 0, s.x, s.y);
     }
 }
@@ -801,6 +820,13 @@ void Sample()
             s.leftX = s.leftY = s.rightX = s.rightY = 0;
         }
     }
+#ifdef D3_OVERLAY
+    if (ScriptHUD::Requested() && !d3_overlay_is_open() && !g_typing && !KeysChoosing())
+    {
+        int pad = ScriptHUD::HeldPad();
+        if (pad >= 0) s.buttons |= 1ull << pad;
+    }
+#endif
     pthread_mutex_lock(&g_lock);
     for (int b = 0; b < 64; b++)
     {
@@ -1375,10 +1401,6 @@ void KeepFullScreen()
 // menu fills); returns whether the menu took it.
 bool OverlayMouseMove(int x, int y)
 {
-    if (!d3_overlay_is_open())
-    {
-        return false;
-    }
     int width = 1, height = 1;
     if (g_window)
     {
@@ -1673,15 +1695,8 @@ int d3_window_pump(void)
         case SDL_MOUSEBUTTONDOWN:
         case SDL_MOUSEBUTTONUP:
             g_padSinceMouse = false;
-            if (d3_overlay_is_open())
-            {
-                OverlayMouseMove(e.button.x, e.button.y);
-                d3_overlay_mouse_button(e.button.button == SDL_BUTTON_RIGHT    ? D3_OVERLAY_MOUSE_RIGHT
-                                        : e.button.button == SDL_BUTTON_MIDDLE ? D3_OVERLAY_MOUSE_MIDDLE
-                                                                               : D3_OVERLAY_MOUSE_LEFT,
-                                        e.type == SDL_MOUSEBUTTONDOWN);
-                break;
-            }
+            if (OverlayButton(MouseButtonOf(e.button.button), e.type == SDL_MOUSEBUTTONDOWN,
+                              OverlayMouseMove(e.button.x, e.button.y))) break;
             if (e.button.button == SDL_BUTTON_LEFT || e.button.button == SDL_BUTTON_RIGHT || e.button.button == SDL_BUTTON_MIDDLE ||
                 e.button.button == SDL_BUTTON_X1 || e.button.button == SDL_BUTTON_X2)
             {
@@ -1721,6 +1736,11 @@ int d3_window_pump(void)
             // of every button, or the Mouse mod keeps holding what it presses (#91).
             if (e.window.event == SDL_WINDOWEVENT_FOCUS_LOST)
             {
+                for (int b = D3_MOUSE_LEFT; b <= D3_MOUSE_FORWARD; ++b)
+                    if (captured[b]) OverlayButton(b, false, false);
+#ifdef D3_OVERLAY
+                ScriptHUD::Cancel();
+#endif
                 int x = 0, y = 0;
                 SDL_GetMouseState(&x, &y);
                 for (int b = D3_MOUSE_LEFT; b <= D3_MOUSE_FORWARD; b++)

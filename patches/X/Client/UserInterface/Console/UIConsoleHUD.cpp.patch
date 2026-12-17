@@ -560,3 +560,71 @@ void UpdateForHireling(
     }
 
 @@ end
+
+# Collect before the stock HUD visibility check, including NoHUD.
+@@ patch mod
+@@ find
+extern UIID UIWND_CONSOLE_HUD_PLAYER_SLOTS;
+@@ replace
+#ifdef D3_SCRIPT_HUD
+#include "host/script_hud.h"
+#include "X/Common/Powers/PowersCommon.h"
+int D3ModScriptSkill(int, const Player *, int &, CRefString &);
+bool D3ModGameScreenOpen();
+CRefString PowerGetNameLabel(SNO);
+CRefString StringListFetch(SNO, LPCSTR);
+#endif
+extern UIID UIWND_CONSOLE_HUD_PLAYER_SLOTS;
+@@ end
+
+@@ patch mod
+@@ find
+            BOOL bHudIsActive = UI_GetWindowFromID(UIWND_CONSOLE_HUD).IsActive();
+@@ replace
+            BOOL bHudIsActive = UI_GetWindowFromID(UIWND_CONSOLE_HUD).IsActive();
+#ifdef D3_SCRIPT_HUD
+            if (fLocal && ScriptHUD::Requested())
+            {
+                const bool visible = PlayerGetNumPlayers() == 1 && (bHudIsActive || d3_mod_has("qol", "NoHUD")) &&
+                                     !GameIsPaused() && !GameIsSoftPaused() && !D3ModGameScreenOpen();
+                auto * actor = visible ? ACDTryToGet(ptPlayer->idPlayerACD) : NULL;
+                if (actor)
+                {
+                    ScriptHUD::HUDSnapshot hud = {};
+                    hud.life = actor->GetHitPointsCurrent();
+                    hud.maxLife = actor->GetHitPointsMaxTotal();
+                    auto resource = actor->GetPrimaryResourceType();
+                    if (resource != -1) {
+                        hud.resource = actor->AttributesGetFloat(MakeAttribKey(ATTRIBUTE_RESOURCE_CUR, resource));
+                        hud.maxResource = actor->AttributesGetFloat(MakeAttribKey(ATTRIBUTE_RESOURCE_EFFECTIVE_MAX, resource));
+                    }
+                    uint32 now = CGameGetPredictedServerTime();
+                    for (int i = 0; i < 6; ++i) {
+                        auto & slot = hud.skills[i];
+                        CRefString label;
+                        int button = D3ModScriptSkill(i, ptPlayer, slot.pad, label);
+                        snprintf(slot.label, sizeof slot.label, "%s", label.str());
+                        SNO power = PlayerGetHotbarBtnAssignment(ptPlayer, button).m_snoPower;
+                        if (power == SNO_NONE) continue;
+                        slot.power = power;
+                        slot.channel = PowerIsChannelled(*actor, AutoPowerDefinitionR(power));
+                        slot.active = ptPlayer->tClientInfo.snoCurrentChannelledPower == power;
+                        CRefString name = StringListFetch(GlobalSNOGet(GLOBALSNO_STRINGLIST_POWERS), PowerGetNameLabel(power).str());
+                        snprintf(slot.name, sizeof(slot.name), "%s", name.str());
+                        slot.disabled = CPlayerInputIsSkillDisplayedAsUnusable(ptPlayer, power);
+                        uint32 end = actor->AttributesGetInt(MakeAttribKey(ATTRIBUTE_POWER_COOLDOWN, power));
+                        if (end != (uint32)-1 && end > now) {
+                            uint32 start = actor->AttributesGetInt(MakeAttribKey(ATTRIBUTE_POWER_COOLDOWN_START, power));
+                            slot.cooldown = (end - now) / 60.0f;
+                            if (start < end) slot.duration = (end - start) / 60.0f;
+                        }
+                    }
+                    ScriptHUD::Publish(hud);
+                }
+                else
+                {
+                    ScriptHUD::Cancel();
+                }
+            }
+#endif
+@@ end

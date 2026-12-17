@@ -472,9 +472,9 @@ struct Layout
 {
     size_t rowBytes, rows, blockHeight, tilesAcross;
     // DXT5: a 4 x 4 block is 16 bytes; uncompressed: a pixel is 4, or `pixel` bytes.
-    Layout(int width, int height, bool dxt, int pixel = 4)
+    Layout(int width, int height, bool dxt, int pixel = 4, int blockBytes = 16)
     {
-        rowBytes = dxt ? Align(width, 4) / 4 * 16 : width * pixel;
+        rowBytes = dxt ? Align(width, 4) / 4 * blockBytes : width * pixel;
         rows = dxt ? Align(height, 4) / 4 : height;
         blockHeight = BlockLinearBlockHeight(rows, rows);
         tilesAcross = Align(rowBytes, 64) / 64;
@@ -530,7 +530,7 @@ void AlphaPalette(int a0, int a1, int out[8])
 }
 
 // One block to 16 pixels of r, g, b, a (0..1, not premultiplied).
-void DecodeBlock(const uint8_t * b, float out[16][4])
+void DecodeBlock(const uint8_t * b, float out[16][4], int format = TEXTUREFORMAT_DXT5)
 {
     int alphas[8];
     AlphaPalette(b[0], b[1], alphas);
@@ -539,7 +539,10 @@ void DecodeBlock(const uint8_t * b, float out[16][4])
     {
         ai |= (uint64_t)b[2 + i] << (8 * i);
     }
-    const uint16_t c0 = b[8] | (b[9] << 8), c1 = b[10] | (b[11] << 8);
+    const bool dxt1 = format == TEXTUREFORMAT_DXT1;
+    const uint8_t * rgb = dxt1 ? b : b + 8;
+    const uint16_t c0 = rgb[0] | (rgb[1] << 8), c1 = rgb[2] | (rgb[3] << 8);
+    const bool transparent = dxt1 && c0 <= c1;
     float pal[4][3];
     Unpack565(c0, pal[0]);
     Unpack565(c1, pal[1]);
@@ -548,14 +551,24 @@ void DecodeBlock(const uint8_t * b, float out[16][4])
         pal[2][k] = (2 * pal[0][k] + pal[1][k]) / 3;
         pal[3][k] = (pal[0][k] + 2 * pal[1][k]) / 3;
     }
-    const uint32_t ci = b[12] | (b[13] << 8) | (b[14] << 16) | ((uint32_t)b[15] << 24);
+    if (transparent)
+    {
+        for (int k = 0; k < 3; ++k)
+        {
+            pal[2][k] = (pal[0][k] + pal[1][k]) * 0.5f;
+            pal[3][k] = 0;
+        }
+    }
+    const uint32_t ci = rgb[4] | (rgb[5] << 8) | (rgb[6] << 16) | ((uint32_t)rgb[7] << 24);
     for (int i = 0; i < 16; i++)
     {
         const int c = (ci >> (2 * i)) & 3;
         out[i][0] = pal[c][0];
         out[i][1] = pal[c][1];
         out[i][2] = pal[c][2];
-        out[i][3] = alphas[(ai >> (3 * i)) & 7] / 255.0f;
+        // DXT3 shares the DXT5 color block but stores explicit 4-bit alpha.
+        out[i][3] = dxt1 ? (transparent && c == 3 ? 0.f : 1.f) :
+                    format == TEXTUREFORMAT_DXT3 ? ((b[i / 2] >> (4 * (i % 2))) & 15) / 15.0f : alphas[(ai >> (3 * i)) & 7] / 255.0f;
     }
 }
 
@@ -1563,3 +1576,65 @@ void D3ModIconsData(void * pTexels, uint32 dwSize)
     fprintf(stderr, "controller icons: %s buttons (%d pictures, %ux%u sheet)\n", scheme == SCHEME_XBOX ? "Xbox" : "PlayStation",
             nPainted, pdef->dwWidth, pdef->dwHeight);
 }
+
+#ifdef D3_SCRIPT_HUD
+#include "../host/script_hud.h"
+#include "X/Client/Gfx/NX64/NX64NVN.h"
+
+namespace UISkills {
+void GetSkillIconImages(SNO, BOOL, ImageTextureFrame &, ImageTextureFrame &, ImageTextureFrame &, ImageTextureFrame &);
+}
+
+// Only the game thread touches the source atlas. Reuse the controller sheet's
+// block-linear addressing and DXT5 decoder for the skill's square frame.
+bool ScriptHUD::ReadIcon(int power, HUDIcon & icon)
+{
+    ImageTextureFrame normal, hover, pushed, round;
+    UISkills::GetSkillIconImages(power, FALSE, normal, hover, pushed, round);
+    const auto & image = normal.snoTexture == SNO_NONE ? round : normal;
+    if (image.snoTexture == SNO_NONE) return false;
+    ScopedTextureDefinitionLockR lock(image.snoTexture);
+    const TextureDefinition * def = lock;
+    if (!def || !def->tTexData.htex) return false;
+    const auto * tex = (const NVNTexInfo *)def->tTexData.htex;
+    const int width = tex->dwPixelWidth, height = tex->dwPixelHeight;
+    if (getenv("D3_HUD_TRACE"))
+        fprintf(stderr, "hud: power %d texture %d frame %d format %d %dx%d\n",
+                power, (int)image.snoTexture, image.nFrame, (int)tex->eTexFormat, width, height);
+    const int format = tex->eTexFormat;
+    const int bytes = format == TEXTUREFORMAT_DXT1 ? 8 : 16;
+    if (!tex->tMemory.ptMemory || width <= 0 || height <= 0 ||
+        (format != TEXTUREFORMAT_DXT1 && format != TEXTUREFORMAT_DXT3 && format != TEXTUREFORMAT_DXT5))
+        return false;
+    ::Layout layout(width, height, true, 4, bytes);
+    if (layout.Size() > tex->tMemory.nAllocSize) return false;
+    float u = 0, v = 0, du = 1, dv = 1;
+    if (image.nFrame >= 0 && def->dwFrameCount) {
+        if ((uint32)image.nFrame >= def->dwFrameCount || !def->ptFrame) return false;
+        const auto & f = def->ptFrame[image.nFrame];
+        u = f.flU0;
+        v = f.flV0;
+        du = f.flU1 - u;
+        dv = f.flV1 - v;
+    }
+    size_t last = (size_t)-1;
+    float pixels[16][4];
+    for (int y = 0; y < HUDIcon::Size; ++y) {
+        for (int x = 0; x < HUDIcon::Size; ++x) {
+            int sx = (int)((u + du * (x + 0.5f) / HUDIcon::Size) * width);
+            int sy = (int)((v + dv * (y + 0.5f) / HUDIcon::Size) * height);
+            if ((unsigned)sx >= (unsigned)width || (unsigned)sy >= (unsigned)height) return false;
+            const size_t byte = sx / 4 * bytes;
+            const size_t offset = layout.At(byte - byte % 16, sy / 4) + byte % 16;
+            if (offset + bytes > tex->tMemory.nAllocSize) return false;
+            if (last != offset) {
+                DecodeBlock((const uint8_t *)tex->tMemory.ptMemory + offset, pixels, format);
+                last = offset;
+            }
+            for (int c = 0; c < 4; ++c)
+                icon.rgba[y][x][c] = (uint8_t)(pixels[sy % 4 * 4 + sx % 4][c] * 255 + 0.5f);
+        }
+    }
+    return true;
+}
+#endif
