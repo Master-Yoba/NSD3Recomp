@@ -1608,6 +1608,12 @@ int d3_window_pump(void)
                 d3_overlay_toggle();
                 break;
             }
+            // A key row chosen on the overlay's Keyboard and mouse page waits for the next key:
+            // it goes there, not to the overlay (Escape cancels instead of closing it).
+            if (!e.key.repeat && d3_overlay_is_open() && KeysChoosing() && KeysPressed(e.key.keysym.scancode))
+            {
+                break;
+            }
             if (e.key.keysym.scancode != SDL_SCANCODE_F11 && d3_overlay_key(e.key.keysym.scancode, 1, e.key.keysym.mod))
             {
                 break;

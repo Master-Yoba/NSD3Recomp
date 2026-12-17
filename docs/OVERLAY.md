@@ -1,12 +1,24 @@
 # The overlay menu
 
 The overlay menu is a menu of our own, drawn over the game on Windows, Linux and macOS. It
-has every Mods setting the Options menu has, and pages that you (or a mod) write in a
-simple text file. The Options menu's sub-pages (such as User Interface's Buff Countdown) are
-pages of their own here. Two Options pages stay only on the Options menu, because they choose
-buttons and keys by pressing them: Mods: Controls and the key and mouse-button rows of Mods:
-Keyboard and mouse (its switches, PC-style controls, Mouse and Hide mouse pointer, are on the
-Keyboard and mouse page here).
+has everything the Options menu and the Mods menu have, and pages that you (or a mod) write in
+a simple text file. The pages are listed in groups:
+
+- **Options:** the game's own Gameplay, Video, Sound and Multiplayer settings. Video and
+  Multiplayer also have the PC settings the mods add to those pages (render size, frame cap,
+  LAN play and so on), split into headed groups.
+- **Controls:** Controller (Mods: Controls: each player's layout and buttons, Button prompts,
+  Background controller input), Keyboard and mouse (its switches, then every key, what each
+  mouse button does, and a reset) and Auto-cast skills. To change a key, choose its button and
+  press the new key; Escape cancels.
+- **Mods:** the Mods menu's pages. Sub-pages (such as User Interface's Buff Countdown) are
+  listed, indented, under the page that opens them.
+- **Extras:** Statistics and Scripts. Then **Menu files**, your own pages.
+
+Left out, as nothing in them can be set here: the text and voice language (the game offers
+them only on the title screen's Options, and choosing one reloads the menus), Options'
+Controller entry (a picture of the buttons), Safe Zone (gone: the UI uses the whole window) and
+the "Do not sell my information" link.
 
 - **Open or close it:** `F10`, or a controller's two middle buttons pressed together (Back +
   Start, View + Menu, Minus + Plus; with the PS4's data the touch pad + Options).

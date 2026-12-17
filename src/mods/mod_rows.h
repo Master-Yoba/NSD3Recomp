@@ -393,6 +393,15 @@ static const char * const kD3ModKeyboardMouseRows[][3] = {
      "Hides the mouse pointer while you play with a controller. It comes back as soon as the mouse moves or clicks."},
 };
 
+// The F10 overlay's "Controller" page, after the buttons of "Mods: Controls" (src/mods/game_options.h):
+// the rows that page adds at its end (options_page.inc's CONTROLS_PROMPTS and CONTROLS_BACKGROUND).
+static const char * const kD3ModControllerRows[][3] = {
+    {"Button prompts", "set* controller_icons Auto|Switch|Xbox|PlayStation",
+     "Which controller's buttons are shown. Auto follows your controller; most PC pads, such as 8BitDo's, count as Xbox."},
+    {"Background controller input", "on background_input",
+     "Controllers keep working while another window is in front. The keyboard and mouse still need the game's window."},
+};
+
 // Auto-cast skills (issue #313, src/mods/autocast.inc): a skill slot casts by itself, as the
 // PC's num-lock trick does. Skills are numbered as on Mods: Controls. Shared by every local player.
 static const char * const kD3ModAutoCastRows[][3] = {
