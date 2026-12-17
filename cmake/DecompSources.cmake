@@ -461,13 +461,17 @@ d3_patch_source("X/Client/Console/LobbyService.cpp"
     --replace "::execute>(pfnCallback, FALSE))$<SEMICOLON>" "::execute>(pfnCallback, ${_season} > 0 ? TRUE : FALSE))$<SEMICOLON>")
 list(APPEND D3_DECOMP_SOURCES "${PROJECT_SOURCE_DIR}/src/mods/season_cache.cpp")
 # Convert a hero between seasonal and non-seasonal (setting season_convert, issue #463): the
-# main menu acts on the request for the hero it shows (src/mods/season_convert.inc).
+# main menu acts on the request for the hero it shows (src/mods/season_convert.inc). With one
+# stash for both sides (setting stash_shared, issue #462) the main menu also moves seasonal
+# stash items into the non-seasonal stash (src/mods/shared_stash.cpp); out of a game, so no
+# hero has the stash loaded.
 # Kind: mod.
 d3_patch_source("X/Client/UserInterface/Console/UIConsoleMainMenu.cpp"
     --replace "} }@D3_PATCH_NEWLINE@namespace UIMainMenu { namespace Console {@D3_PATCH_NEWLINE@"
-              "} }@D3_PATCH_NEWLINE@#include \"${PROJECT_SOURCE_DIR}/src/mods/season_convert.inc\"@D3_PATCH_NEWLINE@namespace UIMainMenu { namespace Console {@D3_PATCH_NEWLINE@"
+              "} }@D3_PATCH_NEWLINE@#include \"${PROJECT_SOURCE_DIR}/src/mods/season_convert.inc\"@D3_PATCH_NEWLINE@void D3ModSharedStashMerge()$<SEMICOLON>@D3_PATCH_NEWLINE@namespace UIMainMenu { namespace Console {@D3_PATCH_NEWLINE@"
     --replace "    UpdateLogoText()$<SEMICOLON>@D3_PATCH_NEWLINE@"
-              "    UpdateLogoText()$<SEMICOLON> ::D3ModSeasonConvertUpdate()$<SEMICOLON>@D3_PATCH_NEWLINE@")
+              "    UpdateLogoText()$<SEMICOLON> ::D3ModSeasonConvertUpdate()$<SEMICOLON> if (!::Console::Screens::IsModalDialogVisible() && !::Console::Screens::IsScreenTransitioning()) ::D3ModSharedStashMerge()$<SEMICOLON>@D3_PATCH_NEWLINE@")
+list(APPEND D3_DECOMP_SOURCES "${PROJECT_SOURCE_DIR}/src/mods/shared_stash.cpp")
 # Starting a seasonal game warns that players not signed in online miss the leaderboards;
 # offline there are none, so the check is skipped.
 # Kind: port.
@@ -1110,9 +1114,18 @@ d3_patch_source_lines("X/Common/ActorInventory.cpp" [=[int32 ACDInventoryGetNumU
 {
     return MAX_STASH_TABS_CONSOLE;]=] [=[int32 ACDInventoryGetNumUnlockedStashTabs(ActorCommonData & tACDPlayer)
 {
-    if (d3_mod_int("stash_tabs", 0) > MAX_STASH_TABS_CONSOLE) return MAX_STASH_TABS;
+    { const int nD3ModTabs = d3_mod_int("stash_tabs", 0); if (nD3ModTabs > MAX_STASH_TABS_CONSOLE) return nD3ModTabs < 100 ? nD3ModTabs : 100; }
     return MAX_STASH_TABS_CONSOLE;]=])
 list(APPEND D3_DECOMP_SOURCES "${PROJECT_SOURCE_DIR}/src/mods/unlocks.cpp")
+# Bigger stash past the PC's 13 tabs (issue #451): the stash's grid, which every player's
+# inventory is made with, is 100 tabs (7,000 squares) high instead of 13, whatever the setting:
+# it must not change while a game runs, and a smaller grid would delete saved items past its
+# end. The width stays 7, so saved positions keep their meaning. How much of it a hero can use
+# is still ATTRIBUTE_SHARED_STASH_SLOTS (the stash_tabs setting raises it, src/mods/unlocks.cpp).
+# Kind: mod.
+d3_patch_source("X/Common/ActorInventory.cpp"
+    --replace "    case SLOT_PLAYER_SHARED_STASH: tSize.Set(7, 10 * MAX_STASH_TABS)$<SEMICOLON> break$<SEMICOLON>"
+              "    case SLOT_PLAYER_SHARED_STASH: tSize.Set(7, 10 * 100)$<SEMICOLON> break$<SEMICOLON>")
 
 # Kind: mod.
 d3_patch_source_lines("X/Common/ActorInventory.cpp"

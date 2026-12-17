@@ -11,7 +11,8 @@
 //   stash_tabs     5: the stash's five console tabs (350 slots) without buying them. 13: thirteen
 //                  tabs (910 slots), the whole grid the stash is saved in, as on PC; the patch of
 //                  ACDInventoryGetNumUnlockedStashTabs (DecompSources.cmake) lets the game count
-//                  them as bought.
+//                  them as bought. 20, 30, 50 and 100 go past the PC (issue #451): the grid the
+//                  stash is kept in is 100 tabs high in this build.
 //   glory          Nephalem Glory (the console's damage bonus from the globes elites drop) stays
 //                  on: started on a hero without it and refreshed before it runs out.
 //   amiibo         (the pretend amiibo reader, src/nn/nfp/nfp.cpp) a hero with neither a Legendary
@@ -117,9 +118,9 @@ void sStashTabs(Player & tPlayer)
     {
         return;
     }
-    if (nTabs > MAX_STASH_TABS)
+    if (nTabs > 100)  // the stash grid's height (the ActorInventory.cpp patch in cmake/DecompSources.cmake)
     {
-        nTabs = MAX_STASH_TABS;
+        nTabs = 100;
     }
     ActorCommonData * ptACD = ACDTryToGet(tPlayer.idPlayerACD);
     if (!ptACD)

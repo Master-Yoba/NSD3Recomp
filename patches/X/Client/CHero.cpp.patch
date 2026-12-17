@@ -41,3 +41,27 @@ if (Console::Online::LobbyIsConnected(nUserIndex) &&
 @@ replace
 if ((Console::Online::LobbyIsConnected(nUserIndex) || d3_mod_on("challenge")) &&
 @@ end
+
+# One stash for seasonal and non-seasonal heroes (setting stash_shared, issue #462): a seasonal
+# hero's save writes the stash to the non-seasonal partition (src/mods/shared_stash.cpp).
+@@ patch mod
+@@ find
+static D3::Account::AccountPartition & sGetAccountPartitionForHero(
+@@ replace
+D3::Account::AccountPartition & D3ModSharedStashSavePartition(D3::Account::SavedDefinition & tAccount, D3::Account::AccountPartition & tPartition);
+static D3::Account::AccountPartition & sGetAccountPartitionForHero(
+@@ end
+
+@@ patch mod
+@@ find
+    tPartition.mutable_items()->clear_items();
+    ACDInventorySavedStateStore(*ptACDPlayer,
+
+        *tPartition.mutable_items()->mutable_items(), uSlotsToSave, true);
+@@ replace
+    D3::Account::AccountPartition & tD3ModStashPartition = D3ModSharedStashSavePartition(tAccountDefinition, tPartition);
+    tD3ModStashPartition.mutable_items()->clear_items();
+    ACDInventorySavedStateStore(*ptACDPlayer,
+
+        *tD3ModStashPartition.mutable_items()->mutable_items(), uSlotsToSave, true);
+@@ end

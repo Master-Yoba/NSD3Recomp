@@ -267,8 +267,23 @@ corruption and the developer keys.
     developers' test items). The game's limits stay (1,536 per season
     partition, 64 account-wide).
   - **Bigger stash** (setting `stash_tabs`): `5` opens the console stash's five tabs (350
-    slots) without buying them; `13` gives thirteen tabs (910 slots), the whole grid the stash
-    is saved in, as on PC. The stash never shrinks.
+    slots) without buying them; `13` gives thirteen tabs (910 slots), as on PC; `20`, `30`,
+    `50` and `100` go further (issue #451), up to 7,000 slots. It can't be endless: the grid
+    the stash is kept in is fixed when the game is built, and this build makes it 100 tabs
+    high (the PC's is 13). The stash never shrinks. Items past tab 13 need this build or a
+    later one: an older release, whose grid ends at 13 tabs, would drop them when loading.
+    Saves get bigger with every item stored, and a very full stash takes longer to save.
+  - **One stash for seasonal and non-seasonal** (setting `stash_shared`; issue #462; takes
+    effect at the next start): seasonal heroes open the non-seasonal stash (normal with
+    normal, hardcore with hardcore), so both sides share one. On the main menu the seasonal
+    stash's items move into its free squares, with their gems, and both sides get the larger
+    of the two stash sizes. Nothing is deleted: items that don't fit stay in the seasonal
+    stash and the main menu says how many; raise **Bigger stash** and they move in at the
+    next visit to the main menu. Turned off, seasonal heroes see their own stash again,
+    which then holds only what didn't fit; what moved stays in the non-seasonal stash.
+    Solo Self-Found heroes keep their own. In online co-op each player's own setting
+    decides for their stash. `src/mods/shared_stash.cpp`, and the patches of
+    `ConsoleParty.cpp`, `CHero.cpp` and the main menu.
   - **Adventure Mode from the start** (setting `adventure_mode`; issue #129): Adventure
     Mode can be picked for every hero, as on a seasonal hero, without finishing the story
     once first. The account isn't changed: after turning it off, a hero already in
