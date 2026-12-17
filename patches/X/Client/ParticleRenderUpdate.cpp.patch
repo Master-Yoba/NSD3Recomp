@@ -1,0 +1,11 @@
+# Issue 471. The Switch stores the billboard half-height in local Z. Restore the
+# flat quad used before v0.4.67 for PS4 shaders, keeping the world anchor intact.
+@@ patch port
+@@ when D3_NO_SWITCH
+@@ find
+
+        if (ptParticleQuadUv) {
+@@ replace
+        ptVertices[i].wpPos.z = 0.0f;
+        if (ptParticleQuadUv) {
+@@ end
