@@ -33,6 +33,16 @@ How settings are saved, restarts and `mods.txt`: [How mods work](SETTINGS.md).
   The Season row shows the season the rotation is on, and the rows' descriptions say how
   many days are left in it. Turning the rotation off keeps that season. `mods.txt` keeps
   the season's start as `season_started = <season>:<day>`.
+- **Convert hero** (setting `season_convert`; issue #463): makes the hero shown on the main
+  menu seasonal (`seasonal`) or non-seasonal (`nonseasonal`), keeping everything on the hero:
+  level, gear, skills and story progress. Whether a hero is seasonal is only the season it was
+  made in, so the conversion changes that number. To seasonal needs a season running (the
+  Season row). Paragon levels, the stash, gold, blood shards and the crafters belong to each
+  side of the account, so a converted hero sees the other side's. The setting is a one-time
+  request: the main menu acts on it for the hero it shows, says what it did, and sets the row
+  back to "no". Choose another hero first (Switch Hero) to convert that one. Chosen in a game,
+  it waits until you leave to the main menu, since a game's save has to stay on its own side.
+  `src/mods/season_convert.inc`.
 - `-DD3_MOD_EVENTS=Anniversary`: events Blizzard's servers ran, comma-separated.
   `Anniversary` opens the Darkening of Tristram (its portal is in New Tristram) and gives
   the anniversary buff; without it the dungeon still opens every January, from the game's

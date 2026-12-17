@@ -1,0 +1,89 @@
+// Convert a hero between seasonal and non-seasonal (issue #463; setting season_convert).
+//
+// Included into the patched X/Client/UserInterface/Console/UIConsoleMainMenu.cpp, just before its
+// OnUpdate, which calls D3ModSeasonConvertUpdate each frame the main menu is up
+// (cmake/DecompSources.cmake).
+//
+// Whether a hero is seasonal is one number in its save: the season it was made in
+// (digest season_created). It counts as seasonal while that is the season now running
+// (UIOnlineActions::IsActiveSeason). So converting changes that number and nothing else: the
+// hero keeps its level, gear, skills and progress. Paragon, the stash, gold, blood shards and
+// the crafters belong to each side of the account (its partitions), so a converted hero sees
+// the other side's.
+//
+// The setting is a request, "seasonal" or "nonseasonal", acted on for the hero shown on the
+// main menu (player one's loaded hero) and then cleared. In a game the save must keep matching
+// the game's own seasonal flag (CHero::Validate), so a request chosen from the pause menu waits
+// until the player is back on the main menu.
+#include <stdio.h>
+#include <string.h>
+
+extern "C" __attribute__((weak)) void d3_overlay_toast(const char * szText, float flSeconds);  // src/host/overlay.cpp
+namespace Console { namespace GamerProfile {
+BOOL IsAccountLoaded(int32 nUserIdx);                                                // GamerProfileNX64.cpp
+void SetHero(int32 nUserIdx, const D3::Hero::SavedDefinition & tSavedDefinition);    // GamerProfileNX64.cpp
+} }
+
+static void sD3ModSeasonConvertSay(const char * szText)
+{
+    fprintf(stderr, "season convert: %s\n", szText);
+    if (d3_overlay_toast)
+    {
+        d3_overlay_toast(szText, 6.0f);
+    }
+}
+
+void D3ModSeasonConvertUpdate()
+{
+    const char * szTo = d3_mod_str("season_convert");
+    const bool bToSeasonal = strcmp(szTo, "seasonal") == 0;
+    if (!bToSeasonal && strcmp(szTo, "nonseasonal") != 0)
+    {
+        return;
+    }
+    if (::Console::Screens::IsModalDialogVisible() || ::Console::Screens::IsScreenTransitioning())
+    {
+        return;
+    }
+    const int32 nUser = ::Console::GamerProfile::GetPrimaryProfileUserIndex();
+    if (nUser < 0 || !::Console::GamerProfile::IsAccountLoaded(nUser))
+    {
+        return;  // still signing in: try again next frame
+    }
+    d3_mod_set("season_convert", "-");  // whatever happens next, the request is used once
+    if (!::Console::GamerProfile::IsHeroLoaded(nUser))
+    {
+        sD3ModSeasonConvertSay("no hero to convert");
+        return;
+    }
+
+    const D3::Account::Digest & tAccountDigest = ::Console::GamerProfile::GetAccount(nUser).digest();
+    D3::Hero::SavedDefinition tHero;
+    tHero.CopyFrom(::Console::GamerProfile::GetHero(nUser));
+    const uint32 uWas = tHero.digest().season_created();
+    const bool bSeasonal = ::Console::UIOnlineActions::IsActiveSeason(uWas, tAccountDigest);
+    char szText[160];
+    if (bSeasonal == bToSeasonal)
+    {
+        snprintf(szText, sizeof szText, "%s is already %s", tHero.digest().hero_name().c_str(), bSeasonal ? "seasonal" : "non-seasonal");
+        sD3ModSeasonConvertSay(szText);
+        return;
+    }
+    uint32 uTo = 0;
+    if (bToSeasonal)
+    {
+        uTo = OnlineService::GetSeasonNum();
+        if (uTo == 0 || !::Console::UIOnlineActions::IsActiveSeason(uTo, tAccountDigest))
+        {
+            sD3ModSeasonConvertSay("no season is running: choose one with Season on Mods: World and Events first");
+            return;
+        }
+    }
+    tHero.mutable_digest()->set_season_created(uTo);
+    ::Console::GamerProfile::SetHero(nUser, tHero);  // the loaded hero and the hero list's entry
+    ::Console::GamerProfile::Save(nUser, ::Console::GamerProfile::SaveCallback());
+    ::Console::Online::PartyUpdatePlayerHero(nUser);
+    snprintf(szText, sizeof szText, "%s is now %s (season %u -> %u)", tHero.digest().hero_name().c_str(),
+             bToSeasonal ? "seasonal" : "non-seasonal", uWas, uTo);
+    sD3ModSeasonConvertSay(szText);
+}

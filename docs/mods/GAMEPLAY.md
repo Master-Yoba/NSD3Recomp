@@ -247,6 +247,14 @@ corruption and the developer keys.
   (`--remove` takes them out again; a hero keeps the Portal Device, without its picture and
   doing nothing, until the files are back). The Switch's wings, Cucco and Triforce frame need no
   files: PS4 data already has them (Other editions' cosmetics).
+- **Sockets on every item** (setting `sockets_everywhere`; issue #437): shoulders, gloves,
+  bracers, belts, boots and off-hands, which the game never gives sockets, can have one, and
+  Ramaladni's Gift (which normally only goes on weapons) can be used on any item that has no
+  socket yet, giving it as many as its type allows (one for these, three for a chest).
+  Drops don't roll sockets on the new item types: use the gift. A gem gives the bonus the
+  game's table lists for that item type, or none where the table has nothing (turn on
+  `AnySocket` to fit legendary gems anywhere). Turned off, sockets already added stay.
+  `ItemGetMaxNumberOfSocketsFromGBID` and `IsSocketAddable` in `cmake/DecompSources.cmake`.
 - **Unlocks** (Mods > Gameplay; issue #100). What they give is saved with the
   account, so turning them off keeps it. They apply when a hero joins a game, and at once
   when turned on in one. `src/mods/unlocks.cpp`.
