@@ -89,6 +89,9 @@ bool D3ModGameScreenOpen();  // src/mods/pc_controls.cpp
 int D3ModScreenTabs(int * pnCurrent);  // ConsoleScreenManager.cpp's patch
 int D3ModLegendInputAt(const IVector2D & ptPixels);  // ConsoleScreenManager.cpp's patch
 int D3ModPadOfControllerInput(int nInput);  // src/mods/pc_controls.cpp
+UIID D3ModTopModalDialog();  // ConsoleScreenManager.cpp's patch
+namespace UIConversation {  // X/Client/UserInterface/Interface/UIConversations.cpp
+BOOL CanCancel(); BOOL IsCancelButtonOnCooldown(); void ConsoleAdvance(const UIID & id, const int32 nControllerIndex); }
 namespace Console { namespace Screens {  // X/Client/UserInterface/Console/ConsoleScreenManager.cpp
 void OpenNextScreen(int32 nControllerOpening, BOOL fSkipTransition);
 void OpenPreviousScreen(int32 nControllerOpening, BOOL fSkipTransition); } }
@@ -99,6 +102,7 @@ const int kTapMilliseconds = 100;
 const float kWalkDeadZonePixels = 24;  // closer to the hero than this, stand still
 
 IVector2D gPoint(0, 0);
+bool gbPointerSeen = false;  // the pointer has moved over the window (gPoint is real)
 // The last left click, for D3ModMouseClickIn (screens that pick by other means than buttons
 // and lists); cleared at the next update.
 IVector2D gClickPoint(0, 0);
@@ -221,11 +225,31 @@ float Area(const Rect2D & rect)
     return (rect.right - rect.left) * (rect.bottom - rect.top);
 }
 
+// The dialog on top of the console's modal stack (Change Difficulty over the pause menu, a
+// confirmation), or none. The screen under a dialog keeps its lists and buttons active; the
+// pointer only works the dialog's own controls while one is up, or hovering the screen
+// under it took the focus away from the dialog.
+UIID TopDialog()
+{
+    const UIID idDialog = D3ModTopModalDialog();
+    if (idDialog == GetUIIDNone() || !UI_TestID(idDialog) || !UI_GetControlFromID(idDialog).IsActive())
+    {
+        return GetUIIDNone();
+    }
+    return idDialog;
+}
+
+bool OutsideDialog(const UIControl & tControl, const UIID & idDialog)
+{
+    return idDialog != GetUIIDNone() && !tControl.HasParent(idDialog);
+}
+
 // Most console menus are list boxes: the list has the focus and a selected row. Finds the
 // visible row under the point, in the smallest list that has one there.
 UIConsoleListBox * ListRowAt(const IVector2D & point, int32 & nRow)
 {
     UIConsoleListBox * ptBest = NULL;
+    const UIID idDialog = TopDialog();
     POS pos = UIGet().pmapElements->GetStartAssoc();
     while (pos)
     {
@@ -238,7 +262,7 @@ UIConsoleListBox * ListRowAt(const IVector2D & point, int32 & nRow)
         }
         UIConsoleListBox & tList = static_cast<UIConsoleListBox &>(*pControl);
         if (!tList.IsInside(point) || tList.GetFirstVisibleItemIndex() < 0 ||
-            (ptBest && Area(tList.GetWindowRect()) >= Area(ptBest->GetWindowRect())))
+            (ptBest && Area(tList.GetWindowRect()) >= Area(ptBest->GetWindowRect())) || OutsideDialog(tList, idDialog))
         {
             continue;
         }
@@ -269,6 +293,7 @@ UIConsoleListBox * ScrollableListNear(const IVector2D & point, int & nSide)
     Vector2D vecUIC;
     ConvertPixelsToUIC(Vector2D((float)point.x, (float)point.y), vecUIC);
     UIConsoleListBox * ptBest = NULL;
+    const UIID idDialog = TopDialog();
     POS pos = UIGet().pmapElements->GetStartAssoc();
     while (pos)
     {
@@ -287,7 +312,7 @@ UIConsoleListBox * ScrollableListNear(const IVector2D & point, int & nSide)
         const Rect2D & r = tList.GetWindowRect();
         const float flMargin = 40.0f;
         if (vecUIC.x < r.left || vecUIC.x > r.right || vecUIC.y < r.top - flMargin || vecUIC.y > r.bottom + flMargin ||
-            (ptBest && Area(r) >= Area(ptBest->GetWindowRect())))
+            (ptBest && Area(r) >= Area(ptBest->GetWindowRect())) || OutsideDialog(tList, idDialog))
         {
             continue;
         }
@@ -327,6 +352,7 @@ void ScrollList(UIConsoleListBox & tList, int nRows)
 UIWindow * FocusableAt(const IVector2D & point)
 {
     UIWindow * ptBest = NULL;
+    const UIID idDialog = TopDialog();
     POS pos = UIGet().pmapElements->GetStartAssoc();
     while (pos)
     {
@@ -339,7 +365,8 @@ UIWindow * FocusableAt(const IVector2D & point)
             continue;
         }
         UIWindow & tWindow = static_cast<UIWindow &>(*pControl);
-        if (tWindow.IsInside(point) && (ptBest == NULL || Area(tWindow.GetWindowRect()) < Area(ptBest->GetWindowRect())))
+        if (tWindow.IsInside(point) && (ptBest == NULL || Area(tWindow.GetWindowRect()) < Area(ptBest->GetWindowRect())) &&
+            !OutsideDialog(tWindow, idDialog))
         {
             ptBest = &tWindow;
         }
@@ -350,6 +377,7 @@ UIWindow * FocusableAt(const IVector2D & point)
 UIButton * ButtonAt(const IVector2D & point)
 {
     UIButton * ptBest = NULL;
+    const UIID idDialog = TopDialog();
     POS pos = UIGet().pmapElements->GetStartAssoc();
     while (pos)
     {
@@ -361,7 +389,8 @@ UIButton * ButtonAt(const IVector2D & point)
             continue;
         }
         UIButton & tButton = static_cast<UIButton &>(*pControl);
-        if (tButton.IsInside(point) && (ptBest == NULL || Area(tButton.GetWindowRect()) < Area(ptBest->GetWindowRect())))
+        if (tButton.IsInside(point) && (ptBest == NULL || Area(tButton.GetWindowRect()) < Area(ptBest->GetWindowRect())) &&
+            !OutsideDialog(tButton, idDialog))
         {
             ptBest = &tButton;
         }
@@ -927,7 +956,95 @@ bool GoOn()
     return true;
 }
 
+// PC-style controls: the ground under the pointer, worked out once per update for the game's
+// aiming (D3ModMouseAimDirection), while the hero is played and the pointer is over the window.
+bool gbAim = false;
+int32 gnAimController = -1;
+Vector3D gwpAim(0.0f, 0.0f, 0.0f);
+
+void UpdateAim()
+{
+    gbAim = false;
+    if (!D3ModPcControlsOn() || !gbPointerSeen || !UIReady() || !InWorld())
+    {
+        return;
+    }
+    Player * ptPlayer = PlayerGetFirstInGame();
+    ActorCommonData * ptHero = ptPlayer ? ACDTryToGet(ptPlayer->idPlayerACD) : NULL;
+    Vector3D wp;
+    if (ptHero && SpotAtPointer(*ptHero, wp))
+    {
+        gwpAim = wp;
+        gnAimController = ptPlayer->nControllerIndex;
+        gbAim = true;
+    }
+}
+
+// PC-style controls: a left click while a conversation's dialog is up goes to its next line
+// (the console's B in a conversation, UIConversation::ConsoleAdvance), as on the PC, rather than
+// walking. True when it did.
+bool AdvanceConversation()
+{
+    Player * ptPlayer = PlayerGetFirstInGame();
+    if (!D3ModPcControlsOn() || ptPlayer == NULL || !UIConversation::CanCancel())
+    {
+        return false;
+    }
+    if (!UIConversation::IsCancelButtonOnCooldown())
+    {
+        if (Trace())
+        {
+            fprintf(stderr, "mouse: click advances the conversation\n");
+        }
+        UIConversation::ConsoleAdvance(GetUIIDNone(), ptPlayer->nControllerIndex);
+    }
+    return true;
+}
+
 }  // namespace
+
+// For ControllerUtils.cpp's patch (PC-style controls): the world direction from the hero of the
+// player on controller nControllerIndex toward the ground under the pointer, so skills fired with
+// the stick let go aim there and turn the hero, as on the PC. False with the mod off, the pointer
+// off the world (a menu open) or on the hero.
+bool D3ModMouseAimDirection(int nControllerIndex, float & flX, float & flY)
+{
+    if (!gbAim || nControllerIndex != gnAimController)
+    {
+        return false;
+    }
+    Player * ptPlayer = PlayerGetFirstInGame();
+    const ActorCommonData * ptHero = ptPlayer ? ACDTryToGet(ptPlayer->idPlayerACD) : NULL;
+    if (ptHero == NULL)
+    {
+        return false;
+    }
+    const Vector3D wpHero = ptHero->GetPlace().wp;
+    const float dx = gwpAim.x - wpHero.x, dy = gwpAim.y - wpHero.y;
+    const float flLength = sqrtf(dx * dx + dy * dy);
+    if (flLength < 0.5f)
+    {
+        return false;
+    }
+    flX = dx / flLength;
+    flY = dy / flLength;
+    return true;
+}
+
+// For ConsoleTargeting.cpp's patch: how far the ground under the pointer is from the hero, for a
+// skill aimed at the ground; negative when there is no aim (see above).
+float D3ModMouseAimDistance(int nControllerIndex)
+{
+    float flX, flY;
+    if (!D3ModMouseAimDirection(nControllerIndex, flX, flY))
+    {
+        return -1.0f;
+    }
+    const ActorCommonData * ptHero = ACDTryToGet(PlayerGetFirstInGame()->idPlayerACD);
+    const Vector3D wpHero = ptHero->GetPlace().wp;
+    const float dx = gwpAim.x - wpHero.x, dy = gwpAim.y - wpHero.y;
+    return sqrtf(dx * dx + dy * dy);
+}
 
 // For src/mods/pc_controls.cpp: the word of what a mouse button does in a game (D3_MOUSE_*).
 const char * D3ModMouseBindWord(int nButton)
@@ -1128,6 +1245,7 @@ void D3ModMouseUpdate()
     }
     if (!MouseOn())
     {
+        gbAim = false;
         return;
     }
     int width = 0, height = 0;
@@ -1153,6 +1271,7 @@ void D3ModMouseUpdate()
             IVector2D point((int32)floorf(e.x * width), (int32)floorf(e.y * height));
             bool moved = point.x != gPoint.x || point.y != gPoint.y;
             gPoint = point;
+            gbPointerSeen = true;
             if (e.type == D3_MOUSE_UP && e.button >= 0 && e.button < kMouseButtons)
             {
                 gHeld[e.button] = false;  // even while the UI is busy, or the button stays held (#91)
@@ -1179,6 +1298,11 @@ void D3ModMouseUpdate()
                 break;
             case D3_MOUSE_DOWN:
                 if (e.button < 0 || e.button >= kMouseButtons)
+                {
+                    break;
+                }
+                // PC-style controls: a left click in a conversation goes to its next line.
+                if (e.button == D3_MOUSE_LEFT && InWorld() && AdvanceConversation())
                 {
                     break;
                 }
@@ -1302,6 +1426,7 @@ void D3ModMouseUpdate()
         d3_mouse_stick(0, 0);
     }
     gWalking = bWalk || bSteered;
+    UpdateAim();
 }
 
 // For the Options page's mouse rows (src/mods/options_page.inc): what button nButton
