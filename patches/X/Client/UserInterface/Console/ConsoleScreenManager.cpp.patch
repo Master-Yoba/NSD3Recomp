@@ -65,7 +65,7 @@ extern "C" void D3ModCornerRefresh();
 
 # Mouse (src/mods/mouse.cpp, issue 116): a click on a tab at the top of a screen set (Inventory,
 # Skills, ...) goes to that screen. IsScreenEnabled is declared in the header but has no body in
-# the decomp; D3ModScreenTabs gives the enabled screens' count and the current one's place.
+# the decomp; D3ModScreenTabClick opens the screen of the tab at nPlace of the nCount in its row.
 @@ patch mod
 @@ find
 ConsoleScreenManagerData * gptScreenManagerData;
@@ -77,22 +77,36 @@ BOOL Console::ScreenSet::IsScreenEnabled(const int32 nScreenIndex) const
     return nScreenIndex >= 0 && nScreenIndex < GetNumScreens() && m_arScreens[nScreenIndex].bEnabled;
 }
 
-int D3ModScreenTabs(int * pnCurrent)
+bool D3ModScreenTabClick(int nPlace, int nCount)
 {
-    *pnCurrent = -1;
     if (gptScreenManagerData == NULL || gptScreenManagerData->m_ptCurrentScreenSet == NULL)
-        return 0;
-    const Console::ScreenSet & tSet = *gptScreenManagerData->m_ptCurrentScreenSet;
-    int nCount = 0;
-    for (int32 i = 0; i < tSet.GetNumScreens(); i++)
+        return false;
+    Console::ScreenSet & tSet = *gptScreenManagerData->m_ptCurrentScreenSet;
+    const int32 nScreens = tSet.GetNumScreens();
+    if (nScreens < 2 || tSet.GetCurrentScreen() < 0 || &tSet == gptScreenManagerData->m_parScreenSets[Console::Screens::MAIN_MENU_SCREEN_SET])
+        return false;
+    int32 nEnabled = 0, nScreen = -1;
+    for (int32 i = 0; i < nScreens; i++)
     {
-        if (!tSet.IsScreenEnabled(i))
-            continue;
-        if (i == tSet.GetCurrentScreen())
-            *pnCurrent = nCount;
-        nCount++;
+        if (tSet.IsScreenEnabled(i) && nEnabled++ == nPlace)
+            nScreen = i;
     }
-    return nCount;
+    if (&tSet == gptScreenManagerData->m_parScreenSets[Console::Screens::GAMEPLAY_SCREEN_SET] && nCount == 5)
+    {
+        // Five tabs for six screens, all five there whatever is enabled: the fourth is the
+        // follower's, or the party's without one, and gray (no screen) with neither.
+        nScreen = nPlace < 3 ? nPlace : nPlace == 4 ? 5 : tSet.IsScreenEnabled(3) ? 3 : 4;
+    }
+    else if (nCount == nScreens)
+        nScreen = nPlace;
+    else if (nCount > nEnabled)
+        return false;
+    if (nScreen < 0)
+        return false;
+    const int32 nController = tSet.GetControllerIndex();
+    if (tSet.IsScreenEnabled(nScreen) && (GameIsStartUp() || PlayerGetByControllerIndex(nController) != NULL))
+        tSet.OpenToScreen(nScreen, nController);
+    return true;
 }
 @@ end
 
@@ -102,7 +116,7 @@ int D3ModScreenTabs(int * pnCurrent)
 # find the action under the pointer, and returns its controller input (CONTROLLER_INPUT_*).
 @@ patch mod
 @@ find
-int D3ModScreenTabs(int * pnCurrent)
+bool D3ModScreenTabClick(int nPlace, int nCount)
 @@ replace
 namespace {
 int sgnD3LegendPieces = 0;
@@ -173,7 +187,7 @@ int D3ModLegendInputAt(const IVector2D & ptPixels)
     return nInput;
 }
 
-int D3ModScreenTabs(int * pnCurrent)
+bool D3ModScreenTabClick(int nPlace, int nCount)
 @@ end
 
 # Mouse (issue 116): the dialog on top of the modal stack (Change Difficulty over the pause menu,
@@ -181,7 +195,7 @@ int D3ModScreenTabs(int * pnCurrent)
 # its lists active, and the pointer over them gave them the focus back.
 @@ patch mod
 @@ find
-int D3ModScreenTabs(int * pnCurrent)
+bool D3ModScreenTabClick(int nPlace, int nCount)
 {
 @@ replace
 extern UIID UIWND_CONSOLE_UIRACTOR_ROOT;  // UIIDs.cpp
@@ -196,6 +210,6 @@ UIID D3ModTopModalDialog()
     return idDialog == UIWND_CONSOLE_UIRACTOR_ROOT ? GetUIIDNone() : idDialog;
 }
 
-int D3ModScreenTabs(int * pnCurrent)
+bool D3ModScreenTabClick(int nPlace, int nCount)
 {
 @@ end

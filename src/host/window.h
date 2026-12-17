@@ -103,6 +103,9 @@ int d3_text_take(struct d3_text_event * out, int max);
 enum { D3_KEY_ROWS = 26 };
 // A row's keys as SDL names them, ", " between ("Space, Return"); returns how many.
 int d3_keys_text(int row, char * out, int size);
+// With PC-style controls: the key that presses a pad button (D3_PAD_*) while a menu is open, for
+// a button no row has a key for. Returns 0 when there is none.
+int d3_keys_menu_text(int pad, char * out, int size);
 // The next key pressed (other than F1-F12) becomes the row's only key; Escape cancels,
 // except on B's row. The row that had that key gets this row's old one. -1 cancels. After
 // ten seconds without a key, it gives up.

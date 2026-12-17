@@ -30,13 +30,18 @@ controller: while it is on, the HUD stays PC-style whatever a controller does.
 - Keys: **1** to **4** use the skills in the Skill 2 to Skill 5 slots, **Q** drinks a potion,
   **T** Town Portal, **Left Shift** target lock, **I** or **C** the inventory, **Tab** or
   **M** the map (M stays the Map Overlay's key while that mod is on), and **Escape** opens the
-  game menu while playing, skips a conversation, and closes the open screen, vendor window or
-  map otherwise. Skills aim at the pointer: the hero turns to face it, an enemy near that way is
+  game menu while playing, skips a conversation (even if a row has Escape), and closes the open
+  screen, vendor window or map otherwise. Skills aim at the pointer: the hero turns to face it, an enemy near that way is
   taken first, and a skill aimed at the ground lands on the pointer (as far as the skill
   reaches). If
   Mods: Controls moves a skill, the potion, portal or lock to another button, the key
   follows. The rows for B, X, Y, L, R, ZL, ZR, Inventory, Pause Menu and the right stick start
   with no key; a key you give one of them wins over the PC key.
+- Keys in menus: **Q** and **E** go to the previous and next tab (L and R), **C** is Y (such as
+  Character Details), **F** is X (such as Switch Hero or Dismiss), **Z** and **X** are ZL and ZR,
+  **U** and **J** press the left and right stick, and **Backspace** is Minus. The hints name them.
+  They do this only while a menu is open: Q is still the potion while playing. A key you gave a
+  button's row is used and shown instead.
 - Mouse (Use the mouse turns on with it): **left button** on an enemy turns to it and uses the
   primary skill; on a person, object or item it walks there and talks, opens or picks up; on
   the ground it walks there, all the way after a short click; in a conversation it goes to the
@@ -45,13 +50,18 @@ controller: while it is on, the HUD stays PC-style whatever a controller does.
   are these two.
 - Screens (inventory, artisans, vendors, stash and the others built like them): a click on a
   slot icon of the ring opens that slot; a click on a tab at the top (Inventory, Skills,
-  Paragon, Follower, Quests) goes to that screen; a left click on an item selects it and a
+  Paragon, Follower or Party, Quests, and the map's Zone, Act and World) goes to that screen, and a
+  click on **[Q]** or **[E]** beside the tabs steps through them; a left click on an item selects it and a
   right click acts on it (equip, buy, craft: what A does). The hints at the bottom name the keys
-  (**[Enter]**, **[Esc]**, or a key you gave that button's row; the others keep the
-  controller's picture), and a click on a hint does it. Dialogs, pop-ups and other text name
-  the keys the same way. On long lists such as the game menu, the mouse wheel scrolls, and a
+  (**[Enter]**, **[Esc]**, **[C]** and so on), and a click on a hint does it. Dialogs, pop-ups and
+  other text name the keys the same way; the rows of Mods: Controls keep the controller's
+  pictures, as they are about its buttons. On long lists such as the game menu, the mouse wheel scrolls, and a
   click on the list's scroll arrows moves it a row. While a window is open over a screen (such
   as Change Difficulty over the game menu), the mouse works only that window.
+- Game Settings (main menu) and Change Difficulty (game menu): a click on a tab (Mode, Act,
+  Quest, Difficulty) goes to it, a click on a mode, act, quest or step chooses it, and a first
+  click on a difficulty shows it and a second chooses it. The mouse wheel, or a click on the
+  arrows beside the row, goes to the next or previous five difficulties (or the next quest).
 - HUD: the skill bar shows the skills in the PC's order, 1 2 3 4 then the left and right mouse
   buttons (a small mouse with that button lit), with each key's name
   small on the slot's bottom edge (the console bar sits on the screen's edge, so there is no
@@ -62,6 +72,7 @@ The mouse pictures are painted into the game's button pictures as they load, so 
 mod on when the game starts; turned on later, the bar shows LMB and RMB as text until the next
 start.
 
-Not yet like the PC game: hints for buttons with no key (such as View My Party, or the
-Challenges tabs) keep the controller's picture, and there is no drag and drop. `src/mods/pc_controls.cpp`, `src/host/keys.cpp`
+Not yet like the PC game: there is no drag and drop, the button pictures over people and objects
+in the world are the controller's, and Hero Creation's gender and hero type need the keys (A and D,
+Q and E) rather than a click. `src/mods/pc_controls.cpp`, `src/host/keys.cpp`
 (`kPcKeys`), `src/mods/mouse.cpp`.

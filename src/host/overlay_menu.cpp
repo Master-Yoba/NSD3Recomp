@@ -316,7 +316,8 @@ void AddBuiltIn(const char * name, const char * const (&rows)[N][3])
     page.name = name;
     for (size_t i = 0; i < N; i++)
     {
-        if (!sRowShown(rows[i][1]))
+        // A row that opens another page on the Options menu: that page is a page of its own here.
+        if (!sRowShown(rows[i][1]) || strncmp(rows[i][1], "page", 4) == 0)
         {
             continue;
         }
@@ -480,6 +481,7 @@ void Load()
     g_pages.clear();
     g_problems.clear();
     AddBuiltIn("Gameplay", kD3ModGameplayRows);
+    AddBuiltIn("Keyboard and mouse", kD3ModKeyboardMouseRows);
     AddBuiltIn("Loot Filter", kD3ModLootRows);  // and the wishlist, overlay_loot.cpp
     AddBuiltIn("World and events", kD3ModWorldRows);
     AddBuiltIn("Looks", kD3ModLooksRows);
@@ -487,6 +489,12 @@ void Load()
     AddBuiltIn("Multiplayer", kD3ModMultiplayerRows);
     AddBuiltIn("Crusader", kD3ModCrusaderRows);
     AddBuiltIn("Accessibility", kD3ModAccessibilityRows);
+    // Mods: User Interface and its sub-pages, each a page here.
+    AddBuiltIn("User Interface", kD3ModHudRows);
+    AddBuiltIn("Buff Countdown", kD3ModBuffRows);
+    AddBuiltIn("Status", kD3ModStatusRows);
+    AddBuiltIn("Item Labels", kD3ModItemLabelRows);
+    AddBuiltIn("Item Label Options", kD3ModItemFilterRows);
     AddBuiltIn("Map Overlay", kD3ModMapOverlayRows);
     AddBuiltIn("Auto-cast skills", kD3ModAutoCastRows);
     AddBuiltIn("Experimental", kD3ModExperimentalRows);
@@ -805,7 +813,15 @@ void D3OverlayMenu(bool & open)
             s_focusRows = true;
         }
     }
-    ImGui::BeginChild("pages", ImVec2(ImGui::GetContentRegionAvail().x * 0.24f, -footer), ImGuiChildFlags_Borders);
+    // As wide as the longest page name, up to two fifths of the window.
+    float pagesWidth = 0;
+    for (const auto & page : g_pages)
+    {
+        pagesWidth = std::max(pagesWidth, ImGui::CalcTextSize(page.name.c_str()).x);
+    }
+    pagesWidth += ImGui::GetStyle().WindowPadding.x * 2 + ImGui::GetStyle().ScrollbarSize + ImGui::GetStyle().ItemSpacing.x;
+    const float room = ImGui::GetContentRegionAvail().x;
+    ImGui::BeginChild("pages", ImVec2(std::min(std::max(pagesWidth, room * 0.24f), room * 0.4f), -footer), ImGuiChildFlags_Borders);
     ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
     for (size_t i = 0; i < g_pages.size(); i++)
     {

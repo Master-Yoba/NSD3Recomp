@@ -115,7 +115,7 @@ void SetLabel(const UIID & idRoot, const Label & label)
     CRefString sText = StringListFetch(szString ? szString : label.string);
     if (label.icon)
     {
-        sText = CRefString().Format("%s {icon:%s,1.6}", sText.str(), label.icon);
+        sText = CRefString().Format("%s {icon:%s,1.60}", sText.str(), label.icon);
     }
     UI_GetTextFromID(id).SetText(sText, FALSE);
 }
