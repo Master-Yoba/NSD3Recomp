@@ -72,6 +72,13 @@ static void Message(const wchar_t * text)
     MessageBoxW(NULL, text, L"Diablo III (NSD3Recomp)", MB_OK | MB_ICONINFORMATION);
 }
 
+// Why Windows would not start a program: Smart App Control or another Application Control policy
+// (issue 466; tools/release.py's check_blocked says the same of the setup's tools), or not known.
+#define BLOCKED_ERROR 4551   // ERROR_SYSTEM_INTEGRITY_POLICY_VIOLATION
+#define BLOCKED_TEXT                                                                                     \
+    L"Windows blocked it: Smart App Control or another Application Control policy is on. See \"Smart App " \
+    L"Control\" in docs/INSTALL-WINDOWS.md at https://github.com/loremipsum1077/NSD3Recomp."
+
 static int StartsWith(const wchar_t * s, const wchar_t * prefix)
 {
     return wcsncmp(s, prefix, wcslen(prefix)) == 0;
@@ -123,7 +130,10 @@ static void AppendArg(wchar_t * line, size_t size, const wchar_t * arg)
     line[n] = 0;
 }
 
+static void WriteUtf8(HANDLE file, const wchar_t * s);
+
 static int g_notStarted;   // the last Run could not start its program (its exit code may be anything)
+static DWORD g_startError; // and Windows' error for it
 
 static DWORD Run(const wchar_t * program, wchar_t * line, const wchar_t * cwd, HANDLE out, HANDLE err)
 {
@@ -147,6 +157,7 @@ static DWORD Run(const wchar_t * program, wchar_t * line, const wchar_t * cwd, H
     }
     if (!CreateProcessW(program, line, NULL, NULL, TRUE, flags, NULL, cwd, &si, &pi))
     {
+        g_startError = GetLastError();
         g_notStarted = 1;
         return (DWORD)-1;
     }
@@ -216,6 +227,11 @@ static int Prepare(int argc, wchar_t ** argv)
     SetEnvironmentVariableW(L"PYTHONUTF8", L"1");
     SetEnvironmentVariableW(L"PYTHONDONTWRITEBYTECODE", L"1");
     DWORD code = Run(python, line, g_here, out, err);
+    if (g_notStarted && out && out != INVALID_HANDLE_VALUE)
+    {
+        WriteUtf8(out, g_startError == BLOCKED_ERROR ? L"Could not start the release's Python. " BLOCKED_TEXT L"\n"
+                                                     : L"Could not start the release's Python.\n");
+    }
     if (ownConsole)
     {
         const char * text = code == 0 ? "\nDone. Press Enter to close this window.\n"
@@ -852,6 +868,7 @@ static DWORD RunRelease(const wchar_t * what, const wchar_t * game, const wchar_
     }
     PROCESS_INFORMATION pi;
     BOOL started = CreateProcessW(python, line, NULL, NULL, TRUE, flags, NULL, g_here, (STARTUPINFOW *)&si, &pi);
+    DWORD startError = started ? 0 : GetLastError();
     CloseHandle(writeEnd);
     if (nul != INVALID_HANDLE_VALUE)
     {
@@ -866,7 +883,9 @@ static DWORD RunRelease(const wchar_t * what, const wchar_t * game, const wchar_
     if (!started)
     {
         CloseHandle(readEnd);
-        Keep(o, Dup(L"Could not start the release's Python (toolchain\\python\\python.exe)."));
+        Keep(o, Dup(startError == BLOCKED_ERROR
+                        ? L"Could not start the release's Python (toolchain\\python\\python.exe). " BLOCKED_TEXT
+                        : L"Could not start the release's Python (toolchain\\python\\python.exe)."));
         return (DWORD)-1;
     }
     if (job)
@@ -2270,7 +2289,8 @@ static int Play(int argc, wchar_t ** argv)
     // with -1, and is not an error to report.
     if (g_notStarted)
     {
-        Message(L"The game could not be started.");
+        Message(g_startError == BLOCKED_ERROR ? L"The game could not be started. " BLOCKED_TEXT
+                                              : L"The game could not be started.");
         return 1;
     }
     if (code != 0 && out != INVALID_HANDLE_VALUE)
