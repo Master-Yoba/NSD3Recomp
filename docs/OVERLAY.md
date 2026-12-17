@@ -2,7 +2,11 @@
 
 The overlay menu is a menu of our own, drawn over the game on Windows, Linux and macOS. It
 has every Mods setting the Options menu has, and pages that you (or a mod) write in a
-simple text file.
+simple text file. The Options menu's sub-pages (such as User Interface's Buff Countdown) are
+pages of their own here. Two Options pages stay only on the Options menu, because they choose
+buttons and keys by pressing them: Mods: Controls and the key and mouse-button rows of Mods:
+Keyboard and mouse (its switches, PC-style controls, Mouse and Hide mouse pointer, are on the
+Keyboard and mouse page here).
 
 - **Open or close it:** `F10`, or a controller's two middle buttons pressed together (Back +
   Start, View + Menu, Minus + Plus; with the PS4's data the touch pad + Options).

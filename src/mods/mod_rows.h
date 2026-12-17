@@ -381,6 +381,18 @@ static const char * const kD3ModHudRows[][3] = {
     {"Menu Wrap", "on menu_wrap", "Up on the first entry of a menu goes to the last, and down on the last to the first."},
 };
 
+// The F10 overlay's "Keyboard and mouse" page: the switches of the Options menu's "Mods: Keyboard
+// and mouse" page (options_page.inc draws that page's rows itself, with the keys and mouse
+// buttons, which the overlay doesn't show).
+static const char * const kD3ModKeyboardMouseRows[][3] = {
+    {"PC-style controls and HUD", "on pc_controls",
+     "Plays as on PC: 1-4 skills, Q potion, T portal, I inventory, Tab map, Esc menu. Left click walks, attacks or uses; right click is Skill 6. The skill bar shows the keys."},
+    {"Mouse", "on mouse",
+     "The pointer picks menu entries, and the mouse's buttons play in a game. Comes with PC-style controls."},
+    {"Hide mouse pointer", "on hide_cursor",
+     "Hides the mouse pointer while you play with a controller. It comes back as soon as the mouse moves or clicks."},
+};
+
 // Auto-cast skills (issue #313, src/mods/autocast.inc): a skill slot casts by itself, as the
 // PC's num-lock trick does. Skills are numbered as on Mods: Controls. Shared by every local player.
 static const char * const kD3ModAutoCastRows[][3] = {
