@@ -410,7 +410,7 @@ void AddScripts()
         return;
     }
     Page page;
-    page.name = "Scripts";
+    page.name = "Scripts (beta)";
     page.section = "Extras";
     for (const auto & r : kD3ModScriptsRows)
     {

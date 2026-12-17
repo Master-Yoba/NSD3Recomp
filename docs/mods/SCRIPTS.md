@@ -1,6 +1,10 @@
-# Scripts
+# Scripts (beta)
 
 [Mods](../MODS.md) > Scripts
+
+> **Beta.** Scripts and HUD panels are new. They are tested on macOS; Windows, Linux and
+> multiplayer have had little testing. Scripts are off until you turn each one on, and
+> problems are welcome as issues.
 
 Write your own mods as **Lua scripts**: plain text files the game runs while you play, with no
 recompiling and no setup run. Change a script and the game loads it again within two seconds.
@@ -13,7 +17,7 @@ How settings are saved, restarts and `mods.txt`: [How mods work](SETTINGS.md).
 2. Copy an example from `scripts/examples/` up into `scripts/`, for example `gold_per_kill.lua`.
    The examples folder is only for copying.
 3. Turn it on: open the overlay menu (F10, or the controller's two middle buttons together), go
-   to **Scripts** and tick it. **A script never runs until it is ticked there**, so a file
+   to **Scripts (beta)** and tick it. **A script never runs until it is ticked there**, so a file
    dropped into the folder does nothing by itself. The tick is remembered.
 4. Play. `scripts/status.txt` lists each script and whether it is running, and the game's log
    (`d3.log`, or the game's error output where there is no log file) has a `scripts:` line for

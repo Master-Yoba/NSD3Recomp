@@ -97,7 +97,7 @@ Every row explains itself in the box below the list while it is chosen (issue #5
 | [Auto-cast Skills](mods/AUTO-CAST-SKILLS.md) | Skills that cast by themselves |
 | [Loot Filter](mods/LOOT-FILTER.md) | Pick up or salvage by rarity, the wishlist, auto pickup, Auto salvage and `salvage.txt` filters |
 | [Experimental](mods/EXPERIMENTAL.md) | Unfinished mods, such as the classless hero |
-| [Scripts](mods/SCRIPTS.md) | Your own mods as Lua scripts, loaded while the game runs, with examples |
+| [Scripts](mods/SCRIPTS.md) (beta) | Your own mods as Lua scripts, loaded while the game runs, with examples |
 | [Statistics](mods/STATISTICS.md) (F10 menu only) | Lifetime counts for each hero: kills, deaths, gold, rifts, damage, skills |
 | [Options > Video and Multiplayer](mods/VIDEO-AND-MULTIPLAYER.md) | The PC's display settings, upscaling and anti-aliasing, button prompts, text size, LAN play (the game's own Options pages) |
 
