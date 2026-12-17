@@ -7,7 +7,41 @@ own computer from their Switch copy; iOS is sideload only and will never be on t
 as it is.
 
 
-## Latest release: v0.4.67
+## Latest release: v0.4.68
+
+Released on 2026-12-17. New since v0.4.67:
+
+- **Convert hero** (Mods > World and Events, [#463](https://github.com/loremipsum1077/NSD3Recomp/issues/463)):
+  switch the hero selected on the main menu between seasonal and non-seasonal. Paragon, stash,
+  gold, blood shards and crafters belong to each side, so a converted hero sees the other side's.
+- **Bigger stash** (Mods > Gameplay, [#451](https://github.com/loremipsum1077/NSD3Recomp/issues/451)):
+  now also 20, 30, 50 or 100 tabs. Lowering the setting never deletes items.
+- **Shared seasonal stash** (Mods > Gameplay, [#462](https://github.com/loremipsum1077/NSD3Recomp/issues/462),
+  takes effect at the next start): seasonal heroes use the non-seasonal stash. Items already in a
+  seasonal stash move over on the main menu, and it tells you how many didn't fit.
+- **Sockets on every item** (Mods > Gameplay, part of [#437](https://github.com/loremipsum1077/NSD3Recomp/issues/437)):
+  shoulders, gloves, bracers, belts, boots and off-hands can take one socket from Ramaladni's
+  Gift. Sockets you added stay if you turn the setting off.
+- **PC-style controls** ([#116](https://github.com/loremipsum1077/NSD3Recomp/issues/116)): skills turn
+  the hero to the mouse pointer and ground skills land on it, a left click goes to the next line
+  of a conversation and Escape skips it, Change Difficulty's columns can be clicked, and
+  "[Enter] Accept" / "[Esc] Cancel" buttons work by mouse.
+
+**Before you use more than 13 stash tabs:** older releases delete stash items past tab 13 if
+they open a save from this release. Don't go back to an older version once you've used them.
+In a LAN game with a PS4, the stash shows only 13 tabs.
+
+The game's main memory pool is now 1 GB instead of 512 MB (needed for very full stashes). It is
+only used as needed on Windows, Linux and macOS; Android and iOS (both beta) haven't been
+checked with it yet.
+
+Tested on Windows with PS4 and Switch data: start, save, Continue, Convert hero both ways, shared
+seasonal stash, 100 tabs (an item past tab 13 kept after a restart, and kept with Bigger stash
+turned off again), a socket on a belt from Ramaladni's Gift, the PC-style aiming and conversation
+clicks, and a Nephalem rift. Not tested: Greater Rifts, a gem in a new socket after a restart,
+LAN with a PS4, Android and iOS.
+
+## v0.4.67
 
 Released on 2026-12-17. Gameplay fixes since v0.4.66:
 
@@ -1834,7 +1868,7 @@ passes on a clean checkout, not before. Last reviewed 2026-12-05.
 | 5 | In game | Create a hero, enter the first area, move and fight | Done: campaign played into Act V, Adventure Mode and rifts work |
 | 6 | Sound | Music, effects and voice play | Done, with reverb and effects; no voice priorities |
 | 7 | Keeps progress | Saves and settings survive a restart | Done |
-| 8 | Release quality | A full act played without a crash; packaged for players | In progress: releases for every system, installable from RecompLauncher; v0.4.67 released |
+| 8 | Release quality | A full act played without a crash; packaged for players | In progress: releases for every system, installable from RecompLauncher; v0.4.68 released |
 | 9 | More platforms | Linux, then Windows, then phones and tablets | In progress: Windows plays; Linux and the Steam Deck draw in a container, not yet played on real hardware (the Linux setup in v0.4.2 and v0.4.3 was broken, [#27](https://github.com/loremipsum1077/NSD3Recomp/issues/27), fixed in v0.4.4); Android (beta) reaches hero creation in the emulator; iOS (beta, sideload only) runs on an iPhone 18 Pro |
 
 ## 0. Foundations
