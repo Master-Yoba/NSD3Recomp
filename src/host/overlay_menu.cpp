@@ -34,6 +34,7 @@
 
 typedef const char * LPCSTR;
 #include "compat/d3_mod_settings.h"
+#include "mods/game_options.h"
 #include "mods/mod_rows.h"
 #include "mods/scripts.h"
 
@@ -45,6 +46,10 @@ __attribute__((weak)) void D3ModThemeRequest(const char * szRequest);  // src/mo
 __attribute__((weak)) const char * D3ModControlsSkillButton(int nPlayer, int nSkill, const char ** pszIcon);  // src/mods/controls.cpp
 __attribute__((weak)) std::string D3ModScriptsFolder();                         // src/mods/scripts.cpp
 __attribute__((weak)) void D3ModScriptsList(std::vector<D3ModScripts::Listed> & listed);  // likewise
+// The game's own settings, Mods: Controls and the keys (src/mods/game_options.h, options_page.inc).
+__attribute__((weak)) bool D3GameOptionsRead(int nPage, std::vector<D3GameOptions::Row> & rows);
+__attribute__((weak)) void D3GameOptionsWant(int nPage);
+__attribute__((weak)) void D3GameOptionsChange(int nPage, int nId, int nValue);
 
 using namespace D3ModRows;
 
@@ -291,7 +296,33 @@ struct Row
 struct Page
 {
     std::string name, file;   // file: the menu file it came from, or empty for the built-in ones
+    std::string section;      // the heading it is listed under
+    int indent = 0;           // a sub-page of the page above it, listed further in
+    int game = -1;            // a page of the game's thread's rows (D3GameOptions::Page), or -1
+    bool gameFirst = true;    // those rows before the page's own rows
+    std::string gameHeading;  // a heading above them, when the page has rows of its own too
     std::vector<Row> rows;
+};
+
+// Headings the overlay puts into long pages (the Options menu shows them as one list): before the
+// row with this label, or the first row after it shown with this renderer.
+const struct { const char * page; const char * before; const char * heading; } kHeadings[] = {
+    {"Video", "Windowed", "Window and frame rate"},
+    {"Video", "Anisotropic filtering", "Detail"},
+    {"Video", "Sharpen", "Upscaling and edges"},
+    {"Video", "Ambient occlusion", "Light and shade"},
+    {"Video", "Button prompts", "Prompts, text and co-op"},
+    {"Multiplayer", "LAN play", "Local play"},
+    {"Controller", "Button prompts", "Prompts and focus"},
+    {"Keyboard and mouse", "PC-style controls and HUD", "Switches"},
+    {"Gameplay", "Run speed", "Hero"},
+    {"Gameplay", "Camera distance", "Camera and controller"},
+    {"Gameplay", "Instant Town Portal", "Quicker"},
+    {"Gameplay", "Free Kanai's Cube recipes", "Items, gems and crafting"},
+    {"Gameplay", "No achievement banners", "Notices and HUD"},
+    {"Gameplay", "Ancient items", "Loot"},
+    {"Gameplay", "Challenge rifts", "Content and unlocks"},
+    {"Gameplay", "Developer keys F5 to F7 and F9", "Developer"},
 };
 
 std::vector<Page> g_pages;
@@ -309,17 +340,36 @@ std::string MenuFolder()
     return std::string(save ? save : ".") + "/menus";
 }
 
+// A page of settings rows (mod_rows.h); game: also the game thread's rows for that page.
 template <size_t N>
-void AddBuiltIn(const char * name, const char * const (&rows)[N][3])
+Page & AddBuiltIn(const char * section, const char * name, const char * const (&rows)[N][3], int indent = 0, int game = -1)
 {
     Page page;
     page.name = name;
+    page.section = section;
+    page.indent = indent;
+    page.game = game;
+    const char * heading = nullptr;
     for (size_t i = 0; i < N; i++)
     {
+        for (const auto & h : kHeadings)
+        {
+            if (page.name == h.page && strcmp(rows[i][0], h.before) == 0)
+            {
+                heading = h.heading;
+            }
+        }
         // A row that opens another page on the Options menu: that page is a page of its own here.
         if (!sRowShown(rows[i][1]) || strncmp(rows[i][1], "page", 4) == 0)
         {
             continue;
+        }
+        if (heading)
+        {
+            Row text;
+            text.label = heading;
+            page.rows.push_back(text);
+            heading = nullptr;
         }
         Row row;
         row.kind = Row::SETTING;
@@ -328,10 +378,27 @@ void AddBuiltIn(const char * name, const char * const (&rows)[N][3])
         row.help = rows[i][2] ? rows[i][2] : "";
         page.rows.push_back(row);
     }
-    if (!page.rows.empty())
+    static Page s_none;
+    if (page.rows.empty() && (game < 0 || !D3GameOptionsRead))
     {
-        g_pages.push_back(page);
+        return s_none = Page();
     }
+    g_pages.push_back(page);
+    return g_pages.back();
+}
+
+// A page of the game thread's rows only.
+void AddGame(const char * name, int game)
+{
+    if (!D3GameOptionsRead)
+    {
+        return;
+    }
+    Page page;
+    page.name = name;
+    page.section = "Options";
+    page.game = game;
+    g_pages.push_back(page);
 }
 
 // The Scripts page (src/mods/scripts.cpp): the two settings, then each script in the folder
@@ -344,6 +411,7 @@ void AddScripts()
     }
     Page page;
     page.name = "Scripts";
+    page.section = "Extras";
     for (const auto & r : kD3ModScriptsRows)
     {
         Row row;
@@ -388,6 +456,7 @@ void AddPage(const Json & j, const std::string & file)
     Page page;
     page.name = j.Str("page");
     page.file = file;
+    page.section = "Menu files";
     if (page.name.empty())
     {
         page.name = file;
@@ -473,34 +542,47 @@ void LoadFile(const std::string & path, const std::string & name)
     }
 }
 
+// A page's name with its section: two sections have a Gameplay page.
+std::string Key(const Page & page)
+{
+    return page.section + "/" + page.name;
+}
+
 // The built-in pages and every menu file, read again (each time the menu opens, and with
 // the Reload button).
 void Load()
 {
-    const std::string current = g_page >= 0 && g_page < static_cast<int>(g_pages.size()) ? g_pages[g_page].name : "";
+    const std::string current = g_page >= 0 && g_page < static_cast<int>(g_pages.size()) ? Key(g_pages[g_page]) : "";
     g_pages.clear();
     g_problems.clear();
-    AddBuiltIn("Gameplay", kD3ModGameplayRows);
-    AddBuiltIn("Keyboard and mouse", kD3ModKeyboardMouseRows);
-    AddBuiltIn("Loot Filter", kD3ModLootRows);  // and the wishlist, overlay_loot.cpp
-    AddBuiltIn("World and events", kD3ModWorldRows);
-    AddBuiltIn("Looks", kD3ModLooksRows);
-    AddBuiltIn("Video", kD3ModVideoRows);
-    AddBuiltIn("Multiplayer", kD3ModMultiplayerRows);
-    AddBuiltIn("Crusader", kD3ModCrusaderRows);
-    AddBuiltIn("Accessibility", kD3ModAccessibilityRows);
-    // Mods: User Interface and its sub-pages, each a page here.
-    AddBuiltIn("User Interface", kD3ModHudRows);
-    AddBuiltIn("Buff Countdown", kD3ModBuffRows);
-    AddBuiltIn("Status", kD3ModStatusRows);
-    AddBuiltIn("Item Labels", kD3ModItemLabelRows);
-    AddBuiltIn("Item Label Options", kD3ModItemFilterRows);
-    AddBuiltIn("Map Overlay", kD3ModMapOverlayRows);
-    AddBuiltIn("Auto-cast skills", kD3ModAutoCastRows);
-    AddBuiltIn("Experimental", kD3ModExperimentalRows);
+    // Everything the Options menu and the Mods menu have, in their order: the game's Options pages
+    // (with the rows the mods add to Video and Multiplayer), then the controls, then the Mods
+    // pages, sub-pages listed under the page that opens them.
+    using namespace D3GameOptions;
+    AddGame("Gameplay", GAMEPLAY);
+    AddBuiltIn("Options", "Video", kD3ModVideoRows, 0, VIDEO).gameHeading = "Brightness and subtitles";
+    AddGame("Sound", SOUND);
+    AddBuiltIn("Options", "Multiplayer", kD3ModMultiplayerRows, 0, MULTIPLAYER).gameHeading = "Matchmaking";
+    AddBuiltIn("Controls", "Controller", kD3ModControllerRows, 0, CONTROLLER);  // Mods: Controls
+    AddBuiltIn("Controls", "Keyboard and mouse", kD3ModKeyboardMouseRows, 0, KEYS).gameFirst = false;
+    AddBuiltIn("Controls", "Auto-cast skills", kD3ModAutoCastRows);
+    AddBuiltIn("Mods", "Gameplay", kD3ModGameplayRows);
+    AddBuiltIn("Mods", "Loot Filter", kD3ModLootRows);  // and the wishlist, overlay_loot.cpp
+    AddBuiltIn("Mods", "World and events", kD3ModWorldRows);
+    AddBuiltIn("Mods", "Looks", kD3ModLooksRows);
+    AddBuiltIn("Mods", "Classes: Crusader", kD3ModCrusaderRows);
+    AddBuiltIn("Mods", "Accessibility", kD3ModAccessibilityRows);
+    AddBuiltIn("Mods", "User Interface", kD3ModHudRows);
+    AddBuiltIn("Mods", "Buff Countdown", kD3ModBuffRows, 1);
+    AddBuiltIn("Mods", "Status", kD3ModStatusRows, 1);
+    AddBuiltIn("Mods", "Item Labels", kD3ModItemLabelRows, 1);
+    AddBuiltIn("Mods", "Item Label Options", kD3ModItemFilterRows, 2);
+    AddBuiltIn("Mods", "Map Overlay", kD3ModMapOverlayRows, 1);
+    AddBuiltIn("Mods", "Experimental", kD3ModExperimentalRows);
     {
         Page stats;  // no rows: overlay_stats.cpp draws it (issue 442)
         stats.name = "Statistics";
+        stats.section = "Extras";
         g_pages.push_back(stats);
     }
     AddScripts();
@@ -534,7 +616,7 @@ void Load()
     g_page = 0;
     for (size_t i = 0; i < g_pages.size(); i++)
     {
-        if (g_pages[i].name == current)
+        if (Key(g_pages[i]) == current)
         {
             g_page = static_cast<int>(i);
         }
@@ -707,8 +789,152 @@ void DrawSetting(const Row & row, int index)
     ImGui::PopID();
 }
 
+// The rows the game's thread writes (game_options.h): its own settings, the controller's buttons
+// and the keys. A change goes to the game and shows here at once; the game's copy replaces it a
+// moment later.
+std::vector<D3GameOptions::Row> g_gameRows;
+int g_gamePage = -1;
+double g_gameChangedAt = -10;
+double g_gameConfirmAt = -10;
+int g_gameConfirm = -1;
+
+void GameChange(int page, int id, int value)
+{
+    D3GameOptionsChange(page, id, value);
+    g_gameChangedAt = ImGui::GetTime();
+}
+
+void DrawGameRows(int page)
+{
+    using D3GameOptions::Row;
+    D3GameOptionsWant(page);
+    // Kept as changed here for a moment, until the game's copy has the change.
+    if (g_gamePage != page || ImGui::GetTime() - g_gameChangedAt > 0.3)
+    {
+        std::vector<Row> rows;
+        if (!D3GameOptionsRead(page, rows))
+        {
+            if (g_gamePage != page)
+            {
+                g_gameRows.clear();
+            }
+        }
+        else
+        {
+            g_gameRows.swap(rows);
+        }
+        g_gamePage = page;
+    }
+    if (g_gameRows.empty())
+    {
+        ImGui::TextDisabled("Reading the game's settings...");
+        return;
+    }
+    for (size_t i = 0; i < g_gameRows.size(); i++)
+    {
+        Row & r = g_gameRows[i];
+        ImGui::PushID(static_cast<int>(1000 + i));
+        const auto help = [&r]() {
+            if (ImGui::IsItemHovered() || ImGui::IsItemFocused())
+            {
+                g_help = r.help;
+            }
+        };
+        switch (r.kind)
+        {
+        case Row::HEADING:
+            ImGui::Spacing();
+            ImGui::SeparatorText(r.label.c_str());
+            break;
+        case Row::NOTE:
+            ImGui::PushTextWrapPos(0);
+            ImGui::TextDisabled("%s", r.label.c_str());
+            ImGui::PopTextWrapPos();
+            break;
+        case Row::CHECK:
+            if (ImGui::Checkbox((r.label + "##game").c_str(), &r.on))
+            {
+                GameChange(page, r.id, r.on ? 1 : 0);
+            }
+            help();
+            break;
+        case Row::CHOICE:
+        {
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextUnformatted(r.label.c_str());
+            help();
+            ImGui::SameLine(ImGui::GetContentRegionAvail().x * 0.55f);
+            ImGui::SetNextItemWidth(-1);
+            const char * shown = r.index >= 0 && r.index < static_cast<int>(r.values.size()) ? r.values[r.index].c_str() : "";
+            if (ImGui::BeginCombo("##value", shown))
+            {
+                for (int v = 0; v < static_cast<int>(r.values.size()); v++)
+                {
+                    if (ImGui::Selectable((r.values[v] + "##" + std::to_string(v)).c_str(), v == r.index))
+                    {
+                        r.index = v;
+                        GameChange(page, r.id, v);
+                    }
+                    if (v == r.index)
+                    {
+                        ImGui::SetItemDefaultFocus();
+                    }
+                }
+                ImGui::EndCombo();
+            }
+            help();
+            break;
+        }
+        case Row::BUTTON:
+        {
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextUnformatted(r.label.c_str());
+            help();
+            ImGui::SameLine(ImGui::GetContentRegionAvail().x * 0.55f);
+            const bool asking = r.confirm && g_gameConfirm == r.id && ImGui::GetTime() - g_gameConfirmAt < 5;
+            const std::string shown = asking ? "Press again: " + r.text : r.text.empty() ? std::string("no key") : r.text;
+            // "###": the same item whatever it shows, so the cursor stays on it as the text changes.
+            if (ImGui::Button((shown + "###button").c_str(), ImVec2(-1, 0)))
+            {
+                if (r.confirm && !asking)
+                {
+                    g_gameConfirm = r.id;
+                    g_gameConfirmAt = ImGui::GetTime();
+                }
+                else
+                {
+                    g_gameConfirm = -1;
+                    GameChange(page, r.id, 1);
+                    if (!r.confirm)
+                    {
+                        r.text = "press a key";
+                    }
+                }
+            }
+            help();
+            break;
+        }
+        }
+        ImGui::PopID();
+    }
+}
+
+// The page starts with the game's rows and the game has not written them yet.
+bool GameRowsMissing(const Page & page)
+{
+    return page.game >= 0 && D3GameOptionsRead && page.gameFirst && g_gamePage == page.game && g_gameRows.empty();
+}
+
 void DrawPage(const Page & page)
 {
+    if (page.game >= 0 && D3GameOptionsRead && page.gameFirst)
+    {
+        if (!page.rows.empty() && !page.gameHeading.empty())
+        {
+            ImGui::SeparatorText(page.gameHeading.c_str());
+        }
+        DrawGameRows(page.game);
+    }
     int index = 0;
     for (const Row & row : page.rows)
     {
@@ -756,6 +982,10 @@ void DrawPage(const Page & page)
         }
         index++;
     }
+    if (page.game >= 0 && D3GameOptionsRead && !page.gameFirst)
+    {
+        DrawGameRows(page.game);
+    }
     if (page.file.empty() && page.name == "Loot Filter")
     {
         D3OverlayLootWishlist();
@@ -782,7 +1012,7 @@ void D3OverlayMenu(bool & open)
     const ImGuiIO & io = ImGui::GetIO();
     ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f), ImGuiCond_FirstUseEver, ImVec2(0.5f, 0.5f));
     ImGui::SetNextWindowSize(ImVec2(io.DisplaySize.x * 0.6f, io.DisplaySize.y * 0.72f), ImGuiCond_FirstUseEver);
-    if (!ImGui::Begin("Mods  (F10, or the controller's two middle buttons, closes)###overlay", nullptr, ImGuiWindowFlags_NoCollapse))
+    if (!ImGui::Begin("Options and mods  (F10, or the controller's two middle buttons, closes)###overlay", nullptr, ImGuiWindowFlags_NoCollapse))
     {
         ImGui::End();
         return;
@@ -817,7 +1047,7 @@ void D3OverlayMenu(bool & open)
     float pagesWidth = 0;
     for (const auto & page : g_pages)
     {
-        pagesWidth = std::max(pagesWidth, ImGui::CalcTextSize(page.name.c_str()).x);
+        pagesWidth = std::max(pagesWidth, ImGui::CalcTextSize(page.name.c_str()).x + page.indent * ImGui::GetStyle().IndentSpacing * 0.6f);
     }
     pagesWidth += ImGui::GetStyle().WindowPadding.x * 2 + ImGui::GetStyle().ScrollbarSize + ImGui::GetStyle().ItemSpacing.x;
     const float room = ImGui::GetContentRegionAvail().x;
@@ -825,11 +1055,25 @@ void D3OverlayMenu(bool & open)
     ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
     for (size_t i = 0; i < g_pages.size(); i++)
     {
-        if (i == g_builtIn && i > 0)
+        if (i == 0 || g_pages[i].section != g_pages[i - 1].section)
         {
-            ImGui::SeparatorText("Menu files");
+            if (i > 0)
+            {
+                ImGui::Spacing();
+            }
+            ImGui::SeparatorText(g_pages[i].section.c_str());
         }
-        if (ImGui::Selectable((g_pages[i].name + "##" + std::to_string(i)).c_str(), g_page == static_cast<int>(i)))
+        const float indent = g_pages[i].indent * ImGui::GetStyle().IndentSpacing * 0.6f;
+        if (indent > 0)
+        {
+            ImGui::Indent(indent);
+        }
+        const bool picked = ImGui::Selectable((g_pages[i].name + "##" + std::to_string(i)).c_str(), g_page == static_cast<int>(i));
+        if (indent > 0)
+        {
+            ImGui::Unindent(indent);
+        }
+        if (picked)
         {
             g_page = static_cast<int>(i);
             s_focusRows = true;  // the list can't hold the cursor, so the keys carry on in the rows
@@ -843,6 +1087,7 @@ void D3OverlayMenu(bool & open)
     ImGui::EndChild();
     ImGui::SameLine();
     ImGui::BeginChild("rows", ImVec2(0, -footer), ImGuiChildFlags_Borders | ImGuiChildFlags_NavFlattened);
+    bool focusing = false;
     if (s_focusRows)
     {
         ImGui::SetScrollY(0);
@@ -852,10 +1097,16 @@ void D3OverlayMenu(bool & open)
         ImGui::SetKeyboardFocusHere();  // the page's first setting or button
         ImGui::SetNavCursorVisible(true);  // after a mouse click too, so confirm works at once
         s_focusRows = false;
+        focusing = true;
     }
     if (g_page >= 0 && g_page < static_cast<int>(g_pages.size()))
     {
         DrawPage(g_pages[g_page]);
+        // Again next frame (for a second at most) until the game has written the page's rows, or
+        // the cursor would be on whatever comes after them.
+        static int s_waited;
+        s_waited = focusing && GameRowsMissing(g_pages[g_page]) ? s_waited + 1 : 0;
+        s_focusRows = s_waited > 0 && s_waited < 60;
     }
     for (const std::string & p : g_problems)
     {

@@ -1548,8 +1548,10 @@ extern "C" void D3ModOptionsPendingExpire()
 
 // Each input update (InputNX64.cpp's patch): once a key was chosen on "Mods: Keyboard and
 // mouse", or the choosing stopped, its rows show it.
+void D3ModOptionsBridgePoll();  // below: the F10 overlay's copies of these pages
 void D3ModOptionsKeysPoll()
 {
+    D3ModOptionsBridgePoll();
     static unsigned s_nSeen;
     const unsigned nChanges = d3_keys_changes();
     if (nChanges == s_nSeen)
@@ -1574,4 +1576,543 @@ extern "C" bool D3ModOptionsOverBackdrop()
 extern "C" bool D3ModOptionsInGame()
 {
     return !GameIsStartUp() && UI_GetControlFromID(UIWND_CONSOLE_OPTIONS).IsActive();
+}
+
+// ---- The F10 overlay's copies of these pages (src/mods/game_options.h) ----
+//
+// The overlay runs on the render thread; the game's settings live on this one. Each input update
+// (D3ModOptionsKeysPoll) applies the changes the overlay queued, then, while the overlay shows one
+// of these pages, writes that page's rows again for it to read. Left out on purpose:
+//  - Text and voice language: the game offers them only on the title screen's Options, and
+//    choosing one there reloads the menus (OnAcceptGameplay), which can't happen under the overlay.
+//    The page says so.
+//  - Options' "Controller" entry: a picture of the buttons, no setting. Mods: Controls is here.
+//  - Safe Zone: gone from builds with D3_MOD_NO_SAFE_ZONE (the default; the UI uses the whole window).
+//  - "Do not sell my information": a web page link.
+#include "game_options.h"
+#include <mutex>
+
+void GfxSetPrefsChanged();  // X/Client/Gfx/Gfx.cpp: brightness changed
+
+namespace UIOptions {
+namespace Console {
+namespace {
+
+using D3GameOptions::Row;
+
+std::mutex sgtBridgeLock;  // guards the four below
+std::vector<Row> sgarBridgeRows[D3GameOptions::PAGES];
+bool sgarBridgeWritten[D3GameOptions::PAGES];
+struct BridgeChange { int nPage, nId, nValue; };
+std::vector<BridgeChange> sgarBridgeChanges;
+int sgnBridgeWant = -1;  // the page the overlay showed last, until this thread takes it
+
+bool sgbBridgeChoosing;  // the overlay's Keyboard and mouse page waits for a key (this thread's)
+
+int32 sgnBridgePlayer;  // the Controller page's player (its own, not the Options menu's)
+
+// A game string as the overlay shows it: plain UTF-8, its {icon:...} and {c:...} markup dropped.
+std::string sPlain(const CRefString & sText)
+{
+    std::string sOut;
+    const char * sz = sText.str();
+    for (int nDepth = 0; sz && *sz; sz++)
+    {
+        if (*sz == '{') nDepth++;
+        else if (*sz == '}' && nDepth > 0) nDepth--;
+        else if (nDepth == 0) sOut += *sz;
+    }
+    const size_t nStart = sOut.find_first_not_of(' ');
+    return nStart == std::string::npos ? std::string() : sOut.substr(nStart);
+}
+
+std::string sFetch(LPCSTR szLabel)
+{
+    return sPlain(StringListFetch(szLabel));
+}
+
+// The game's checkboxes on its Gameplay, Video and Multiplayer pages, as RefreshSelections makes them.
+struct GameCheck { int32 nPage; OptionID eID; LPCSTR szLabel, szTip; };
+const GameCheck sgarGameChecks[] = {
+    {D3GameOptions::GAMEPLAY, ELECTIVE_MODE, "GameOptions:ElectiveModeToggle", "GameOptions:ElectiveModeTooltip"},
+    {D3GameOptions::GAMEPLAY, DISPLAY_PLAYER_HEALTH_BARS, "GameOptions:PlayerHealthToggle", "GameOptions:PlayerHealthTooltip"},
+    {D3GameOptions::GAMEPLAY, DISPLAY_MONSTER_HEALTH_BARS, "GameOptions:MonsterHealthToggle", "GameOptions:MonsterHealthTooltip"},
+    {D3GameOptions::GAMEPLAY, DISPLAY_PLAYER_NAMES, "GameOptions:PlayerNamesToggle", "ConsoleOptions:PlayerHealthTooltip"},
+    {D3GameOptions::GAMEPLAY, DISPLAY_HEALING_NUMBERS, "GameOptions:HealingNumbersToggle", "GameOptions:HealingNumbersTooltip"},
+    {D3GameOptions::GAMEPLAY, DISPLAY_DAMAGE_NUMBERS, "GameOptions:DamageNumbersToggle", "GameOptions:DamageNumbersTooltip"},
+    {D3GameOptions::GAMEPLAY, DISPLAY_CRITICAL_DAMAGE_NUMBERS, "GameOptions:CriticalDamageNumbersToggle", "GameOptions:CriticalDamageNumbersTooltip"},
+    {D3GameOptions::GAMEPLAY, DISPLAY_SHORT_FLOATING_NUMBERS, "GameOptions:ShortFloatingNumbers", "GameOptions:ShortFloatingNumbersTooltip"},
+    {D3GameOptions::GAMEPLAY, DISPLAY_DEFENSIVE_MESSAGES, "GameOptions:DefensiveMessagesToggle", "GameOptions:DefensiveMessagesTooltip"},
+    {D3GameOptions::GAMEPLAY, ALWAYS_SHOW_ITEM_LABELS_ON_DROP, "GameOptions:ItemLabelsToggle", "GameOptions:ItemLabelsTooltip"},
+    {D3GameOptions::GAMEPLAY, SHOW_TUTORIALS, "GameOptions:TutorialsToggle", "GameOptions:TutorialsTooltip"},
+    {D3GameOptions::GAMEPLAY, AUTO_EQUIP_ITEMS, "GameOptions:AutoEquipToggle", "GameOptions:AutoEquipTooltip"},
+    {D3GameOptions::GAMEPLAY, SHOW_ADVANCED_TOOLTIPS, "GameOptions:AdvancedTooltipsToggle", "GameOptions:AdvancedTooltipsTooltip"},
+    {D3GameOptions::GAMEPLAY, SMART_MINIMAP, "GameOptions:SmartCoopMinimapTitle", "GameOptions:SmartCoopMinimapTooltip"},
+    {D3GameOptions::GAMEPLAY, ALWAYS_SHOW_CAMPAIGN_OBJECTIVES, "GameOptions:ShowStoryObjectives_con", "GameOptions:ShowStoryObjectives_Tooltip_con"},
+    {D3GameOptions::GAMEPLAY, ALWAYS_SHOW_ADVENTURE_OBJECTIVES, "GameOptions:ShowBountyObjectives_con", "GameOptions:ShowBountyObjectives_Tooltip_con"},
+    {D3GameOptions::GAMEPLAY, ITEM_RARITY_ICONS, "GameOptions:ItemRarityIcons", "GameOptions:ItemRarityIconsTooltip"},
+    {D3GameOptions::VIDEO, QUEST_DIALOG_SUBTITLES, "GameOptions:QuestDialogSubtitlesToggle", "GameOptions:QuestDialogSubtitlesTooltip"},
+    {D3GameOptions::VIDEO, CINEMATIC_SUBTITLES, "GameOptions:CinematicSubtitlesToggle", "GameOptions:CinematicSubtitlesTooltip"},
+    {D3GameOptions::MULTIPLAYER, REGION_PREFERENCE, "ConsoleOptions:RegionPreference", "ConsoleOptions:RegionPreferenceTooltip"},
+    {D3GameOptions::MULTIPLAYER, LANGUAGE_PREFERENCE, "ConsoleOptions:LanguagePreference", "ConsoleOptions:LanguagePreferenceTooltip"},
+};
+
+bool sGameCheckOn(OptionID eID)
+{
+    const GameplayPrefs & tGameplay = Prefs::GetGameplayPrefs();
+    switch (eID)
+    {
+    case ELECTIVE_MODE: return tGameplay.GetSkillElectiveMode() != FALSE;
+    case DISPLAY_PLAYER_HEALTH_BARS: return tGameplay.GetShowPlayerHPBars() != FALSE;
+    case DISPLAY_MONSTER_HEALTH_BARS: return tGameplay.GetShowMonsterHPBars() != FALSE;
+    case DISPLAY_PLAYER_NAMES: return tGameplay.GetShowPlayerNames() != FALSE;
+    case DISPLAY_HEALING_NUMBERS: return tGameplay.GetShowHealNumbers() != FALSE;
+    case DISPLAY_DAMAGE_NUMBERS: return tGameplay.GetShowDamageNumbers() != FALSE;
+    case DISPLAY_CRITICAL_DAMAGE_NUMBERS: return tGameplay.GetShowCriticals() != FALSE;
+    case DISPLAY_SHORT_FLOATING_NUMBERS: return tGameplay.GetDisableShortFloatingNumbers() != FALSE;
+    case DISPLAY_DEFENSIVE_MESSAGES: return tGameplay.GetShowDefensiveMessages() != FALSE;
+    case ALWAYS_SHOW_ITEM_LABELS_ON_DROP: return tGameplay.GetShowItemDroppedTooltips() != FALSE;
+    case SHOW_TUTORIALS: return tGameplay.GetShowTutorials() != FALSE;
+    case AUTO_EQUIP_ITEMS: return tGameplay.GetAutoEquipItems() != FALSE;
+    case SHOW_ADVANCED_TOOLTIPS: return tGameplay.bShowAdvancedTooltips != FALSE;
+    case SMART_MINIMAP: return tGameplay.GetEnableSmartCoopMinimap() != FALSE;
+    case ALWAYS_SHOW_CAMPAIGN_OBJECTIVES: return tGameplay.GetAlwaysShowCampaignObjectives() != FALSE;
+    case ALWAYS_SHOW_ADVENTURE_OBJECTIVES: return tGameplay.GetAlwaysShowAdventureObjectives() != FALSE;
+    case ITEM_RARITY_ICONS: return tGameplay.GetItemRarityIcons() != FALSE;
+    case QUEST_DIALOG_SUBTITLES: return Prefs::GetSoundPrefs().bQuestSubtitlesEnabled != FALSE;
+    case CINEMATIC_SUBTITLES: return Prefs::GetSoundPrefs().bCinematicsSubtitlesEnabled != FALSE;
+    case REGION_PREFERENCE: return Prefs::GetConsoleMultiplayerPrefs().GetMatchmakeRegionStrict() != FALSE;
+    case LANGUAGE_PREFERENCE: return Prefs::GetConsoleMultiplayerPrefs().GetMatchmakeLanguageStrict() != FALSE;
+    default: return false;
+    }
+}
+
+// As the Options menu shows it: while that is open, its list has changes that are only saved on
+// leaving it (SaveCheckboxDataFromList).
+bool sGameCheckShown(OptionID eID)
+{
+    if (gptConsoleOptionsDataSourceGlobals && UI_GetControlFromID(UIWND_CONSOLE_OPTIONS).IsActive())
+    {
+        ConsoleOptionsListDataSource & tListData = GetListDataSource();
+        SelectionArray * arLists[] = {&tListData.m_tGameplay, &tListData.m_tVideo, &tListData.m_tMultiplayer};
+        for (SelectionArray * ptList : arLists)
+        {
+            for (uint32 i = 0; i < ptList->size(); i++)
+            {
+                if ((*ptList)[i].m_eOptionID == eID && (*ptList)[i].m_eType == CHECKBOX)
+                {
+                    return (*ptList)[i].m_bChecked != FALSE;
+                }
+            }
+        }
+    }
+    return sGameCheckOn(eID);
+}
+
+// The game's volume selectors: 0% to 100% in tens. -1 is the master volume.
+struct GameVolume { OptionID eID; int32 nType; LPCSTR szLabel, szTip; };
+const GameVolume sgarGameVolumes[] = {
+    {MASTER_VOLUME, -1, "GameOptions:MasterVolumeTitle", "GameOptions:MasterVolumeTooltip"},
+    {MUSIC_VOLUME, SOUNDTYPE_MUSIC, "GameOptions:MusicVolumeTitle", "GameOptions:MusicVolumeTooltip"},
+    {EFFECTS_VOLUME, SOUNDTYPE_EFFECT, "GameOptions:EffectsVolumeTitle", "GameOptions:EffectsVolumeTooltip"},
+    {DIALOGUE_VOLUME, SOUNDTYPE_NARRATION, "GameOptions:VoiceVolumeTitle", "GameOptions:VoiceVolumeTooltip"},
+    {AMBIENT_VOLUME, SOUNDTYPE_AMBIENT, "GameOptions:AmbientVolumeTitle", "GameOptions:AmbientVolumeTooltip"},
+};
+
+float & sVolume(const GameVolume & tVolume)
+{
+    SoundPrefs & tSound = Prefs::GetMutableSoundPrefs();
+    return tVolume.nType < 0 ? tSound.flMasterVolume : tSound.flTypeVolume[tVolume.nType];
+}
+
+int32 sGammaIndex()
+{
+    const VideoPrefs & tVideo = Prefs::GetVideoPrefs();
+    const float flRange = tVideo.GetGammaMax() - tVideo.GetGammaMin();
+    const int32 n = flRange > 0 ? (int32)((tVideo.GetGamma() - tVideo.GetGammaMin()) / flRange * 10.0f + 0.5f) : 5;
+    return n < 0 ? 0 : n > 10 ? 10 : n;
+}
+
+// Row ids on the Controller and Keyboard and mouse pages: these pages' own row numbers.
+enum { BRIDGE_GAMMA = 1000 };
+
+Row sHeading(const char * szText)
+{
+    Row t;
+    t.kind = Row::HEADING;
+    t.label = szText;
+    return t;
+}
+
+void sBridgeChoice(std::vector<Row> & arRows, int nId, std::string sLabel, std::string sHelp, int nIndex,
+                   std::vector<std::string> arValues)
+{
+    Row t;
+    t.kind = Row::CHOICE;
+    t.id = nId;
+    t.label = sLabel;
+    t.help = sHelp;
+    t.index = nIndex;
+    t.values = arValues;
+    arRows.push_back(t);
+}
+
+// One page's rows, as the Options menu shows them now.
+void sBridgeBuild(int32 nPage, std::vector<Row> & arRows)
+{
+    arRows.clear();
+    if (nPage == D3GameOptions::VIDEO)
+    {
+        std::vector<std::string> arSteps;
+        for (int32 i = 0; i <= 10; i++)
+        {
+            arSteps.push_back(std::to_string(i * 10) + "%");
+        }
+        sBridgeChoice(arRows, BRIDGE_GAMMA, sFetch("GameOptions:GammaTitle"), sFetch("GameOptions:GammaSummary"), sGammaIndex(), arSteps);
+    }
+    if (nPage == D3GameOptions::SOUND)
+    {
+        std::vector<std::string> arSteps;
+        for (int32 i = 0; i <= 10; i++)
+        {
+            arSteps.push_back(std::to_string(i * 10) + "%");
+        }
+        for (const GameVolume & tVolume : sgarGameVolumes)
+        {
+            const int32 n = (int32)(sVolume(tVolume) * 10.0f + 0.5f);
+            sBridgeChoice(arRows, tVolume.eID, sFetch(tVolume.szLabel), sFetch(tVolume.szTip), n < 0 ? 0 : n > 10 ? 10 : n, arSteps);
+        }
+    }
+    if (nPage == D3GameOptions::MULTIPLAYER)
+    {
+        std::vector<std::string> arRegions;
+        for (int32 i = 0; i < 8; i++)
+        {
+            CRefString sText;
+            SetTextForRegion(sText, i);
+            arRegions.push_back(sPlain(sText));
+        }
+        sBridgeChoice(arRows, REGION_OVERRIDE, sFetch("ConsoleOptions:RegionOverride"), sFetch("ConsoleOptions:RegionOverrideTooltip"),
+                      Prefs::GetConsoleMultiplayerPrefs().GetMatchmakeRegion(), arRegions);
+    }
+    for (const GameCheck & tCheck : sgarGameChecks)
+    {
+        if (tCheck.nPage == nPage)
+        {
+            Row t;
+            t.kind = Row::CHECK;
+            t.id = tCheck.eID;
+            t.label = sFetch(tCheck.szLabel);
+            t.help = sFetch(tCheck.szTip);
+            t.on = sGameCheckShown(tCheck.eID);
+            arRows.push_back(t);
+        }
+    }
+    if (nPage == D3GameOptions::GAMEPLAY)
+    {
+        Row t;
+        t.label = "Text and voice language: Options > Gameplay on the title screen (choosing one reloads the menus).";
+        arRows.push_back(t);
+    }
+    if (nPage == D3GameOptions::CONTROLLER)
+    {
+        std::vector<std::string> arPlayers, arLayouts, arButtons;
+        for (int32 i = 0; i < CONTROLS_PLAYERS; i++)
+        {
+            CRefString sText;
+            sControlsValueText(CONTROLS_PLAYER, i, sText);
+            arPlayers.push_back(sPlain(sText));
+        }
+        for (int32 i = 0; i < 3; i++)
+        {
+            CRefString sText;
+            sControlsValueText(CONTROLS_LAYOUT, i, sText);
+            arLayouts.push_back(sPlain(sText));
+        }
+        for (int32 i = 0; i < D3ModControlsButtonCount(); i++)
+        {
+            CRefString sText;
+            sControlsValueText(CONTROLS_ACTION, i, sText);
+            arButtons.push_back(sPlain(sText));
+        }
+        CRefString sHelp;
+        sControlsDescription(CONTROLS_PLAYER, sHelp);
+        sBridgeChoice(arRows, CONTROLS_PLAYER, "Player", sPlain(sHelp), sgnBridgePlayer, arPlayers);
+        sControlsDescription(CONTROLS_LAYOUT, sHelp);
+        sBridgeChoice(arRows, CONTROLS_LAYOUT, "Layout", sPlain(sHelp), D3ModControlsLayout(sgnBridgePlayer), arLayouts);
+        arRows.push_back(sHeading("Buttons"));
+        for (int32 i = 0; i < D3ModControlsActions(); i++)
+        {
+            sControlsDescription(CONTROLS_ACTION + i, sHelp);
+            sBridgeChoice(arRows, CONTROLS_ACTION + i, D3ModControlsActionLabel(i), sPlain(sHelp),
+                          D3ModControlsButtonIndex(sgnBridgePlayer, i), arButtons);
+        }
+    }
+    if (nPage == D3GameOptions::KEYS)
+    {
+        arRows.push_back(sHeading("Keys"));
+        for (int32 i = KEYS_KEY; i < KEYS_KEYS; i++)
+        {
+            CRefString sLabel, sHelp;
+            sKeysLabel(i, sLabel);
+            sKeysDescription(i, sHelp);
+            std::string sName = sPlain(sLabel), sKeys;
+            const size_t nColon = sName.find(": ");
+            if (nColon != std::string::npos)
+            {
+                sKeys = sName.substr(nColon + 2);
+                sName = sName.substr(0, nColon);
+            }
+            Row t;
+            t.kind = Row::BUTTON;
+            t.id = i;
+            t.label = sName;
+            t.text = sKeys;
+            t.help = sPlain(sHelp);
+            arRows.push_back(t);
+        }
+        arRows.push_back(sHeading("Mouse buttons"));
+        std::vector<std::string> arChoices;
+        for (int32 i = 0; i < sKeysMouseCount(); i++)
+        {
+            CRefString sText;
+            sKeysMouseValueText(i, sText);
+            arChoices.push_back(sPlain(sText));
+        }
+        for (int32 i = KEYS_MOUSE; i < KEYS_MOUSE + KEYS_MOUSE_BUTTONS; i++)
+        {
+            CRefString sLabel, sHelp;
+            sKeysLabel(i, sLabel);
+            sKeysDescription(i, sHelp);
+            sBridgeChoice(arRows, i, sPlain(sLabel), sPlain(sHelp), D3ModMouseChoice(sgarKeysMouseButton[i - KEYS_MOUSE]), arChoices);
+        }
+        Row t;
+        t.kind = Row::BUTTON;
+        t.id = KEYS_RESET;
+        t.label = "Keys and mouse";
+        t.text = "Reset";
+        t.help = "Puts every key and mouse button back as it started: W A S D move, Space or Return accepts, Escape goes back.";
+        t.confirm = true;
+        arRows.push_back(t);
+    }
+}
+
+// After a change: the game's prefs saved and sent to the server as leaving Options does
+// (SaveData), and an open Options list shown again with the new values, so leaving it later
+// doesn't write its old copy back.
+void sBridgeSavePrefs(OptionID eID, bool bOn)
+{
+    ConsoleOptionsListDataSource * ptListData = gptConsoleOptionsDataSourceGlobals ? &GetListDataSource() : NULL;
+    SelectionArray * arLists[] = {ptListData ? &ptListData->m_tGameplay : NULL, ptListData ? &ptListData->m_tVideo : NULL,
+                                  ptListData ? &ptListData->m_tAudio : NULL, ptListData ? &ptListData->m_tMultiplayer : NULL};
+    for (SelectionArray * ptList : arLists)
+    {
+        if (!ptList)
+        {
+            continue;
+        }
+        for (uint32 i = 0; i < ptList->size(); i++)
+        {
+            if ((*ptList)[i].m_eOptionID == eID && (*ptList)[i].m_eType == CHECKBOX)
+            {
+                (*ptList)[i].m_bChecked = bOn ? TRUE : FALSE;
+            }
+        }
+    }
+    ::Console::GamerProfile::SavePrefs();
+    for (Player * ptPlayer = PlayerGetFirstInGame(); ptPlayer; ptPlayer = PlayerGetNextInGame(ptPlayer))
+    {
+        if (PlayerIsLocal(ptPlayer))
+        {
+            CPlayerUpdateServerSidePrefs(ptPlayer);
+            CPlayerSendPrefsToServer(ptPlayer);
+        }
+    }
+}
+
+void sBridgeRefreshOptions()
+{
+    if (!gptConsoleOptionsDataSourceGlobals)
+    {
+        return;
+    }
+    UIConsoleListBox & tListBox = UI_GetConsoleListBoxFromID(GetListDataSource().m_idList);
+    if (UI_GetControlFromID(UIWND_CONSOLE_OPTIONS).IsActive() && tListBox.IsActive())
+    {
+        tListBox.RefreshVisibleItems();
+    }
+}
+
+void sBridgeApply(const BridgeChange & tChange)
+{
+    fprintf(stderr, "overlay: options page %d row %d = %d\n", tChange.nPage, tChange.nId, tChange.nValue);
+    const int32 nValue = tChange.nValue;
+    switch (tChange.nPage)
+    {
+    case D3GameOptions::GAMEPLAY:
+    case D3GameOptions::VIDEO:
+    case D3GameOptions::MULTIPLAYER:
+        if (tChange.nId == BRIDGE_GAMMA)
+        {
+            VideoPrefs & tVideo = Prefs::GetMutableVideoPrefs();
+            tVideo.SetGamma(tVideo.GetGammaMin() + (tVideo.GetGammaMax() - tVideo.GetGammaMin()) * (nValue < 0 ? 0 : nValue > 10 ? 10 : nValue) / 10.0f);
+            GfxSetPrefsChanged();
+            sBridgeSavePrefs(NONE, false);
+        }
+        else if (tChange.nId == REGION_OVERRIDE)
+        {
+            if (nValue >= 0 && nValue < 8)
+            {
+                Prefs::GetConsoleMultiplayerPrefs().SetMatchmakeRegion(nValue);
+                sBridgeSavePrefs(NONE, false);
+            }
+        }
+        else
+        {
+            for (const GameCheck & tCheck : sgarGameChecks)
+            {
+                if (tCheck.eID == tChange.nId)
+                {
+                    // The game's own setter for each (SaveCheckboxDataFromList), given a list of this one.
+                    SelectionArray tOne;
+                    Selection tSelection;
+                    tSelection.Initialize(CHECKBOX, "", "", tCheck.eID);
+                    tSelection.m_bChecked = nValue ? TRUE : FALSE;
+                    tOne.push_back(tSelection);
+                    SaveCheckboxDataFromList(tOne);
+                    sBridgeSavePrefs(tCheck.eID, nValue != 0);
+                }
+            }
+        }
+        sBridgeRefreshOptions();
+        break;
+    case D3GameOptions::SOUND:
+        for (const GameVolume & tVolume : sgarGameVolumes)
+        {
+            if (tVolume.eID == tChange.nId && nValue >= 0 && nValue <= 10)
+            {
+                sVolume(tVolume) = nValue * 0.1f;
+                SoundManager::ApplyPrefSettings();
+                sBridgeSavePrefs(NONE, false);
+            }
+        }
+        sBridgeRefreshOptions();
+        break;
+    case D3GameOptions::CONTROLLER:
+        if (tChange.nId == CONTROLS_PLAYER)
+        {
+            sgnBridgePlayer = nValue >= 0 && nValue < CONTROLS_PLAYERS ? nValue : 0;
+        }
+        else if (tChange.nId == CONTROLS_LAYOUT)
+        {
+            D3ModControlsSetLayout(sgnBridgePlayer, nValue);
+        }
+        else if (tChange.nId >= CONTROLS_ACTION && tChange.nId < CONTROLS_ACTION + D3ModControlsActions() &&
+                 nValue >= 0 && nValue < D3ModControlsButtonCount())
+        {
+            D3ModControlsChoose(sgnBridgePlayer, tChange.nId - CONTROLS_ACTION, nValue);
+        }
+        sBridgeRefreshOptions();
+        break;
+    case D3GameOptions::KEYS:
+        if (tChange.nId >= KEYS_KEY && tChange.nId < KEYS_KEYS)
+        {
+            d3_keys_choose(d3_keys_choosing() == tChange.nId ? -1 : tChange.nId);  // a second press stops waiting
+            sgbBridgeChoosing = true;
+        }
+        else if (tChange.nId >= KEYS_MOUSE && tChange.nId < KEYS_MOUSE + KEYS_MOUSE_BUTTONS && nValue >= 0 && nValue < sKeysMouseCount())
+        {
+            D3ModMouseChoose(sgarKeysMouseButton[tChange.nId - KEYS_MOUSE], nValue);
+        }
+        else if (tChange.nId == KEYS_RESET)
+        {
+            d3_keys_reset();
+            d3_mod_set("mouse_buttons", "");
+            fprintf(stderr, "overlay: keys and mouse reset\n");
+        }
+        if (gptConsoleOptionsDataSourceGlobals)
+        {
+            sKeysRefresh();
+        }
+        break;
+    }
+}
+
+}  // namespace
+}  // namespace Console
+}  // namespace UIOptions
+
+// Each input update, before the keys' rows (D3ModOptionsKeysPoll).
+void D3ModOptionsBridgePoll()
+{
+    using namespace UIOptions::Console;
+    static int s_nPage = -1;
+    static unsigned s_nPolls;
+    static unsigned s_nKeys;
+    std::vector<BridgeChange> arChanges;
+    int nWant;
+    {
+        std::lock_guard<std::mutex> tLock(sgtBridgeLock);
+        arChanges.swap(sgarBridgeChanges);
+        nWant = sgnBridgeWant;
+        sgnBridgeWant = -1;
+    }
+    for (const BridgeChange & tChange : arChanges)
+    {
+        sBridgeApply(tChange);
+    }
+    // The overlay closed, or on another page, while a key row waited: the next key is not for it.
+    static unsigned s_nAway;
+    s_nAway = nWant == D3GameOptions::KEYS ? 0 : nWant >= 0 ? 60 : s_nAway + 1;
+    if (sgbBridgeChoosing && (d3_keys_choosing() < 0 || s_nAway >= 30))
+    {
+        sgbBridgeChoosing = false;
+        d3_keys_choose(-1);
+    }
+    if (nWant < 0 || nWant >= D3GameOptions::PAGES)
+    {
+        return;  // not shown since the last update (the overlay may draw less often than this runs)
+    }
+    // A page the overlay has just turned to, a change, a key chosen, or every fifth of a second.
+    const unsigned nKeys = d3_keys_changes();
+    if (nWant == s_nPage && arChanges.empty() && nKeys == s_nKeys && ++s_nPolls % 12 != 0)
+    {
+        return;
+    }
+    s_nPage = nWant;
+    s_nKeys = nKeys;
+    std::vector<D3GameOptions::Row> arRows;
+    sBridgeBuild(nWant, arRows);
+    std::lock_guard<std::mutex> tLock(sgtBridgeLock);
+    sgarBridgeRows[nWant].swap(arRows);
+    sgarBridgeWritten[nWant] = true;
+}
+
+bool D3GameOptionsRead(int nPage, std::vector<D3GameOptions::Row> & arRows)
+{
+    using namespace UIOptions::Console;
+    if (nPage < 0 || nPage >= D3GameOptions::PAGES)
+    {
+        return false;
+    }
+    std::lock_guard<std::mutex> tLock(sgtBridgeLock);
+    arRows = sgarBridgeRows[nPage];
+    return sgarBridgeWritten[nPage];
+}
+
+void D3GameOptionsWant(int nPage)
+{
+    using namespace UIOptions::Console;
+    std::lock_guard<std::mutex> tLock(sgtBridgeLock);
+    sgnBridgeWant = nPage;
+}
+
+void D3GameOptionsChange(int nPage, int nId, int nValue)
+{
+    using namespace UIOptions::Console;
+    std::lock_guard<std::mutex> tLock(sgtBridgeLock);
+    if (sgarBridgeChanges.size() < 64)
+    {
+        sgarBridgeChanges.push_back({nPage, nId, nValue});
+    }
 }
