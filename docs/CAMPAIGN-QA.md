@@ -41,6 +41,61 @@ first-run screens are separate from the campaign test.
    transition. Timeout or a stop request returns status 1. Close the game
    normally. Use a different empty observation directory for each test.
 
+## Continue through Act I
+
+For a continuation test, use the same private desktop Barbarian after the
+Skeleton King, with a **new empty observation directory** on relaunch.
+Select Continue in the campaign. Verify the intended hero and quest in the
+client before starting the controller. The development run resumed in New
+Tristram at level 9. A restart deep inside a generated dungeon loses the
+exploration graph and the location of the entrance.
+
+```sh
+python3 -B tools/campaign_qa.py "$D3_CAMPAIGN_QA" --act-one --seconds 28800 >"$D3_CAMPAIGN_QA/pilot.log" 2>&1
+```
+
+This mode reads the campaign act and zone from `W`, plus any visible `P`
+map pins. It follows fixed landmarks on the outdoor roads and uses local
+exploration for generated rooms. A successful exit requires both a `butcher`
+record from the solo campaign kill hook with matching killer and hero IDs
+and act 100 (Act II). Don't reuse a record
+from another run.
+
+At level 12 the pilot reads checkmarks in the skills wheel and attempts
+Cleave with Rupture, Rend with Ravage, Ground Stomp with Deafening Crash,
+and Ruthless. The early skill choices follow the
+[Icy Veins Barbarian leveling guide](https://www.icy-veins.com/d3/barbarian-leveling-build-guide).
+It uses Overpower at close range. Gear checks include armor and the off hand.
+It can trade recovery for large damage and toughness improvements. A maximum
+damage and recovery gain can also justify changing weapons before reviewing
+the off hand. Near capacity it checks the visible inventory rows for redundant
+items, marks candidates with R3 and uses the merchant's Sell Junk action.
+This sells all marked items, including any marked earlier on the test hero.
+Check the occupancy counter before and after a visit.
+
+Before the Butcher the pilot can return to Tashun for Repair All. It looks
+for a main hand with three damage arrows, tolerating up to two toughness
+arrows and one recovery arrow lost. It checks a second view of the weapon
+list, can identify the first helmet and compare it, and switches from
+Cleave to Frenzy with Sidearm. The boss room has two healing wells. When
+health gets low the pilot tries to move around the Butcher toward a well.
+After the rescue, it confirms travel only near the Caravan Leader during
+the final Return to Tristram step. Allow the cinematic to finish.
+
+### Development run
+
+The same level 9 Barbarian reached level 18. After four deaths to the
+Butcher, the test hero repaired gear and equipped a two-handed mace and
+Leoric's Crown. Damage went from 63 to 140, toughness from 2573 to 2562,
+and recovery from 107 to 153. The next attempt earned direct kill credit
+and the campaign awarded QuestsAct1Complete after caravan travel.
+
+This was a live development run. Routes and inventory sequences were
+updated during play, including stepping through the pre-boss menu inputs.
+The final combined controller has not been replayed end to end. Some
+junctions and cell approaches use landmarks from this particular layout.
+A new seed, timing changes or a popup covering the menu can alter results.
+
 ## What to check
 
 - The hero header in `observe` includes the monotonic tick, world, x, y, z,
@@ -60,11 +115,11 @@ first-run screens are separate from the campaign test.
   furniture. Keep the observation directory private.
 - On a drop, the pilot opens Quick Equip and asks the Metal renderer for a
   screenshot via the existing input file. The macOS `sips` tool reads a crop.
-  The pilot equips a positive comparison with no negative arrows. It marks
-  strictly inferior comparisons as junk and keeps mixed comparisons.
+  The pilot scores gains in damage, toughness and recovery. It marks
+  strictly inferior comparisons as junk and keeps most mixed comparisons.
   During the Cathedral and Royal Crypts search it also opens inventory once
   per level when safe. It compares the first four visible Main Hand rows,
-  choosing a damage increase without a toughness or recovery loss.
+  preferring damage increases that also preserve toughness.
   It checks the first chest and belt offers at Tashun's shop. With marked junk
   and four or fewer free slots on the supported Cathedral and Royal Crypts
   objectives, it attempts a round trip using Town Portal and Sell Junk.

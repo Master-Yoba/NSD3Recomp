@@ -26,13 +26,18 @@ class Frame:
         self.pos, self.z = complex(float(x), float(y)), float(z)
         self.hp = float(hp) / max(1, float(maximum))
         self.hero, self.level, self.alive = hero, int(level), bool(int(alive))
+        self.act, self.zone, self.pins = None, "", []
         self.marker = None
         self.free = None
         self.actors, self.quests, self.rays = [], [], {}
         self.dialog, self.potion, self.revive = 0, -1, 0
         for line in lines:
             tag, *v = line.split()
-            if tag == 'Q':
+            if tag == 'W':
+                self.act, self.zone = int(v[0]), v[1]
+            elif tag == 'P':
+                self.pins.append((int(v[0]), complex(float(v[1]),float(v[2]))))
+            elif tag == 'Q':
                 self.quests.append(tuple(map(int, v[:6])))
             elif tag == 'U':
                 self.dialog, self.potion, self.revive = map(int, v)
@@ -53,7 +58,8 @@ def cell(p):
 
 
 def gear_choice(scores):
-    if scores and min(scores) >= 0 and max(scores) > 0:
+    from campaign_hud import upgrade_score
+    if scores and upgrade_score(scores):
         return 0, 'equip upgrade'
     if scores and max(scores) <= 0 and min(scores) < 0:
         return 3, 'mark inferior gear as junk'
@@ -66,6 +72,7 @@ class Pilot:
         if folder:
             from campaign_hud import inspect_loot
             self.inspect = inspect_loot
+        self.chapter = None
         self.shopped = False
         self.checked_weapon = 0
         self.inventory = []
@@ -84,6 +91,7 @@ class Pilot:
         self.cain_portal = None
         self.ignore_doors = 0
         self.doors = {}
+        self.crossing = None
         self.sightings = {}
         self.passages = set()
         self.probed = set()
@@ -309,6 +317,7 @@ class Pilot:
                 self.leg = None
                 self.stash = None
                 self.doors.clear()
+                self.crossing = None
                 self.sightings.clear()
                 self.passages.clear()
                 self.probed.clear()
@@ -332,6 +341,11 @@ class Pilot:
         if self.dead_since and self.trail:
             self.resume(f, self.trail)
         self.dead_since = None
+        if (self.chapter and f.zone=='trOUT_Town' and
+                any(q[:3]==(136656,8,1) for q in f.quests) and
+                any(a.name=='Hub_CaravanLeader' and abs(a.pos-f.pos)<9 for a in f.actors)):
+            self.idle_since = f.tick
+            return 0j, self.pulse('travel',0,700), 'accept caravan travel'
         if f.dialog:
             self.idle_since = f.tick
             return 0j, self.pulse('dialog', 1, 400), 'conversation'
@@ -409,7 +423,10 @@ class Pilot:
                 self.reenter = None
             elif not self.vendor:
                 king = 30 if f.pos.real > 2500 else 28 if f.pos.real > 1000 else 3
-        if (self.folder and king in (6, 44, 66) and f.level > self.checked_weapon
+        if self.chapter and any(q[0]==136656 for q in f.quests):
+            self.checked_weapon = self.chapter.reviewed = f.level
+            self.chapter.trained = True
+        if (self.folder and (king in (6, 44, 66) or self.chapter) and f.level > self.checked_weapon
                 and not self.pending and not self.vendor and f.hp > .8
                 and not any(a.kind == 'E' for a in f.actors)):
             self.checked_weapon = f.level
@@ -451,13 +468,15 @@ class Pilot:
             self.shopped = True
             self.vendor = 'shop'
             self.offers = [-.84-1.16j, 1.6-.3j]  # chest, belt
-        full = self.junk and f.free is not None and f.free <= 4
-        if king in (6, 44, 66) and not self.vendor and (full or (king == 6 and self.roll_index >= 5)):
+        fighting_butcher = (f.zone == 'trDun_ButchersLair_02'
+                            and any(q[:3] == (72801, 7, 1) for q in f.quests))
+        full = self.junk and f.free is not None and f.free <= 4 and not fighting_butcher
+        if (king in (6, 44, 66) or self.chapter) and not self.vendor and (full or (king == 6 and self.roll_index >= 5)):
             if self.roll_index >= 5:
                 self.traps.append((f.world, f.pos))
                 self.reenter = f.world
             self.vendor = 'outbound'
-            self.return_entry = self.entry
+            self.return_entry = None if abs(f.pos-(2950+2790j)) < 220 else self.entry
             self.saved_search = (self.nodes, self.scanned, self.trail, self.visits)
             self.nodes, self.scanned, self.trail, self.visits = [], set(), [], Counter()
             self.breadcrumbs.clear()
@@ -503,14 +522,15 @@ class Pilot:
             if waypoint is not None and f.tick - started < 150000:
                 if waypoint.real < origin.real - 60:
                     route = [origin-40-430j, origin-40-475j, origin+19-475j,
-                             origin+19-580j, origin+19-640j]
+                             origin+19-580j, origin+19-662j, origin-70-668j, origin-126-668j]
                 else:
                     route = [origin+20-470j, origin-40-463j, origin-42-425j,
-                             origin-143-430j]
+                             origin-143-430j, origin-252-430j]
                 f.marker = self.follow(f, 'leave waypoint', route) or f.marker
             elif waypoint is None and self.stash and f.tick - started < 65000:
                 f.marker = self.follow(f, 'past stash', [
-                    origin+30-429j, origin+21-477j, origin+20-580j]) or f.marker
+                    origin+30-429j, origin+21-477j, origin+20-580j, origin+20-660j,
+                    origin-70-668j, origin-126-668j]) or f.marker
         if king == 40:
             self.stash = next((a.pos for a in f.actors if a.name == 'TemplarIntro_Stash'), self.stash)
             f.marker = self.stash or self.entry+152-415j
@@ -658,6 +678,11 @@ class Pilot:
         if arena:
             f.marker = 359+451j
 
+        if self.chapter:
+            command = self.chapter.plan(self, f)
+            if command:
+                return command
+
         def loot_slot(a):
             name = a.name.lower()
             if 'Mace_norm' in a.name and cain == 47:
@@ -683,6 +708,10 @@ class Pilot:
                 return 999
             if self.avoid.get(a.ident, 0) > f.tick or abs(a.z - f.z) > 9:
                 return 999
+            if self.chapter:
+                score = self.chapter.priority(self, f, a, d)
+                if score is not None:
+                    return score
             if king == 42 and a.kind == 'E' and a.name == 'Adventurer_D_TemplarIntroUnique':
                 return d - 155
             if king == 21 and a.kind == 'E' and a.name == 'SkeletonKing':
@@ -862,6 +891,14 @@ class Pilot:
             self.skips = 0
             self.choice = gear_choice(scores)
             return 0j, -1, f'comparison {scores}'
+        # Opening a door removes its actor. Keep walking through it instead
+        # of immediately replanning back into the room we just searched.
+        if self.crossing:
+            door, beyond, until = self.crossing
+            if f.tick >= until or abs(f.pos-beyond) < 6:
+                self.crossing = None
+            elif actor is None and not any(a.pos == door for a in f.actors):
+                return beyond-f.pos, -1, 'cross opened door'
         if self.retrace and (actor is None or 'WoodDoor' in actor.name):
             while self.retrace and abs(self.retrace[0]-f.pos) < 6:
                 self.retrace.pop(0)
@@ -871,6 +908,8 @@ class Pilot:
                 if (abs(distance) < 42 or len(self.retrace) == 1) and f.tick - self.leg_since < 4000:
                     return distance, -1, 'revisit passage'
                 self.retrace.clear()
+        if self.chapter and actor is None and goal is None:
+            return self.frontier(f)
         if smith == 37 and not cemetery and actor is None and abs(self.entry-(158+69j)) < 15:
             target = 158+149j if f.pos.imag < 139 and f.pos.real > 125 else 6+149j
             return target-f.pos, -1, 'cross second crypt'
@@ -910,6 +949,9 @@ class Pilot:
             self.last_move = f.tick
             return self.direction * 6, -1, 'unstick'
         if actor and abs(delta) < (3 if 'Waypoint' in actor.name else 9 if actor.kind == 'G' else 6):
+            if 'WoodDoor' in actor.name and abs(delta) > 2:
+                normal = max((1,-1,1j,-1j), key=lambda r: (r*delta.conjugate()).real)
+                self.crossing = actor.pos, actor.pos + normal*26, f.tick + 4200
             if loot_slot(actor):
                 self.drop = actor.ident, f.tick
             return delta if abs(delta) > 3 else 0j, self.pulse('use', 0, 550), 'use ' + actor.name
@@ -939,6 +981,12 @@ class Pilot:
                 return 0j, -1, 'recover via waypoint'
             self.vendor = 'shop'
         if self.vendor == 'shop':
+            # Go around the inn before approaching the stall.
+            if f.pos.imag < 2765 and f.pos.real > 2930:
+                target = 3006+2712j if f.pos.real < 2997 and f.pos.imag < 2730 else 3018+2795j
+                return target-f.pos, -1, 'round inn'
+            if f.pos.real > 2950 and f.pos.imag < 2796:
+                return 2935+2810j-f.pos, -1, 'cross town square'
             merchant = next((a for a in f.actors if 'Vendor_Miner_InTown' in a.name), None)
             target = merchant.pos if merchant else 2894+2780j
             if abs(target-f.pos) > 5:
@@ -1013,8 +1061,11 @@ class Pilot:
             self.route.append(p)
 
 
-def run(folder, seconds):
+def run(folder, seconds, act_one=False):
     pilot = Pilot(folder)
+    if act_one:
+        from campaign_act1 import Chapter
+        pilot.chapter = Chapter()
     last = report = 0
     previous = None
     end = time.monotonic() + seconds
@@ -1027,7 +1078,16 @@ def run(folder, seconds):
         if f.tick == last:
             continue
         last = f.tick
-        if (folder / 'kill').exists():
+        if act_one and f.act == 100:
+            if not (folder / 'butcher').exists():
+                return 1
+            record = (folder / 'butcher').read_text().split()
+            if len(record) != 4 or not all(v.isdecimal() for v in record) or record[2] != record[3]:
+                print('Missing direct Butcher kill credit', record, flush=True)
+                return 1
+            print('Act II reached', f.zone, f.level, record, flush=True)
+            return 0
+        if not act_one and (folder / 'kill').exists():
             record = (folder / 'kill').read_text().split()
             if any(q[:3] == (72061, 48, 1) for q in f.quests):
                 print('Skeleton King death confirmed', record, f.level, f.quests, flush=True)
@@ -1047,5 +1107,6 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('folder', type=Path)
     parser.add_argument('--seconds', type=int, default=10800)
+    parser.add_argument('--act-one', action='store_true')
     args = parser.parse_args()
-    raise SystemExit(run(args.folder, args.seconds))
+    raise SystemExit(run(args.folder, args.seconds, args.act_one))

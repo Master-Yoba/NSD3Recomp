@@ -49,23 +49,53 @@ def comparison(path):
     return tuple(arrows(x) for x in (110,174,239))
 
 
-def weapon_row(path):
+def upgrade_score(scores):
+    damage, toughness, recovery = scores
+    # Keep the shield unless a trade is clearly favorable. A big gain
+    # in both primary stats can outweigh losing some regeneration.
+    if damage < 0 or toughness < 0:
+        return 0
+    if recovery < 0 and damage + toughness < 3:
+        return 0
+    return max(0, 4*damage + 3*toughness + recovery)
+
+
+def weapon_row(path, burst=False):
     # Main Hand category highlight and title, before entering the list.
     count = pixels(path, 0, 0, 1920, 1080)
     gold = lambda b,g,r: r > 190 and g > 110 and b < 80
     if not count or count(1105, 131, 184, 25, gold) < 65 or count(
             306, 315, 52, 66, gold) < 130:
         return None
+    return best_row(count, weapon=True, burst=burst)
+
+
+def best_row(count, weapon=False, burst=False):
     options = []
     for row, y in enumerate((346, 519, 692, 865)):
-        damage = sum(count(x, y-9, 12, 18, lambda b,g,r:
-                           g > 155 and r < 180 and b < 80) > 20 for x in (914, 929, 944))
-        if damage and not count(971, y-9, 170, 18, lambda b,g,r: r > 165 and g < 55 and b < 50):
-            options.append((damage, -row))
+        green = lambda b,g,r: g > 155 and r < 180 and b < 80
+        red = lambda b,g,r: r > 165 and g < 55 and b < 50
+        def stat(start):
+            return sum(int(count(x, y-9, 12, 18, green) > 20) -
+                       int(count(x, y-9, 12, 18, red) > 20)
+                       for x in (start, start+15, start+30))
+        scores = tuple(stat(start) for start in (914, 1001, 1088))
+        if weapon and burst and scores[0]==3 and scores[1]>=-2 and scores[2]>=-1:
+            # A high damage two-hander can shorten a long boss fight.
+            options.append((30 + 3*scores[1] + scores[2], -row))
+        elif weapon and scores == (3, -3, 3):
+            # Maximum offense and recovery gains. Review off-hand immediately.
+            options.append((1, -row))
+        elif (not weapon or scores[0] > 0) and upgrade_score(scores):
+            options.append((upgrade_score(scores), -row))
     return -max(options)[1] if options else None
 
 
 def inspect_loot(folder, shop=False, weapon=False):
+    return capture(folder, weapon_row if weapon else armor_offer if shop else comparison)
+
+
+def capture(folder, reader):
     buttons = folder / 'buttons'
     before = set(folder.glob('buttons-*.png'))
     with buttons.open('a') as out:
@@ -77,7 +107,6 @@ def inspect_loot(folder, shop=False, weapon=False):
         if len(files)==1:
             time.sleep(.1)
             try:
-                reader = weapon_row if weapon else armor_offer if shop else comparison
                 return reader(files.pop())
             except (OSError, subprocess.SubprocessError):
                 break

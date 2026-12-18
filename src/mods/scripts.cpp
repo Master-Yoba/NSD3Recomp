@@ -1177,12 +1177,14 @@ void D3ModScriptsOnKill(ACDID idACDVictim, ACDID idACDKiller)
         const auto *player = PlayerGetFirstInGame();
         if (victim && victim->IsMonster() && player && !PlayerGetNextInGame(player) &&
             !GameIsOpenWorld() && victim->GetMonsterSNO() != SNO_NONE &&
-            victim->GetMonsterSNO() == GlobalSNOGet(GLOBALSNO_MONSTER_SKELETON_KING))
+            (victim->GetMonsterSNO() == GlobalSNOGet(GLOBALSNO_MONSTER_SKELETON_KING) ||
+             victim->GetMonsterSNO() == GlobalSNOGet(GLOBALSNO_MONSTER_BUTCHER)))
         {
-            fprintf(stderr, "campaign-qa: Skeleton King killed, monster=%d victim=%u killer=%u hero=%u\n",
-                    (int)victim->GetMonsterSNO(), (unsigned)idACDVictim,
-                    (unsigned)idACDKiller, (unsigned)player->idPlayerACD);
-            const std::string path = std::string(qa) + "/kill";
+            const bool butcher = victim->GetMonsterSNO() == GlobalSNOGet(GLOBALSNO_MONSTER_BUTCHER);
+            fprintf(stderr, "campaign-qa: %s killed, monster=%d victim=%u killer=%u hero=%u\n",
+                    butcher ? "Butcher" : "Skeleton King", (int)victim->GetMonsterSNO(),
+                    (unsigned)idACDVictim, (unsigned)idACDKiller, (unsigned)player->idPlayerACD);
+            const std::string path = std::string(qa) + (butcher ? "/butcher" : "/kill");
             if (FILE *out = fopen((path + ".tmp").c_str(), "w"))
             {
                 fprintf(out, "%d %u %u %u\n", (int)victim->GetMonsterSNO(),

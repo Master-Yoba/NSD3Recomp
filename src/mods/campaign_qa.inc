@@ -9,6 +9,8 @@
 #include "X/Client/UserInterface/Interface/UIConversations.h"
 #include "X/Common/Nav/NavCellPath.h"
 #include "X/Common/Nav/NavZone.h"
+#include "X/Common/GameCommonData.h"
+#include "X/Common/World.h"
 #include <chrono>
 #include <string>
 
@@ -75,6 +77,21 @@ static void CampaignTick()
     IVector2D size;
     ACDInventorySlotGetSize(SLOT_PLAYER_BACKPACK, size);
     fprintf(f,"I %d %d\n", ACDInventoryGetNumFilledSlots(*hero,SLOT_PLAYER_BACKPACK), size.x*size.y);
+    fprintf(f, "W %d %s\n", (int)GameGetCurrentAct(),
+            SNOToString(WORLD_SNO, WorldCommonGetWorldSNO(here.idSWorld)).str());
+    if (auto *markers = sgtMinimapGlobals->ptListServerMarkers)
+    {
+        POS pos = markers->GetStartAssoc();
+        uint32 key;
+        MarkerInfo marker;
+        while (pos)
+        {
+            markers->GetNextAssoc(pos, key, marker);
+            if (marker.tPlace.idSWorld == here.idSWorld && !marker.m_bIsPing && marker.m_snoQuestSource != SNO_NONE)
+                fprintf(f, "P %d %.2f %.2f %.2f\n", (int)marker.m_snoQuestSource,
+                        marker.tPlace.wp.x, marker.tPlace.wp.y, marker.tPlace.wp.z);
+        }
+    }
     const int buttons[] = {0,1,3,2,6,7,8,9,13,15,12,14,10,11,4,5};
     const unsigned potion = (unsigned)Controller::GetPotionButton(player);
     const int controller = player->nControllerIndex;

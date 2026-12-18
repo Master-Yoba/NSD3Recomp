@@ -226,6 +226,15 @@ class TestCampaign(unittest.TestCase):
         self.ai.decide(f)
         self.assertIsNone(self.ai.reenter)
 
+    def test_cross_after_door_disappears(self):
+        quest = 'Q 72061 42 1 0 0 0 King'
+        f = frame(quest, 'A 2 G 0 3 10 0 trDun_Cath_WoodDoor_A')
+        self.assertEqual(self.ai.decide(f)[1], 0)
+        f = frame(quest, tick=10500)
+        self.assertEqual(self.ai.decide(f), (-33+0j, -1, 'cross opened door'))
+        f.tick += 4500
+        self.assertNotEqual(self.ai.decide(f)[2], 'cross opened door')
+
     def test_cellar_furniture(self):
         f = frame('Q 72095 47 1 0 0 0 RescueCain')
         f.pos = 84+61j
@@ -250,6 +259,151 @@ class TestCampaign(unittest.TestCase):
     def test_checkpoint(self):
         self.assertEqual(self.ai.decide(frame('U 0 6 0', alive=0))[1], -1)
         self.assertEqual(self.ai.decide(frame('U 0 6 1', alive=0))[1], 3)
+
+
+class TestActOne(unittest.TestCase):
+    def setUp(self):
+        from campaign_act1 import Chapter
+        self.ai = Pilot()
+        self.ai.chapter = Chapter()
+
+    def test_beacon_exit_only_after_collection(self):
+        zone = 'W 0 trdun_Cave_Nephalem_01'
+        exit = 'A 1 G 0 20 10 4 g_Portal_Square_Orange'
+        before = frame(zone, exit, 'Q 72738 12 1 0 1 0')
+        self.assertNotEqual(self.ai.decide(before)[1], 0)
+        after = frame(zone, exit, 'Q 72738 14 1 0 0 0')
+        self.assertEqual(self.ai.decide(after)[1], 0)
+
+    def test_ignore_inn_when_seeking_cain(self):
+        f = frame('W 0 trOUT_Town', 'Q 73236 69 1 0 0 0',
+                  'A 1 G 0 2993 2782 0 g_Portal_Rectangle_Orange_IconDoor')
+        f.pos = 2993+2783j
+        self.assertEqual(self.ai.decide(f)[2], 'approach marker')
+
+    def test_town_sale_does_not_take_portal(self):
+        self.ai.junk = 3
+        f = frame('W 0 trOUT_Town', 'I 40 60')
+        f.pos = 2950+2790j
+        self.assertEqual(self.ai.decide(f)[2], 'approach merchant')
+        self.assertIsNone(self.ai.return_entry)
+
+    def test_armor_tradeoffs(self):
+        from campaign_hud import upgrade_score
+        self.assertGreater(upgrade_score((1, 2, -1)), 0)
+        self.assertEqual(upgrade_score((3, -3, -1)), 0)
+        self.assertEqual(upgrade_score((-1, 2, 1)), 0)
+
+    def test_inventory_marks_with_stick_click(self):
+        from campaign_armor import Triage
+        review = Triage(0)
+        review.queue = [('check','legs',(403,514)),(1,'close inventory',750)]
+        f = frame()
+        with patch('campaign_armor.capture',return_value=[2]):
+            review.advance(self.ai, f)
+        self.assertEqual([b for b,_,_ in review.queue], [0,15,15,5,1,1])
+
+    def test_secondary_moves_from_slam_to_rend(self):
+        from campaign_armor import Training
+        review = Training(0)
+        review.queue = [('check','Rend',((),1))]
+        with patch('campaign_armor.capture',return_value=2):
+            review.advance(self.ai, frame())
+        self.assertEqual([b for b,_,_ in review.queue],[0,12,0,0,1,1])
+
+    def test_highlands_switchbacks(self):
+        f = frame('Q 72546 10 1 0 0 0', 'W 0 trOUT_Town')
+        f.pos = 1810+4070j
+        f.z = 29
+        self.ai.chapter.plan(self.ai, f)
+        self.assertEqual(f.marker,1800+3910j)
+        f.z = 40
+        self.ai.chapter.plan(self.ai, f)
+        self.assertEqual(f.marker,1740+4140j)
+
+    def test_halls_avoid_entry(self):
+        f = frame('Q 72801 21 1 0 0 0','W 0 trDun_Leoric_Level01',
+                  'A 1 G 0 12 10 0 g_Portal_Arch_Orange',
+                  'A 2 G 0 68 10 0 g_Portal_Arch_Orange')
+        self.assertEqual(self.ai.decide(f)[0], 58+0j)
+
+    def test_probe_follows_connected_corridor(self):
+        f = frame()
+        for x in (10, 30, 50):
+            f.pos = complex(x, 10)
+            self.ai.record(f)
+        self.ai.chapter.probe(self.ai, f, 10+42j)
+        self.assertEqual(self.ai.retrace, [30+10j, 10+10j, 10+42j])
+
+    def test_probe_skips_visited_and_disconnected_rooms(self):
+        f = frame()
+        for target in (f.pos+10, f.pos+90):
+            self.ai.chapter.probe(self.ai, f, target)
+            self.assertFalse(self.ai.retrace)
+
+    def test_jail_door_before_highlands_portal(self):
+        f = frame('Q 72801 65 1 0 0 0','W 0 trDun_Leoric_Level02',
+                  'A 1 G 0 15 10 0 a1dun_Leor_Jail_Door_A',
+                  'A 2 G 0 44 10 0 g_Portal_ArchTall_Orange')
+        self.ai.entry = 300+200j
+        self.assertEqual(self.ai.chapter.priority(self.ai, f, f.actors[0], 5), -125)
+        self.assertLess(self.ai.chapter.priority(self.ai, f, f.actors[0], 5),
+                        self.ai.chapter.priority(self.ai, f, f.actors[1], 34))
+
+    def test_remember_prisoner_until_counter_changes(self):
+        zone = 'W 0 trDun_Jail_Level01'
+        f = frame(zone,'Q 72801 17 1 4 0 0','A 1 G 1 323 400.5 0 Ghost_Jail_Prisoner')
+        f.pos = 354+361j
+        self.ai.chapter.plan(self.ai, f)
+        self.assertTrue(self.ai.chapter.cell_detour)
+        self.assertNotEqual(f.marker, f.actors[0].pos)
+        after = frame(zone,'Q 72801 17 1 5 0 0')
+        after.pos = 323+396j
+        self.ai.chapter.plan(self.ai, after)
+        self.assertFalse(self.ai.chapter.cells)
+
+    def test_caravan_confirmation_requires_final_step_and_proximity(self):
+        for step, x, expected in ((1, 12, 1), (8, 40, 1), (8, 12, 0)):
+            f = frame('W 0 trOUT_Town', 'U 1 6 0', f'Q 136656 {step} 1 0 0 0',
+                      f'A 1 N 1 {x} 10 0 Hub_CaravanLeader', tick=step*1000+x)
+            self.assertEqual(self.ai.decide(f)[1], expected)
+
+    def test_butcher_well_approach_avoids_running_into_boss(self):
+        f = frame('W 0 trDun_ButchersLair_02', 'Q 72801 7 1 0 0 0',
+                  'A 1 E 0 160 85 0 Butcher', hp=43)
+        f.pos = 170+85j
+        direction, _, reason = self.ai.chapter.plan(self.ai, f)
+        self.assertEqual(reason, 'approach healing well')
+        self.assertEqual(direction.real, 0)
+        self.assertLess(direction.imag, 0)
+
+    def test_boss_gear_scrolled_selection(self):
+        from campaign_armor import BossGear
+        for row, expected in ((None,[1]), (2,[13,0]), (3,[0])):
+            review = BossGear(0)
+            review.queue = [('read','more',None)]
+            with patch('campaign_armor.capture', return_value=row):
+                review.advance(self.ai, frame())
+            self.assertEqual([b for b,_,_ in review.queue], expected)
+
+    def test_repair_all_only_on_repair_tab(self):
+        from campaign_armor import BossGear
+        for confirmed in (True, False):
+            review = BossGear(0)
+            review.queue = [('read','repair',None), (1,'exit',500)]
+            with patch('campaign_armor.capture', return_value=confirmed):
+                review.advance(self.ai, frame())
+            self.assertEqual(review.queue[0][0], 2 if confirmed else 1)
+
+    def test_act_change_requires_boss_record(self):
+        with TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder/'observe').write_text('11 2 10 10 0 100 100 12 1 Barbarian_Male\nW 100 town')
+            self.assertEqual(run(folder, 1, True), 1)
+            (folder/'butcher').write_text('1 2 3 4')
+            self.assertEqual(run(folder, 1, True), 1)
+            (folder/'butcher').write_text('26021 2 4 4')
+            self.assertEqual(run(folder, 1, True), 0)
 
 
 if __name__ == '__main__':
