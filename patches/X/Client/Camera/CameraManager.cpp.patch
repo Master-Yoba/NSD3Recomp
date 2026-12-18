@@ -6,3 +6,13 @@
 @@ replace
         { const Matrix4x4 & D3ModFsr3Projection(int32, const Matrix4x4 &); GfxProjectionMatrixSet(D3ModFsr3Projection(nCameraIndex, cam.mProjection)); }
 @@ end
+
+# Issue 496: the sun's shadow map covers a square 128 units wide around the hero, sized for the
+# game's camera. With Camera distance or the zoom it grows with the camera's distance, so
+# shadows reach the screen's edges (src/mods/far_detail.cpp).
+@@ patch mod
+@@ find
+    float flMaxDist = flLargestAllowedShadowDist;
+@@ replace
+    float D3ModFarDetail(); float flMaxDist = flLargestAllowedShadowDist * D3ModFarDetail();
+@@ end
