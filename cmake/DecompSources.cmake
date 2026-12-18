@@ -413,6 +413,9 @@ set(D3_MOD_CAMERA_DISTANCE "" CACHE STRING "Mod: multiply the camera's distance 
 # Zooming in and out while playing (issue #414: keys, wheel, a stick click held with the other
 # stick) multiplies it again; src/mods/camera_zoom.cpp.
 list(APPEND D3_DECOMP_SOURCES "${PROJECT_SOURCE_DIR}/src/mods/camera_zoom.cpp")
+# Shadows, clutter, scene loading and the far plane reach the screen's edges with the camera
+# pulled back (issue #496); src/mods/far_detail.cpp.
+list(APPEND D3_DECOMP_SOURCES "${PROJECT_SOURCE_DIR}/src/mods/far_detail.cpp")
 
 # D3_MOD_TARGET_MARKER (setting target_marker, issue #55): how the targeted enemy is shown:
 # outline (the game's own, also when unset), marker (the local co-op arrow above the target,

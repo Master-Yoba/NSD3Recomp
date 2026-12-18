@@ -85,6 +85,13 @@ corruption and the developer keys.
   the **Zoom with Controller** row (setting `zoom_button`) picks L3 with the right stick, R3
   with the left stick, or off. The zoom is kept for the next start (setting `camera_zoom`);
   choosing a **Camera Distance** puts it back to that distance. The chase camera follows it.
+- With the camera further back than the game's own (Camera distance or the zoom), what the
+  game only draws near the hero reaches the screen's edges again (issue #496,
+  `src/mods/far_detail.cpp`): the sun's shadows, grass and other ground clutter, the world
+  loaded around the hero, and the camera's far plane all grow with the camera's distance.
+  Shadows spread over more ground get softer; Options > Video > Shadow detail at 2048 or
+  4096 keeps them sharp. Zoomed out while standing still, the extra scenes load once the
+  hero moves a few steps. In online games the host's camera decides what the server loads.
 - `-DD3_MOD_CHASE_CAMERA=1`: F4 switches to a chase camera behind and above the hero (a
   third-person view) and back; `D3_CHASE_CAMERA=1` starts with it on. It swings round
   behind the hero while they walk; the left stick already works through the screen, so up

@@ -25,3 +25,23 @@
     if (ptSCD->dwSceneFlags & ((1 << SCENE_ACTIVATED) | (1 << SCENE_FLAGGED_FOR_DELETE)))
 
 @@ end
+
+# Issue 496: the world around a hero is loaded (and the server sends its actors) for a view
+# from twice the camera's distance. With Camera distance or the zoom past that, the view goes
+# further back too, so the screen's edges are not left empty (src/mods/far_detail.cpp).
+@@ patch mod
+@@ find
+    float flMultiplier = 2.0f;
+
+
+
+
+    sGetFrustum(ptPlayer, flMultiplier, wpCorners, vCenterPos);
+@@ replace
+    float D3ModFarDetailSceneMultiplier(float); float flMultiplier = D3ModFarDetailSceneMultiplier(2.0f);
+
+
+
+
+    sGetFrustum(ptPlayer, flMultiplier, wpCorners, vCenterPos);
+@@ end
