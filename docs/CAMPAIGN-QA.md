@@ -1,35 +1,76 @@
-# Campaign controller prototype
+# Offline campaign controller
 
-This is an experimental offline test for a single Barbarian. The current goal is a
-fresh Normal campaign through the Skeleton King. No live clear has been verified.
+The test drives a new Barbarian through the Normal campaign to the Skeleton King.
+The pilot uses deterministic Python rules, quest stages, a local graph of paths
+the hero has walked, and the ordinary controller bindings. It runs outside the
+game and requires no model or network service. Character creation and the
+first-run screens are separate from the campaign test.
 
-Build the no-Switch desktop profile per AGENTS.md in a private build folder with
-`-DD3_MOD_CHEATS=0 -DD3_MOD_LAN=0`. Use validated PS4 inputs, a new empty test
-save and a separate empty directory for observations. Never use a real save.
-Check for other game processes before launching. Set D3_CAMPAIGN_QA to the
-absolute observation directory in the game environment. Keep the default
-controller bindings. Complete any first-run prompts yourself, create a Barbarian
-and start a solo campaign. Menu setup is currently separate from the pilot.
+## Reproduce on macOS
 
-Run `python3 -B tools/campaign_qa.py "$D3_CAMPAIGN_QA" --seconds 900` with
-the same directory in the pilot environment. Stop with Ctrl+C. The pilot writes
-only pad commands. Each command echoes the world and timestamp of a client
-observation and expires after 220 ms, plus up to 120 ms of host input lifetime.
-The client checks offline solo state before reading commands. Keep this folder
-private and start with a new one each run.
+1. Follow AGENTS.md for a private desktop build with the validated PS4 data,
+   private decomp inputs, a new empty test save, and the Metal renderer. Configure
+   with `-DD3_NO_SWITCH=ON -DD3_MOD_LOOSE_FILES=1 -DD3_MOD_CHEATS=0 -DD3_MOD_LAN=0
+   -DD3_MOD_RENDER_SIZE=1920x1080`. Keep the default controller bindings,
+   English text, and default UI scale. Never run another game instance alongside
+   this one. Do not use a real save.
+2. From the worktree, set `BUILD` to the private build directory. Use the same
+   launch environment as for the PS4 desktop build. Add these variables in
+   the shell that starts both the game and the pilot.
 
-The client reports nearby replicated actors, the minimap objective, quest
-counters, local terrain probes and hero state. It can see nearby actors outside
-the camera. The pilot scores nearby threats and quest targets, steers toward a
-marker, and tries alternate directions after a stall. It uses the primary
-attack and interaction button, potion and checkpoint revive. It does not yet
-manage gear, skill upgrades, campaign-specific puzzles or reliable multi-floor
-exploration. Watch for false targets and repeated interactions.
+   ```sh
+   export D3_CAMPAIGN_QA="$(mktemp -d)"
+   export D3_INPUT_FILE="$D3_CAMPAIGN_QA/buttons"
+   touch "$D3_INPUT_FILE"
+   echo "$D3_CAMPAIGN_QA"
+   "$BUILD/d3" >"$D3_CAMPAIGN_QA/game.log" 2>&1 &
+   ```
 
-Keep game stderr and pilot output together for each attempt. The server prints
-`campaign-qa: Skeleton King killed` only from the monster death event in solo
-campaign play. Check the credited killer, quest change and uninterrupted input
-history before calling a run autonomous. A missing actor or a level transition
-alone does not prove a kill.
+3. Complete the prompts, create a Barbarian, select local-only Normal campaign,
+   The Fallen Star, and start the game. After the introduction verify the first
+   line of `observe` shows level 1 and the second line shows `I 0 60`. Start the
+   controller and leave all input devices alone.
+
+   ```sh
+   python3 -B tools/campaign_qa.py "$D3_CAMPAIGN_QA" >"$D3_CAMPAIGN_QA/pilot.log" 2>&1
+   ```
+
+4. Stop early with Ctrl+C or create a file named `stop` in the observation
+   directory. The default deadline is three hours. Set `--seconds` to adjust.
+   The controller exits with status 0 after the monster death and the quest
+   transition. Timeout or a stop request returns status 1. Close the game
+   normally. Use a different empty observation directory for each test.
+
+## What to check
+
+- The hero header in `observe` includes the monotonic tick, world, x, y, z,
+  current and maximum health, level, alive flag, and actor name. Subsequent
+  lines contain backpack occupancy, dialog/potion/revive state, 16 terrain
+  probes, quests, an optional minimap marker, and nearby client actors.
+  Actors within 65 world units can be off camera. Static terrain queries and
+  the game's client pathfinder help aim the left stick.
+- The pilot atomically replaces `pad` with the observed tick, world, requested
+  direction, and button. A command expires after 220 ms and the host releases
+  each gamepad sample within 120 ms. The client checks offline solo state
+  before reading it. Keep the observation directory private.
+- On a drop, the pilot opens Quick Equip and asks the Metal renderer for a
+  screenshot via the existing input file. The macOS `sips` tool reads a crop.
+  The pilot equips a positive comparison with no negative arrows. It marks
+  strictly inferior comparisons as junk and keeps mixed comparisons.
+  It checks the first chest and belt offers at Tashun's shop. With marked junk
+  and four or fewer free slots on the supported Cathedral and Royal Crypts
+  objectives, it attempts a round trip using Town Portal and Sell Junk.
+  It never sells an individual item by scrolling through the inventory.
+  These are UI heuristics. Inspect the captured images and the backpack
+  counter to verify actual results. Captures consume disk space.
+- The solo campaign monster death hook writes the monster SNO, victim, killer,
+  and hero IDs to `kill` and logs `campaign-qa: Skeleton King killed`.
+  Compare the last two IDs to check direct hero credit. The pilot also
+  requires quest 72061 to reach step 48, Enter the Desolate Chamber.
+  A missing boss or a transition alone does not qualify.
+- The AI has specific knowledge of the early campaign and fixed landmarks.
+  Generated layouts, combat interruptions and unexpected menus can still
+  stall it. Read the last action in `pilot.log` alongside the latest
+  observation and screenshot. This is not a general full-game solver.
 
 Run `python3 -B tools/test_campaign_qa.py -v` for synthetic decision tests.

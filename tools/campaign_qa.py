@@ -67,10 +67,20 @@ class Pilot:
             from campaign_hud import inspect_loot
             self.inspect = inspect_loot
         self.shopped = False
+        self.stalls = Counter()
+        self.last_zone = None
+        self.stationary = None
+        self.idle_since = 0
+        self.menu_until = 0
+        self.zone_time = 0
+        self.bypass_until = 0
+        self.cain_portal = None
         self.ignore_doors = 0
         self.doors = {}
+        self.containers = {}
         self.stash = None
         self.offers = []
+        self.waypoints = {}
         self.pending = 0
         self.compare_at = 0
         self.skips = 0
@@ -111,6 +121,16 @@ class Pilot:
             return -1
         self.last_press[action] = self.now
         return pad
+
+    def follow(self, f, key, points):
+        # Ordered landmarks on the fixed outdoor roads. Don't turn around
+        # after a fight, even if knockback puts us across a junction again.
+        index = self.waypoints.get(key, 0)
+        for i in range(index, len(points)):
+            if abs(f.pos-points[i]) < 14:
+                index = i+1
+        self.waypoints[key] = index
+        return points[index] if index<len(points) else None
 
     def explore(self, frame, toward):
         def score(ray):
@@ -223,8 +243,12 @@ class Pilot:
                 self.leg = None
                 self.stash = None
                 self.doors.clear()
+                self.containers.clear()
                 self.world = f.world
                 self.entry = f.pos
+            self.last_zone = f.pos
+            self.zone_time = f.tick
+            self.bypass_until = 0
             self.progress = progress
             self.avoid.clear()
             self.detour_until = 0
@@ -238,7 +262,20 @@ class Pilot:
             self.resume(f, self.trail)
         self.dead_since = None
         if f.dialog:
+            self.idle_since = f.tick
             return 0j, self.pulse('dialog', 1, 400), 'conversation'
+        # Context interactions may open an adjacent banner or artisan UI.
+        # A motionless hero for several seconds is a cue to cancel and retry.
+        if not self.stationary or abs(f.pos-self.stationary)>2:
+            self.stationary, self.idle_since = f.pos, f.tick
+        if not self.vendor and f.tick-self.idle_since > 7500 and not any(
+                a.kind == 'E' and abs(a.pos-f.pos)<12 for a in f.actors):
+            self.menu_until = f.tick + 1600
+            self.idle_since = f.tick
+            self.pending = 0
+            self.equipping = self.choice = None
+        if f.tick < self.menu_until and not self.vendor:
+            return 0j,self.pulse('close menus',1,420),'close menus'
         if f.hp < .48 and f.potion >= 0 and self.pulse('potion', f.potion, 2000) >= 0:
             return 0j, f.potion, 'potion'
         if abs(f.pos - self.anchor) > 2:
@@ -278,7 +315,7 @@ class Pilot:
             self.shopped = True
             self.vendor = 'shop'
             self.offers = [-.84-1.16j, 1.6-.3j]  # chest, belt
-        if king == 6 and self.junk and not self.vendor and f.free is not None and f.free <= 4:
+        if king in (6, 44, 66) and self.junk and not self.vendor and f.free is not None and f.free <= 4:
             self.vendor = 'outbound'
             self.return_entry = self.entry
             self.saved_search = (self.nodes, self.scanned, self.trail, self.visits)
@@ -293,9 +330,9 @@ class Pilot:
                           if f.tick-v[1] < 120000 and abs(p-f.pos)>12}
             if not f.marker and self.doors and f.tick > self.ignore_doors:
                 f.marker = min(self.doors, key=lambda p:abs(p-f.pos)+abs(self.doors[p][0]-f.z))
+        if king == 44 and self.stash and ('hire' not in self.last_press or f.tick-self.last_press['hire']>2000 and f.tick-self.idle_since>1700):
+            return 0j, self.pulse('hire',0,1500),'recruit templar'
         if king == 44 and self.stash and self.entry.imag > f.pos.imag + 265 and f.pos.real < self.entry.real-330 and f.z < -15:
-            if 'hire' not in self.last_press:
-                return 0j, self.pulse('hire',0,1500),'recruit templar'
             x,y=(f.pos-self.entry).real,(f.pos-self.entry).imag
             if f.z < -40:
                 f.marker = self.entry-410-410j
@@ -305,26 +342,26 @@ class Pilot:
                 f.marker = self.entry-411-350j
             else:
                 f.marker = self.entry-410-410j
-        if king == 42 and f.pos.imag < self.entry.imag-535:
-            self.last_press['waypoint'] = f.tick
-        if king == 42 and 'waypoint' in self.last_press and f.pos.real > self.entry.real-112:
-            x,y=(f.pos-self.entry).real,(f.pos-self.entry).imag
-            if y < -485:
-                f.marker = self.entry+20-470j
-            elif x>-30:
-                f.marker = self.entry-40-463j
-            elif y<-447:
-                f.marker = self.entry-42-420j
-            else:
-                f.marker = self.entry-143-430j
-        elif king == 42 and f.pos.imag > self.entry.imag-550 and f.pos.real > self.entry.real-95:
-            x,y=(f.pos-self.entry).real,(f.pos-self.entry).imag
-            if x>62:
-                f.marker = self.entry+30-429j
-            elif f.z < -1 or x>5 and y>-465:
-                f.marker = self.entry+21-477j
-            else:
-                f.marker = self.entry+20-580j
+        if king == 42:
+            # The two branches beyond the stash can swap. Only the waypoint
+            # itself identifies the dead end. Release steering after the fork.
+            origin = self.stash - 152 + 415j if self.stash else self.entry
+            for a in f.actors:
+                if a.name == 'Waypoint':
+                    self.waypoints['cathedral fork'] = a.pos
+            waypoint = self.waypoints.get('cathedral fork')
+            started = self.last_press.setdefault('fork', f.tick)
+            if waypoint is not None and f.tick - started < 150000:
+                if waypoint.real < origin.real - 60:
+                    route = [origin-40-430j, origin-40-475j, origin+19-475j,
+                             origin+19-580j, origin+19-640j]
+                else:
+                    route = [origin+20-470j, origin-40-463j, origin-42-425j,
+                             origin-143-430j]
+                f.marker = self.follow(f, 'leave waypoint', route) or f.marker
+            elif waypoint is None and self.stash and f.tick - started < 65000:
+                f.marker = self.follow(f, 'past stash', [
+                    origin+30-429j, origin+21-477j, origin+20-580j]) or f.marker
         if king == 40:
             self.stash = next((a.pos for a in f.actors if a.name == 'TemplarIntro_Stash'), self.stash)
             f.marker = self.stash or self.entry+152-415j
@@ -368,6 +405,8 @@ class Pilot:
                     self.patrol = (self.patrol+1) % len(patrol)
                 self.changed = f.tick
             f.marker = patrol[self.patrol]
+            if self.patrol == 1 and f.pos.imag < 1911:
+                f.marker = 2140+1880j if f.pos.real > 2150 else 2140+1940j
         if smith == 25:
             x,y=f.pos.real,f.pos.imag
             if abs(f.pos-(2870+2503j)) < 10 and any('Portal_Ladder' in a.name for a in f.actors):
@@ -378,12 +417,14 @@ class Pilot:
                 f.marker = (2360+1770j if x<2350 and y<1810 else 2360+1930j) if y<1850 else 2130+1870j
             elif y>2220:
                 f.marker = 2820+2180j
+        if smith == 45:
+            f.marker = 178+150j if f.pos.imag < 125 and f.pos.real > 140 else 61+139j
         if smith == 35:
             x,y=f.pos.real,f.pos.imag
             if x < 350:
                 f.marker = 178+149j if x<166 else 180+55j
             else:
-                f.marker = 2940+2615j if x<2920 and y>2580 else 2940+2450j
+                f.marker = 2905+2604j if x<2895 and y>2580 else 2869+2535j
         if smith == 54:
             f.marker = 2936+2843j
         if smith == 41:
@@ -404,13 +445,15 @@ class Pilot:
             f.marker = 70+103j if f.pos.real < 300 else 1771+2917j
         if cain == 47:
             if f.pos.real < 300:
-                f.marker = 161+50j
-            elif f.pos.real > 1770 and f.pos.imag < 2920:
-                f.marker = 1795+2935j
-            elif f.pos.real > 1700:
-                f.marker = 1680+2935j
+                f.marker = self.follow(f, 'leave cellar', [81+100j, 109+87j, 140+73j]) or 161+50j
             else:
-                f.marker = 1645+2770j if f.pos.imag > 2780 else 1530+2770j
+                f.marker = self.follow(f, 'cathedral', [1745+2929j,1665+2919j,1644+2832j,
+                    1661+2776j,1612+2724j,1556+2711j]) or 1503+2722j
+        if cain == 11:
+            self.cain_portal = next((a.pos for a in f.actors if 'Boss_Portal_CainIntro' in a.name), self.cain_portal)
+            if self.cain_portal and f.z > -40 and abs(self.cain_portal-f.pos)<160:
+                p = self.cain_portal
+                f.marker = self.follow(f,'library',[p-70-30j,p-70-100j,p+47-80j,p+51-50j,p+40+20j])
         if cain == 15:
             f.marker = 165+232j if f.z > 15 and f.pos.real > 172 else 119+215j
         if cain == 17:
@@ -448,6 +491,19 @@ class Pilot:
                 f.marker = 2850+2840j
             else:
                 f.marker = 2841+2934j
+        if not f.quests and f.level == 1 and f.pos.real>2750 and not f.marker:
+            f.marker = self.follow(f, 'road', [3066+2920j, 3015+2970j, 2904+2968j, 2844+2940j])
+        if step == 27:
+            f.marker = self.follow(f, 'queen', [
+                2729+2878j, 2652+2857j, 2575+2889j, 2490+2880j, 2398+2836j,
+                2361+2786j, 2374+2724j, 2401+2667j, 2318+2626j, 2296+2546j,
+                2354+2533j, 2317+2455j, 2260+2423j, 2130+2441j, 2071+2494j,
+                2019+2515j, 2006+2584j, 1990+2645j, 1989+2690j, 2021+2755j])
+        if smith == 25 and f.pos.imag < 2450:
+            f.marker = self.follow(f, 'hollow', [
+                2870+2384j, 2854+2316j, 2821+2231j, 2805+2169j, 2801+2092j,
+                2774+2016j, 2711+1953j, 2685+1904j, 2641+1870j, 2609+1930j,
+                2552+1912j, 2497+1923j, 2437+1863j, 2384+1833j, 2351+1877j, 2250+1866j])
         arena = step == 50 and 225 < f.pos.real < 600
         if arena:
             f.marker = 359+451j
@@ -462,6 +518,11 @@ class Pilot:
                 return next((slot for slot in ('pants', 'chest', 'glove', 'boot', 'helm',
                              'belt', 'bracer', 'shoulder', 'shield') if name.startswith(slot)), None)
 
+        def container(a):
+            return a.kind == 'G' and (
+                a.name.startswith('LootType3_') or 'ArmorRack' in a.name or
+                'WeaponRack' in a.name or a.name.lower().endswith(('_chest', '_chest_01')))
+
         def priority(a):
             if arena and 'Portal' in a.name:
                 return -90
@@ -472,10 +533,14 @@ class Pilot:
                 return 999
             if self.avoid.get(a.ident, 0) > f.tick or abs(a.z - f.z) > 9:
                 return 999
+            if king == 42 and a.kind == 'E' and a.name == 'Adventurer_D_TemplarIntroUnique':
+                return d - 155
             if king == 21 and a.kind == 'E' and a.name == 'SkeletonKing':
                 return d-155
             if king == 21 and a.kind != 'E' and 'Globe' not in a.name:
                 return 999
+            if king == 40 and a.name == 'TemplarIntro_Stash':
+                return d - 95
             if king == 37 and a.kind == 'E' and 'Cultist' in a.name:
                 return d-165
             if a.kind == 'E' and ('Summoner' in a.name or 'SummoningMachine' in a.name) and d < 55 and f.hp > .4:
@@ -492,19 +557,31 @@ class Pilot:
                                (inn and 'IconDoor' in a.name and a.pos.imag > 100)):
                 return d - 90
             if cemetery and 'Portal_ArchTall' in a.name and all(abs(p-a.pos)>15 for p in self.crypts):
+                # At the fenced entrance the opening is to the west.
+                if abs(a.pos-(2176+1940j)) < 8 and f.pos.imag < 1910 and f.pos.real > 2160:
+                    return 999
                 return d-95
             if smith == 37 and not cemetery and 'Portal' in a.name and abs(a.pos-self.entry)>35:
                 return d-85
             if smith == 43 and ('Portal_Square_Orange' in a.name or 'CellarDoor_Breakable' in a.name):
                 return d - 95
+            if smith == 35 and a.name == 'trOut_NewTristram_Gate_Town_NW':
+                return d-95
             if smith == 35 and f.pos.real < 350 and 'Portal' in a.name:
                 return d-100
+            if smith == 45 and a.name == 'PT_Blacksmith_NonVendor':
+                return d-100
             if smith in (41, 54) and a.kind == 'N':
-                return d-90 if 'blacksmith' in a.name.lower() or 'haedrig' in a.name.lower() else 999
+                expected = 'PT_Blacksmith_NonVendor' if smith == 41 else 'PT_Blacksmith'
+                return d-90 if a.name == expected else 999
             if step in (42, 50) or 'PVP' in a.name:
                 return 999
-            if a.kind == 'G' and d < 40 and (a.name.startswith('LootType3_') or 'ArmorRack' in a.name or 'WeaponRack' in a.name or
-                    a.name.lower().endswith(('_chest', '_chest_01'))):
+            if d < 40 and container(a):
+                # Replication may assign a new ID to the same rack across a wall.
+                # Limit optional detours, but still use it if we reach its room.
+                started = self.containers.get(a.pos)
+                if started is not None and f.tick - started > (9000 if d < 9 else 5000):
+                    return 999
                 return d - 42
             if d < 29 and loot_slot(a):
                 return d - 45
@@ -548,6 +625,8 @@ class Pilot:
                 return d-90
             if seek_cain:
                 return d-85 if a.name == 'Cain' else 999
+            if 'Shortcut' in a.name:
+                return 999
             if a.quest:
                 return d - 65
             if a.kind == 'E' and d < (60 if step in (60, 66) else 32):
@@ -559,8 +638,21 @@ class Pilot:
         actor = min(f.actors, key=priority, default=None)
         if actor and priority(actor) == 999:
             actor = None
+        if actor and container(actor):
+            self.containers.setdefault(actor.pos, f.tick)
         goal = actor.pos if actor else f.marker
         delta = goal - f.pos if goal is not None else 0j
+        # A target across a wall can interrupt exploration every frame.
+        # Spend a bounded interval searching for an alternate approach.
+        if abs(f.pos-self.last_zone)>32:
+            self.last_zone, self.zone_time = f.pos, f.tick
+        if f.tick-self.zone_time>22000 and not (actor and actor.kind=='E' and abs(delta)<10):
+            self.zone_time = f.tick
+            self.bypass_until = f.tick + 6500
+            self.route.clear()
+            self.leg = None
+        if f.tick<self.bypass_until and not (actor and actor.kind=='E' and abs(delta)<15):
+            return self.frontier(f)
         if actor and 'WoodDoor' in actor.name and self.visits[cell(f.pos)] >= 4 and abs(delta)>25:
             self.ignore_doors = f.tick+5700
             self.route.clear()
@@ -629,7 +721,7 @@ class Pilot:
         if cain == 11 and actor is None and not goal:
             x,y=f.pos.real,f.pos.imag
             if f.z < -42 and any('Boss_Portal_CainIntro' in a.name for a in f.actors):
-                return 1080+370j-f.pos, -1, 'approach passage'
+                return self.cain_portal-f.pos, -1, 'approach passage'
             return self.frontier(f)
         if f.tick < self.detour_until:
             return self.direction * 6, -1, 'detour'
@@ -644,17 +736,24 @@ class Pilot:
                 return 0j,0,'clear obstruction'
             # The static mesh omits dynamic props. Vary the escape heading.
             self.direction = self.explore(f, -delta) / 6
+            stuck = (f.world, cell(f.pos))
+            self.stalls[stuck] += 1
+            if self.stalls[stuck] > 1 and f.rays:
+                phase = self.stalls[stuck]*2.4
+                heading = complex(cos(phase), sin(phase))
+                self.direction = max(f.rays, key=lambda r: min(16, f.rays[r]) +
+                                     11*(r*heading.conjugate()).real)
             if not abs(delta):
                 phase = (f.tick // 1000) % 8 * pi / 4
                 self.direction = complex(cos(phase), sin(phase))
-            self.detour_until = f.tick + 850
+            self.detour_until = f.tick + 850 + 250*(self.stalls[stuck]%4)
             self.last_move = f.tick
             return self.direction * 6, -1, 'unstick'
-        if actor and abs(delta) < (9 if actor.kind == 'G' else 6):
+        if actor and abs(delta) < (3 if 'Waypoint' in actor.name else 9 if actor.kind == 'G' else 6):
             if loot_slot(actor):
                 self.drop = actor.ident, f.tick
             return delta if abs(delta) > 3 else 0j, self.pulse('use', 0, 550), 'use ' + actor.name
-        if abs(delta) > 3:
+        if abs(delta) >= 3:
             return delta, -1, 'approach ' + (actor.name if actor else 'marker')
         if step == 66:
             return 0j, -1, 'defend gate'
@@ -763,13 +862,20 @@ def run(folder, seconds):
         if f.tick == last:
             continue
         last = f.tick
+        if (folder / 'kill').exists():
+            record = (folder / 'kill').read_text().split()
+            if any(q[:3] == (72061, 48, 1) for q in f.quests):
+                print('Skeleton King death confirmed', record, f.level, f.quests, flush=True)
+                return 0
+            continue
         vector, button, reason = pilot.decide(f)
         temp = folder / 'pad.tmp'
         temp.write_text(f'{last} {f.world} {vector.real:.3f} {vector.imag:.3f} {button}\n')
         temp.replace(folder / 'pad')
         if previous != reason or last - report >= 2000:
-            print(last, f.world, f.level, round(f.hp, 2), cell(f.pos), f.quests, reason, flush=True)
+            print(last, f.world, f.level, round(f.hp, 2), round(f.pos.real), round(f.pos.imag), f.quests, reason, flush=True)
             previous, report = reason, last
+    return 1
 
 
 if __name__ == '__main__':
@@ -777,4 +883,4 @@ if __name__ == '__main__':
     parser.add_argument('folder', type=Path)
     parser.add_argument('--seconds', type=int, default=10800)
     args = parser.parse_args()
-    run(args.folder, args.seconds)
+    raise SystemExit(run(args.folder, args.seconds))

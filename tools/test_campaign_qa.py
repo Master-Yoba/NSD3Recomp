@@ -1,6 +1,9 @@
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
-from campaign_qa import Frame, Pilot, gear_choice
+from campaign_qa import Frame, Pilot, gear_choice, run
 
 
 def frame(*rows, tick=10000, hp=100, hero='Barbarian_Male', world=1, alive=1):
@@ -86,6 +89,81 @@ class TestCampaign(unittest.TestCase):
     def test_escape_when_potion_unavailable(self):
         f = frame('R 0 24', 'R 8 9', 'A 8 E 0 5 10 0 Skeleton', hp=20)
         self.assertEqual(self.ai.decide(f)[0], 6+0j)
+
+    def test_ignore_forge_shortcuts(self):
+        f = frame('Q 72221 41 1 0 0 0 Blacksmith',
+                  'A 1 N 0 2931 2846 24 PT_Blacksmith_RepairShortcut')
+        f.pos, f.z = 2931+2846j, 24
+        self.assertEqual(self.ai.decide(f)[2], 'approach marker')
+        f = frame('Q 72221 41 1 0 0 0 Blacksmith',
+                  'A 2 N 1 2935 2613 0 PT_Blacksmith_NonVendor')
+        f.pos = 2936+2614j
+        self.assertEqual(self.ai.decide(f)[2], 'use PT_Blacksmith_NonVendor')
+
+    def test_return_to_haedrig_after_mira(self):
+        f = frame('Q 72221 45 1 0 0 0 Blacksmith',
+                  'A 2 N 0 11 11 0 PT_Blacksmith_NonVendor')
+        self.assertEqual(self.ai.decide(f)[2], 'use PT_Blacksmith_NonVendor')
+
+    def test_close_unexpected_menu(self):
+        f = frame('M 25 25 0')
+        self.ai.decide(f)
+        f.tick += 7600
+        self.assertEqual(self.ai.decide(f), (0j, 1, 'close menus'))
+
+    def test_requires_death_and_quest_transition(self):
+        with TemporaryDirectory() as tmp, patch('builtins.print'):
+            folder = Path(tmp)
+            for step, death, status in [(48, False, 1), (21, True, 1), (48, True, 0)]:
+                (folder / 'observe').write_text(
+                    '1234 1 10 10 0 600 600 10 1 Barbarian_Male\n'
+                    f'Q 72061 {step} 1 0 0 0 SkeletonKing\n')
+                if death:
+                    (folder / 'kill').write_text('26270 100 200 200\n')
+                with patch('campaign_qa.time.monotonic', side_effect=[0, 0, 2]):
+                    self.assertEqual(run(folder, 1), status)
+
+    def test_rack_reappears_across_wall(self):
+        quest = 'Q 72061 6 1 0 0 0 King'
+        def rack(ident, tick):
+            return frame(quest, f'A {ident} G 0 34 35 0 trDun_ArmorRack', 'R 0 24', tick=tick)
+        self.assertEqual(self.ai.decide(rack(1, 10000))[2], 'approach trDun_ArmorRack')
+        self.assertEqual(self.ai.decide(rack(2, 15500))[2], 'search')
+        close = rack(2, 17000)
+        close.pos = 33+34j
+        self.assertEqual(self.ai.decide(close)[2], 'use trDun_ArmorRack')
+
+    def test_follow_opposite_branch_from_waypoint(self):
+        quest = 'Q 72061 42 1 0 0 0 King'
+        for waypoint, expected in [(465+580j, 56-1j), (580+450j, 1+89j)]:
+            ai = Pilot()
+            entry = frame(quest)
+            entry.pos = 561+1009j
+            ai.decide(entry)
+            f = frame(quest, f'A 1 G 0 {waypoint.real} {waypoint.imag} 0 Waypoint')
+            f.pos = waypoint
+            self.assertEqual(ai.decide(f)[0], expected)
+            f = frame(quest, tick=11000)
+            f.pos = waypoint
+            self.assertEqual(ai.decide(f)[0], expected)
+
+    def test_cellar_furniture(self):
+        f = frame('Q 72095 47 1 0 0 0 RescueCain')
+        f.pos = 84+61j
+        self.assertEqual(self.ai.decide(f)[0], -3+39j)
+        f.pos = 83+96j
+        self.assertEqual(self.ai.decide(f)[0], 26-9j)
+
+    def test_prioritize_jondar_over_summons(self):
+        f = frame('Q 72061 42 1 0 0 0 SkeletonKing',
+                  'A 2 E 0 12 10 0 Skeleton_A',
+                  'A 3 E 0 18 10 0 Adventurer_D_TemplarIntroUnique')
+        self.assertEqual(self.ai.decide(f)[2], 'fight Adventurer_D_TemplarIntroUnique')
+
+    def test_prioritize_king_over_minions(self):
+        f = frame('Q 72061 21 1 0 0 0 SkeletonKing',
+                  'A 2 E 0 12 10 0 Skeleton_A', 'A 3 E 0 18 10 0 SkeletonKing')
+        self.assertEqual(self.ai.decide(f)[2], 'fight SkeletonKing')
 
     def test_wrong_class(self):
         self.assertEqual(self.ai.decide(frame('M 10 30 0', hero='Monk_Male'))[:2], (0j, -1))

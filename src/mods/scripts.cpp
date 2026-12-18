@@ -1182,6 +1182,13 @@ void D3ModScriptsOnKill(ACDID idACDVictim, ACDID idACDKiller)
             fprintf(stderr, "campaign-qa: Skeleton King killed, monster=%d victim=%u killer=%u hero=%u\n",
                     (int)victim->GetMonsterSNO(), (unsigned)idACDVictim,
                     (unsigned)idACDKiller, (unsigned)player->idPlayerACD);
+            const std::string path = std::string(qa) + "/kill";
+            if (FILE *out = fopen((path + ".tmp").c_str(), "w"))
+            {
+                fprintf(out, "%d %u %u %u\n", (int)victim->GetMonsterSNO(),
+                        (unsigned)idACDVictim, (unsigned)idACDKiller, (unsigned)player->idPlayerACD);
+                if (!fclose(out)) rename((path + ".tmp").c_str(), path.c_str());
+            }
         }
     }
 #endif
