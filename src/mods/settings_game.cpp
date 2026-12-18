@@ -1,5 +1,7 @@
 // What the game's patched lines need from the mods' settings beyond a value
 // (src/compat/d3_mod_settings.h; cmake/DecompSources.cmake).
+#include "shadow_size.h"
+
 #include <math.h>
 #include <stddef.h>
 #include <stdio.h>
@@ -12,12 +14,7 @@ extern "C" unsigned long long d3_host_ram_bytes(void);  // src/host/mod_settings
 // Switch's), 2048 or 4096. Unset, the Graphics mod's Shadows item picks 2048 (on) or 1024.
 int D3ModShadowSize()
 {
-    const int nSize = d3_mod_start_int("shadow_size", -1);
-    if (nSize == 1024 || nSize == 2048 || nSize == 4096)
-    {
-        return nSize;
-    }
-    return d3_mod_start_has("graphics", "Shadows") ? 2048 : 1024;
+    return D3ModEffectiveShadowSize(true);
 }
 
 // The game gives its screen-sized buffers a fixed budget, sized for 1600x900

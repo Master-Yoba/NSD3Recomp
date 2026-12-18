@@ -12,6 +12,8 @@
 // The setting names are also RecompLauncher's setting ids: keep them as they are.
 #pragma once
 
+#include "shadow_size.h"
+
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
@@ -88,12 +90,35 @@ static inline bool sSetValue(const char * szArg, int nIndex, char * szValue, cha
     }
 }
 
+static inline bool sShadowSizeChoice(const D3ModRow & tRow, const char * szCurrent)
+{
+    return strcmp(tRow.szName, "shadow_size") == 0 &&
+           (!*szCurrent || strcmp(szCurrent, "-") == 0 || strcmp(szCurrent, "0") == 0 ||
+            strcmp(szCurrent, "-1") == 0 || strcmp(szCurrent, "2048") == 0);
+}
+
 // Which of a set row's values the setting has (unset, "-" and "0" count as the same), or 0.
 // An unset setting whose row offers "-1" has that: -1 is how a row names the game's own
 // value (fps_cap's 60).
-static inline int sSetIndex(const D3ModRow & tRow, const char * szCurrent)
+static inline int sSetIndex(const D3ModRow & tRow, const char * szCurrent, bool bStart = false)
 {
     char szValue[64], szLabel[64];
+    if (sShadowSizeChoice(tRow, szCurrent))
+    {
+        // The menu and launcher store -1 for 2048. Accept a literal 2048 too, and
+        // show the effective default when no particular size has been selected.
+        const bool bLarger = strcmp(szCurrent, "2048") == 0 || strcmp(szCurrent, "-1") == 0 ||
+                             D3ModEffectiveShadowSize(bStart) == 2048;
+        for (int i = 0; sSetValue(tRow.szArg, i, szValue, szLabel, sizeof szValue); i++)
+        {
+            const bool bMatches = bLarger ? strcmp(szValue, "-1") == 0 || strcmp(szValue, "2048") == 0
+                                          : strcmp(szValue, "1024") == 0;
+            if (bMatches)
+            {
+                return i;
+            }
+        }
+    }
     if (!*szCurrent)
     {
         for (int i = 0; sSetValue(tRow.szArg, i, szValue, szLabel, sizeof szValue); i++)

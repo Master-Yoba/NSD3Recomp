@@ -604,7 +604,7 @@ bool sExtraValue(const D3ModRow & tRow, char * szExtra, size_t nSize)
 // Whether a value is one of a set row's choices ("", "-" and "0" stand for the empty one).
 bool sIsChoice(const D3ModRow & tRow, const char * szCurrent)
 {
-    if (!*szCurrent || strcmp(szCurrent, "-") == 0 || strcmp(szCurrent, "0") == 0)
+    if (!*szCurrent || strcmp(szCurrent, "-") == 0 || strcmp(szCurrent, "0") == 0 || sShadowSizeChoice(tRow, szCurrent))
     {
         return true;
     }
@@ -625,7 +625,7 @@ bool sSameValue(const D3ModRow & tRow, const char * szA, const char * szB)
 {
     if (sIsChoice(tRow, szA) && sIsChoice(tRow, szB))
     {
-        return sSetIndex(tRow, szA) == sSetIndex(tRow, szB);
+        return sSetIndex(tRow, szA) == sSetIndex(tRow, szB, true);
     }
     return strcasecmp(szA, szB) == 0;
 }
