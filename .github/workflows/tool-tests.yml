@@ -1,8 +1,7 @@
 name: Tool tests (source only)
 
-# The Python tests under tools/ that need no game files, decomp checkout or game build. They
-# had no CI before, and three had fallen out of step with the code they test. A new test of that
-# kind goes in the list below.
+# Python tests and standalone C++ regressions that run without game data,
+# a Decomp checkout or a game build. Register source-only tests in this matrix.
 
 on:
   pull_request:
@@ -44,3 +43,5 @@ jobs:
             echo "::endgroup::"
           done
           exit $status
+      - name: Run standalone C++ mod regressions
+        run: sh tools/run_mod_cpp_fixtures.sh
