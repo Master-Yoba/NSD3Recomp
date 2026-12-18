@@ -42,6 +42,7 @@
 // hideout_home), the Mods menu's "Go to your hideout", the Cheats mod's "hideout" command, and
 // D3_LOAD_WORLD=D3Mod_Hideout for tests.
 #include "hideout_builder.h"
+#include "hideout_save.h"
 
 #include "X/Client/CPlayer.h"
 #include "X/Common/ActorCommonData.h"
@@ -3441,24 +3442,10 @@ std::string ZoneText(const Layout & tLayout, const std::string & sWorld)
     return s.str();
 }
 
-// In one go, so that a file is never half there.
-bool WriteText(const std::string & sFile, const std::string & sText)
-{
-    std::ofstream f(sFile + ".new", std::ios::binary | std::ios::trunc);
-    f << sText;
-    f.close();
-    if (!f)
-    {
-        return false;
-    }
-    remove(sFile.c_str());
-    return rename((sFile + ".new").c_str(), sFile.c_str()) == 0;
-}
-
 void WriteDraft()
 {
     mkdir(DraftsFolder().c_str(), 0755);
-    if (!WriteText(DraftsFolder() + "/" + gDraftName + ".txt", ZoneText(gDraft, gDraft.sWorld)))
+    if (!D3HideoutSave::WriteText(DraftsFolder() + "/" + gDraftName + ".txt", ZoneText(gDraft, gDraft.sWorld)))
     {
         Tell("Cannot write the zone's draft: it lasts until the game ends");
     }
@@ -4035,13 +4022,13 @@ void FinishZone(bool bGo, ACDID idACDHero)
         std::stringstream sOld;
         sOld << f.rdbuf();
         f.close();
-        if (!WriteText(ZonesFolder() + "/" + sName + ".before", sOld.str()))
+        if (!D3HideoutSave::WriteText(ZonesFolder() + "/" + sName + ".before", sOld.str()))
         {
             Tell("Cannot keep a copy of the zone as it was, so it stays so");
             return;
         }
     }
-    if (!WriteText(sFile, ZoneText(t, t.sWorld == "auto" ? WorldFor(t) : t.sWorld)))
+    if (!D3HideoutSave::WriteText(sFile, ZoneText(t, t.sWorld == "auto" ? WorldFor(t) : t.sWorld)))
     {
         Tell("Cannot write the zone's file");
         return;
@@ -4145,15 +4132,7 @@ void WriteLayout()
             sOut += sz;
         }
     }
-    const std::string sFile = Folder() + "/layout.txt";
-    std::ofstream f(sFile + ".new", std::ios::binary | std::ios::trunc);
-    f << sOut;
-    f.close();
-    if (f)
-    {
-        remove(sFile.c_str());
-    }
-    if (!f || rename((sFile + ".new").c_str(), sFile.c_str()) != 0)
+    if (!D3HideoutSave::WriteText(Folder() + "/layout.txt", sOut))
     {
         Tell("Cannot write layout.txt: this change lasts until the game ends");
         return;
