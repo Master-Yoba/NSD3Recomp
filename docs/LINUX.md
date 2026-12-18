@@ -23,7 +23,8 @@ building from the source.
   (`requirements.txt`), SDL2's development files and the Vulkan headers.
 - LLVM's static C++ library: the program links its own private copy (see `D3_LIBCXX_ROOT`
   in `CMakeLists.txt`). On Ubuntu and Debian it is `libc++-18-dev libc++abi-18-dev`.
-- For the PS4 route: `glslangValidator` (glslang-tools).
+- `glslangValidator` or `glslang` (glslang-tools), for Vulkan shader translation with
+  either copy when building from a checkout.
 - A GPU driver with Vulkan 1.3. For the PS4 shaders, also 8-, 16- and 64-bit integers,
   8- and 16-bit storage, draw parameters and demote-to-helper-invocation; Mesa's RADV
   (AMD, the Steam Deck included), ANV (Intel) and NVIDIA's driver have them.

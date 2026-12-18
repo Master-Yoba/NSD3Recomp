@@ -172,6 +172,9 @@ Also tell them the fingerprint from the log, so they can check it the first time
 
 The server stays in the list, with its passcode, for next time. Pick it in Network Settings
 and join again; **Local Communication** goes back to playing on your own network.
+The client stores remembered passcodes in `servers.txt` in its save folder. Keep
+that file and the host's passcode and identity files out of support attachments.
+Share only the relevant log lines with addresses, keys, and passcodes removed.
 
 ## Checking it works
 
