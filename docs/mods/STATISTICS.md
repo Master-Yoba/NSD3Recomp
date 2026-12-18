@@ -24,12 +24,12 @@ their own heroes only).
 | Crafting and trading | Items salvaged, crafted, put through Kanai's Cube, legendary gem ranks gained, enchanted, transmogrified, bought and sold, crafting materials picked up |
 | Kills by monster | Each kind of monster you killed, by its name |
 | Killed by | Each kind of monster that killed you |
-| Skills | Each skill (and power, such as a legendary's) with how often you used it and the damage it did |
+| Skills | Active class skill uses and damage by power, including effects such as legendary powers |
 
 A kill counts for the hero who landed the killing blow (a pet's kill counts for its owner).
 The search box above the last three lists narrows them by name.
 
-**Reset statistics** (press it twice) forgets every hero's counts. The Skills list counts uses of your class's own skills, and damage from every power (legendary powers too).
+**Reset statistics** (press it twice) forgets every hero's counts. The Skills list counts uses of your class's own active skills and damage from every power. A dash in Uses means damage was counted without a recorded use, for example damage from a legendary effect.
 
 ## Where they are kept
 

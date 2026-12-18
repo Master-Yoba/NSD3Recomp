@@ -181,6 +181,7 @@ struct Entry
 {
     std::string name;
     double count = 0, second = 0;
+    bool hasCount = false;
 };
 
 std::vector<Entry> Gather(const std::map<std::string, double> & v, const char * prefix, const char * secondPrefix, bool anyRarity)
@@ -200,6 +201,7 @@ std::vector<Entry> Gather(const std::map<std::string, double> & v, const char * 
         const std::string name = Label(internal);
         byName[name].name = name;
         byName[name].count += e.second;
+        byName[name].hasCount = true;
     }
     if (secondPrefix)
     {
@@ -245,7 +247,14 @@ void List(const char * id, const std::vector<Entry> & entries, const char * name
         ImGui::TableSetColumnIndex(0);
         ImGui::Selectable(e.name.c_str(), false, ImGuiSelectableFlags_SpanAllColumns);
         ImGui::TableSetColumnIndex(1);
-        ImGui::TextUnformatted(Whole(e.count).c_str());
+        if (!e.hasCount)
+        {
+            ImGui::TextDisabled("-");
+        }
+        else
+        {
+            ImGui::TextUnformatted(Whole(e.count).c_str());
+        }
         if (secondColumn)
         {
             ImGui::TableSetColumnIndex(2);
@@ -387,6 +396,7 @@ void D3OverlayStats()
     {
         std::vector<Entry> skills = Gather(v, "skill_uses/", "skill_damage/", false);
         std::sort(skills.begin(), skills.end(), [](const Entry & a, const Entry & b) { return a.second != b.second ? a.second > b.second : a.count > b.count; });
+        ImGui::TextWrapped("Uses count active class skills. A dash means damage was recorded without a counted use.");
         List("skills", skills, "Skill or power", "Uses", "Damage", true, 200);
     }
 
