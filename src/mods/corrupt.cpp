@@ -626,7 +626,7 @@ void TestItem(Player & tPlayer, ActorCommonData & tHero)
             ItemIsEquippableByPlayerOrHireling(ptItem->hGB.gbid))
         {
             done = true;
-            ACDID idKeep, idNew;
+            ACDID idKeep = ACDID_INVALID, idNew = ACDID_INVALID;  // left as they are when it fails early
             GameError eError = 0;
             BOOL bOK = D3ModCorruptItem(tPlayer, &ptItem->id, 1, idKeep, idNew, eError);
             // SItemPlayerReplace has already put the new item in the old one's place.
