@@ -472,6 +472,8 @@ d3_patch_source("X/Client/UserInterface/Console/UIConsoleMainMenu.cpp"
     --replace "    UpdateLogoText()$<SEMICOLON>@D3_PATCH_NEWLINE@"
               "    UpdateLogoText()$<SEMICOLON> ::D3ModSeasonConvertUpdate()$<SEMICOLON> if (!::Console::Screens::IsModalDialogVisible() && !::Console::Screens::IsScreenTransitioning()) ::D3ModSharedStashMerge()$<SEMICOLON>@D3_PATCH_NEWLINE@")
 list(APPEND D3_DECOMP_SOURCES "${PROJECT_SOURCE_DIR}/src/mods/shared_stash.cpp")
+# The conversion carries the hero's Kanai's Cube powers to its new side of the account.
+list(APPEND D3_DECOMP_SOURCES "${PROJECT_SOURCE_DIR}/src/mods/season_convert.cpp")
 # Starting a seasonal game warns that players not signed in online miss the leaderboards;
 # offline there are none, so the check is skipped.
 # Kind: port.

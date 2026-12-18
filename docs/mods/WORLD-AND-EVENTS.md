@@ -38,7 +38,11 @@ How settings are saved, restarts and `mods.txt`: [How mods work](SETTINGS.md).
   level, gear, skills and story progress. Whether a hero is seasonal is only the season it was
   made in, so the conversion changes that number. To seasonal needs a season running (the
   Season row). Paragon levels, the stash, gold, blood shards and the crafters belong to each
-  side of the account, so a converted hero sees the other side's. The setting is a one-time
+  side of the account, so a converted hero sees the other side's. Kanai's Cube is the
+  exception: the powers extracted on the hero's old side are added to its new side, and the
+  cube is unlocked there if it was on the old side, so the cube keeps them (only added, never removed; the old side keeps its list too). A hero converted before
+  this, whose cube looks empty, gets its powers back by choosing its current side again
+  (for example "to seasonal" on a seasonal hero). The setting is a one-time
   request: the main menu acts on it for the hero it shows, says what it did, and sets the row
   back to "no". Choose another hero first (Switch Hero) to convert that one. Chosen in a game,
   it waits until you leave to the main menu, since a game's save has to stay on its own side.
