@@ -54,7 +54,10 @@ first-run screens are separate from the campaign test.
 - The pilot atomically replaces `pad` with the observed tick, world, requested
   direction, and button. A command expires after 220 ms and the host releases
   each gamepad sample within 120 ms. The client checks offline solo state
-  before reading it. Keep the observation directory private.
+  before reading it. The pilot also requests short right-stick dodges through
+  the input file after extended periods without movement. On the way to
+  the Templar it can return to town and reenter via the waypoint to escape
+  furniture. Keep the observation directory private.
 - On a drop, the pilot opens Quick Equip and asks the Metal renderer for a
   screenshot via the existing input file. The macOS `sips` tool reads a crop.
   The pilot equips a positive comparison with no negative arrows. It marks

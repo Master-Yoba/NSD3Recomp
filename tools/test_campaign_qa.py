@@ -195,6 +195,31 @@ class TestCampaign(unittest.TestCase):
         f.pos = 550+490j
         self.assertEqual(self.ai.decide(f)[0], -42+0j)
 
+    def test_dodge_only_when_trapped(self):
+        with TemporaryDirectory() as tmp:
+            self.ai.folder = Path(tmp)
+            f = frame('M 90 10 0')
+            self.ai.decide(f)
+            f.tick += 18100
+            self.assertEqual(self.ai.decide(f)[2], 'dodge RSDOWN')
+            f.tick += 3100
+            f.pos += 10
+            self.ai.decide(f)
+            self.assertEqual((Path(tmp) / 'buttons').read_text().strip(), 'RSDOWN@0.18')
+
+    def test_escape_by_waypoint(self):
+        quest = 'Q 72061 6 1 0 0 0 King'
+        f = frame(quest)
+        self.ai.decide(f)
+        self.ai.roll_index = 5
+        self.assertEqual(self.ai.decide(f)[1], 14)
+        town = frame(quest, world=2)
+        town.pos = 2986+2795j
+        self.assertEqual(self.ai.decide(town)[2], 'recover via waypoint')
+        self.assertEqual(self.ai.decide(town)[0], -4+40j)
+        self.ai.decide(f)
+        self.assertIsNone(self.ai.reenter)
+
     def test_cellar_furniture(self):
         f = frame('Q 72095 47 1 0 0 0 RescueCain')
         f.pos = 84+61j

@@ -73,6 +73,10 @@ class Pilot:
         self.stalls = Counter()
         self.last_zone = None
         self.stationary = None
+        self.roll_anchor = None
+        self.roll_index = 0
+        self.reenter = None
+        self.traps = []
         self.idle_since = 0
         self.menu_until = 0
         self.zone_time = 0
@@ -348,6 +352,20 @@ class Pilot:
             self.inventory_at = f.tick + 500
             self.idle_since = f.tick
             return 0j, button, label
+        # Detect actual displacement independently of menu and steering retries.
+        # A short right-stick dodge can escape a chair that traps walking.
+        if (self.roll_anchor is None or abs(self.roll_anchor-f.pos) > 5
+                or self.vendor or any(a.kind == 'E' for a in f.actors)):
+            self.roll_anchor, self.roll_at = f.pos, f.tick + 18000
+            self.roll_index = 0
+        if self.folder and f.tick >= self.roll_at:
+            commands = ('RSDOWN', 'RSRIGHT', 'RSUP', 'RSLEFT')
+            stick = commands[self.roll_index % len(commands)]
+            self.roll_index += 1
+            self.roll_at = f.tick + 3000
+            with (self.folder / 'buttons').open('a') as out:
+                print(stick + '@0.18', file=out)
+            return 0j, -1, 'dodge ' + stick
         # Context interactions may open an adjacent banner or artisan UI.
         # A motionless hero for several seconds is a cue to cancel and retry.
         if not self.stationary or abs(f.pos-self.stationary)>2:
@@ -386,6 +404,11 @@ class Pilot:
         cain = next((q[1] for q in f.quests if q[0] == 72095 and q[2] == 1), None)
         smith = next((q[1] for q in f.quests if q[0] == 72221 and q[2] == 1), None)
         king = next((q[1] for q in f.quests if q[0] == 72061 and q[2] == 1), None)
+        if self.reenter is not None and king == 6:
+            if f.world == self.reenter and not self.vendor:
+                self.reenter = None
+            elif not self.vendor:
+                king = 30 if f.pos.real > 2500 else 28 if f.pos.real > 1000 else 3
         if (self.folder and king in (6, 44, 66) and f.level > self.checked_weapon
                 and not self.pending and not self.vendor and f.hp > .8
                 and not any(a.kind == 'E' for a in f.actors)):
@@ -424,11 +447,15 @@ class Pilot:
                 f.marker = 334+577j
         if king == 16:
             f.marker = 343+484j
-        if king == 30 and self.folder and not self.shopped and not self.vendor:
+        if king == 30 and self.folder and not self.shopped and not self.vendor and self.reenter is None:
             self.shopped = True
             self.vendor = 'shop'
             self.offers = [-.84-1.16j, 1.6-.3j]  # chest, belt
-        if king in (6, 44, 66) and self.junk and not self.vendor and f.free is not None and f.free <= 4:
+        full = self.junk and f.free is not None and f.free <= 4
+        if king in (6, 44, 66) and not self.vendor and (full or (king == 6 and self.roll_index >= 5)):
+            if self.roll_index >= 5:
+                self.traps.append((f.world, f.pos))
+                self.reenter = f.world
             self.vendor = 'outbound'
             self.return_entry = self.entry
             self.saved_search = (self.nodes, self.scanned, self.trail, self.visits)
@@ -705,7 +732,8 @@ class Pilot:
                 if started is not None and f.tick - started > (9000 if d < 9 else 5000):
                     return 999
                 return d - 42
-            if d < 29 and loot_slot(a):
+            if d < 29 and loot_slot(a) and not any(
+                    w == f.world and abs(p-a.pos) < 24 for w,p in self.traps):
                 return d - 45
             if 'PowerGlobe' in a.name and 1.5 < d < 14:
                 return d - 70
@@ -903,7 +931,11 @@ class Pilot:
         town = abs(f.pos - (2950+2790j)) < 220
         if self.vendor == 'outbound':
             if not town:
-                return 0j, self.pulse('vendor portal',14,7500), 'portal to vendor'
+                return 0j, self.pulse('vendor portal',14,7500), 'town portal'
+            if self.reenter is not None:
+                self.vendor = None
+                self.return_entry = None
+                return 0j, -1, 'recover via waypoint'
             self.vendor = 'shop'
         if self.vendor == 'shop':
             merchant = next((a for a in f.actors if 'Vendor_Miner_InTown' in a.name), None)
