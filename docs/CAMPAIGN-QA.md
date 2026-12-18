@@ -48,7 +48,9 @@ first-run screens are separate from the campaign test.
   lines contain backpack occupancy, dialog/potion/revive state, 16 terrain
   probes, quests, an optional minimap marker, and nearby client actors.
   Actors within 65 world units can be off camera. Static terrain queries and
-  the game's client pathfinder help aim the left stick.
+  the game's client pathfinder help aim the left stick. The pilot remembers
+  doors and first enemy sightings, then follows its own footsteps back to
+  possible unexplored corridors.
 - The pilot atomically replaces `pad` with the observed tick, world, requested
   direction, and button. A command expires after 220 ms and the host releases
   each gamepad sample within 120 ms. The client checks offline solo state
@@ -57,6 +59,9 @@ first-run screens are separate from the campaign test.
   screenshot via the existing input file. The macOS `sips` tool reads a crop.
   The pilot equips a positive comparison with no negative arrows. It marks
   strictly inferior comparisons as junk and keeps mixed comparisons.
+  During the Cathedral and Royal Crypts search it also opens inventory once
+  per level when safe. It compares the first four visible Main Hand rows,
+  choosing a damage increase without a toughness or recovery loss.
   It checks the first chest and belt offers at Tashun's shop. With marked junk
   and four or fewer free slots on the supported Cathedral and Royal Crypts
   objectives, it attempts a round trip using Town Portal and Sell Junk.

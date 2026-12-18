@@ -49,7 +49,23 @@ def comparison(path):
     return tuple(arrows(x) for x in (110,174,239))
 
 
-def inspect_loot(folder, shop=False):
+def weapon_row(path):
+    # Main Hand category highlight and title, before entering the list.
+    count = pixels(path, 0, 0, 1920, 1080)
+    gold = lambda b,g,r: r > 190 and g > 110 and b < 80
+    if not count or count(1105, 131, 184, 25, gold) < 65 or count(
+            306, 315, 52, 66, gold) < 130:
+        return None
+    options = []
+    for row, y in enumerate((346, 519, 692, 865)):
+        damage = sum(count(x, y-9, 12, 18, lambda b,g,r:
+                           g > 155 and r < 180 and b < 80) > 20 for x in (914, 929, 944))
+        if damage and not count(971, y-9, 170, 18, lambda b,g,r: r > 165 and g < 55 and b < 50):
+            options.append((damage, -row))
+    return -max(options)[1] if options else None
+
+
+def inspect_loot(folder, shop=False, weapon=False):
     buttons = folder / 'buttons'
     before = set(folder.glob('buttons-*.png'))
     with buttons.open('a') as out:
@@ -61,7 +77,8 @@ def inspect_loot(folder, shop=False):
         if len(files)==1:
             time.sleep(.1)
             try:
-                return (armor_offer if shop else comparison)(files.pop())
+                reader = weapon_row if weapon else armor_offer if shop else comparison
+                return reader(files.pop())
             except (OSError, subprocess.SubprocessError):
                 break
     return None

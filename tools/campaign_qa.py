@@ -67,6 +67,9 @@ class Pilot:
             from campaign_hud import inspect_loot
             self.inspect = inspect_loot
         self.shopped = False
+        self.checked_weapon = 0
+        self.inventory = []
+        self.inventory_at = 0
         self.stalls = Counter()
         self.last_zone = None
         self.stationary = None
@@ -77,6 +80,11 @@ class Pilot:
         self.cain_portal = None
         self.ignore_doors = 0
         self.doors = {}
+        self.sightings = {}
+        self.passages = set()
+        self.probed = set()
+        self.retrace = []
+        self.retry_at = 0
         self.containers = {}
         self.stash = None
         self.offers = []
@@ -96,6 +104,7 @@ class Pilot:
         self.route = []
         self.scanned = set()
         self.search_origin = 0j
+        self.escape_attempt = 0
         self.search_since = self.escape_until = 0
         self.breadcrumbs = []
         self.failed = Counter()
@@ -159,6 +168,52 @@ class Pilot:
             options.update(here+r*min(d,21) for r,d in f.rays.items() if d >= 12)
         return current
 
+    def revisit_passage(self, f):
+        # A monster seen through an open door can be the only evidence of
+        # a corridor which the terrain probes failed to enter.
+        from collections import deque
+        current = self.record(f)
+        candidates = []
+        for p, z in self.passages:
+            for target, height in self.sightings.values():
+                if abs(target-p) > 73 or abs(z-height) > 8:
+                    continue
+                gap = min(abs(q-target) for q,h,_,_ in self.nodes)
+                if gap > 32:
+                    candidates.append((gap, p, z, target))
+                # Cathedral hallways often continue on the same axis into
+                # the next tile. Probe that far opening once if we turned
+                # back just before it. Use only previously visited floors.
+                delta = target - p
+                if abs(delta) > 52 and p not in self.probed:
+                    axis = max((1, -1, 1j, -1j), key=lambda r: (delta*r.conjugate()).real)
+                    edge = p + axis*240
+                    near = [(abs(q-edge), q) for q,h,_,_ in self.nodes if abs(h-z)<8]
+                    if near and 12 < min(d for d,q in near) < 40 and not any(
+                            abs(q-edge-axis*45) < 38 for q,h,_,_ in self.nodes):
+                        candidates.append((30, edge, z, edge + axis*55))
+        if not candidates:
+            return
+        _, door, z, target = max(candidates, key=lambda item: item[0])
+        known = {p for p,z in self.passages}
+        queue = deque([(current, [])])
+        seen = {current}
+        while queue:
+            i, path = queue.popleft()
+            q, h, neighbors, _ = self.nodes[i]
+            if abs(q-door) < (40 if door not in known else 18) and abs(h-z) < 8:
+                if door not in known:
+                    self.probed.add(door - (target-door)/55*240)
+                self.leg_since = f.tick
+                self.retrace = path + [door, target]
+                self.route.clear()
+                self.leg = None
+                return
+            for j in sorted(neighbors):
+                if j not in seen:
+                    seen.add(j)
+                    queue.append((j, path+[self.nodes[j][0]]))
+
     def frontier(self, f):
         # Connect adjacent positions actually traversed. A ray is a candidate,
         # never a connection between two rooms at different heights.
@@ -167,14 +222,21 @@ class Pilot:
             return self.direction*6, -1, 'leave loop'
         if abs(f.pos-self.search_origin) > 22:
             self.search_origin, self.search_since = f.pos, f.tick
+            self.escape_attempt = 0
         if f.tick-self.search_since > 9500 and f.rays:
             # A staircase can create nearby nodes on opposite sides of a turn.
             # Walk through the bottleneck before planning another route.
             def clearance(r):
                 return f.rays[r] - sum(self.visits[cell(f.pos+r*d)] for d in range(12, 65, 8))
             self.direction = max(f.rays, key=clearance)
-            if self.escape_until and f.tick-self.escape_until < 20000:
-                self.direction = -self.direction
+            if self.escape_attempt:
+                # Static rays can miss furniture. Sweep different headings
+                # until we actually move away from the obstruction.
+                angle = self.escape_attempt * 2.4
+                heading = complex(cos(angle), sin(angle))
+                self.direction = max(f.rays, key=lambda r:
+                    min(12, f.rays[r]) + 10 * (r * heading.conjugate()).real)
+            self.escape_attempt += 1
             for p,z,_,options in self.nodes:
                 if abs(p-f.pos) < 65:
                     options.clear()
@@ -243,6 +305,11 @@ class Pilot:
                 self.leg = None
                 self.stash = None
                 self.doors.clear()
+                self.sightings.clear()
+                self.passages.clear()
+                self.probed.clear()
+                self.retrace.clear()
+                self.retry_at = f.tick + 90000
                 self.containers.clear()
                 self.world = f.world
                 self.entry = f.pos
@@ -264,6 +331,23 @@ class Pilot:
         if f.dialog:
             self.idle_since = f.tick
             return 0j, self.pulse('dialog', 1, 400), 'conversation'
+        if self.inventory:
+            if f.tick < self.inventory_at:
+                return 0j, -1, 'wait for inventory'
+            button, label = self.inventory.pop(0)
+            if button is None:
+                row = self.inspect(self.folder, weapon=True)
+                if row is not None:
+                    self.inventory = ([(0, 'select main hand')] + [(15, 'next weapon')] * row +
+                                      [(0, 'equip weapon upgrade'), (1, 'leave weapons'),
+                                       (1, 'close inventory')])
+                    button, label = -1, 'weapon comparison'
+                else:
+                    self.inventory = [(1, 'close inventory')]
+                    button, label = -1, 'no weapon upgrade'
+            self.inventory_at = f.tick + 500
+            self.idle_since = f.tick
+            return 0j, button, label
         # Context interactions may open an adjacent banner or artisan UI.
         # A motionless hero for several seconds is a cue to cancel and retry.
         if not self.stationary or abs(f.pos-self.stationary)>2:
@@ -302,6 +386,13 @@ class Pilot:
         cain = next((q[1] for q in f.quests if q[0] == 72095 and q[2] == 1), None)
         smith = next((q[1] for q in f.quests if q[0] == 72221 and q[2] == 1), None)
         king = next((q[1] for q in f.quests if q[0] == 72061 and q[2] == 1), None)
+        if (self.folder and king in (6, 44, 66) and f.level > self.checked_weapon
+                and not self.pending and not self.vendor and f.hp > .8
+                and not any(a.kind == 'E' for a in f.actors)):
+            self.checked_weapon = f.level
+            self.inventory = [(None, 'inspect weapons')]
+            self.inventory_at = f.tick + 900
+            return 0j, 10, 'check main hand'
         if king == 19:
             f.marker = 255+300j if f.pos.imag>315 else 340+263j
         if king == 21:
@@ -309,6 +400,28 @@ class Pilot:
         if king == 58:
             x, y = f.pos.real, f.pos.imag
             f.marker = 340+424j if y>435 else 255+425j if x>270 and y>405 else 255+300j
+        if king == 66 and abs(self.entry - (1064+496j)) < 40:
+            # The Royal Crypts have a fixed central aisle. Regain it after
+            # fights in the side rooms and follow it past the broken door.
+            x, y = f.pos.real, f.pos.imag
+            if x > 1010 and y < 560:
+                f.marker = 1060+580j
+            elif x < 368:
+                f.marker = 337+493j
+            elif 480 < x < 575:
+                # Rubble blocks the direct approach. Take the gated side hall.
+                if x > 529:
+                    f.marker = 550+490j if y < 547 or abs(x-550)<7 else 550+560j
+                    if y < 497:
+                        f.marker = 508+490j
+                elif y < 551:
+                    f.marker = 508+490j if x > 514 and y < 500 else 508+553j
+                else:
+                    f.marker = 494+575j if y < 568 else 457+575j
+            elif abs(y-578) > 19:
+                f.marker = complex(x, 578)
+            else:
+                f.marker = 334+577j
         if king == 16:
             f.marker = 343+484j
         if king == 30 and self.folder and not self.shopped and not self.vendor:
@@ -323,6 +436,14 @@ class Pilot:
         if self.vendor and not any(a.kind == 'E' and abs(a.pos-f.pos)<32 for a in f.actors):
             return self.sell(f)
         if king in (6,44) or cain == 11:
+            for a in f.actors:
+                if a.kind == 'E':
+                    self.sightings.setdefault(a.ident, (a.pos, a.z))
+                if 'WoodDoor' in a.name:
+                    self.passages.add((a.pos, a.z))
+            if f.tick >= self.retry_at and not self.retrace:
+                self.retry_at = f.tick + 90000
+                self.revisit_passage(f)
             for a in f.actors:
                 if a.kind == 'G' and 'WoodDoor' in a.name and f.tick > self.ignore_doors:
                     self.doors[a.pos] = (a.z, f.tick)
@@ -711,6 +832,15 @@ class Pilot:
             self.skips = 0
             self.choice = gear_choice(scores)
             return 0j, -1, f'comparison {scores}'
+        if self.retrace and (actor is None or 'WoodDoor' in actor.name):
+            while self.retrace and abs(self.retrace[0]-f.pos) < 6:
+                self.retrace.pop(0)
+                self.leg_since = f.tick
+            if self.retrace:
+                distance = self.retrace[0] - f.pos
+                if (abs(distance) < 42 or len(self.retrace) == 1) and f.tick - self.leg_since < 4000:
+                    return distance, -1, 'revisit passage'
+                self.retrace.clear()
         if smith == 37 and not cemetery and actor is None and abs(self.entry-(158+69j)) < 15:
             target = 158+149j if f.pos.imag < 139 and f.pos.real > 125 else 6+149j
             return target-f.pos, -1, 'cross second crypt'

@@ -147,6 +147,37 @@ class TestCampaign(unittest.TestCase):
             f.pos = waypoint
             self.assertEqual(ai.decide(f)[0], expected)
 
+    def test_escape_static_obstacle(self):
+        f = frame(*(f'R {i} 24' for i in range(9)))
+        headings = set()
+        for _ in range(5):
+            f.tick += 10000
+            vector, button, reason = self.ai.frontier(f)
+            self.assertEqual(reason, 'leave loop')
+            headings.add(vector)
+        self.assertGreater(len(headings), 2)
+
+    def test_revisit_unexplored_door(self):
+        f = frame('Q 72061 44 1 0 0 0 King')
+        self.ai.decide(f)
+        for i in range(1, 10):
+            f.pos = 10 + 10*i + 10j
+            self.ai.record(f)
+        self.ai.passages.add((10+10j, 0))
+        self.ai.sightings[1] = (-45+10j, 0)
+        self.ai.revisit_passage(f)
+        self.assertEqual(self.ai.retrace[-2:], [10+10j, -45+10j])
+        self.assertEqual(self.ai.decide(f)[2], 'revisit passage')
+
+    def test_weapon_check(self):
+        self.ai.folder = Path('.')
+        self.ai.inspect = lambda folder, weapon: 2
+        f = frame('Q 72061 44 1 0 0 0 King')
+        for button in (10, -1, 0, 15, 15, 0, 1, 1):
+            self.assertEqual(self.ai.decide(f)[1], button)
+            f.tick += 950
+        self.assertNotEqual(self.ai.decide(f)[1], 10)
+
     def test_cellar_furniture(self):
         f = frame('Q 72095 47 1 0 0 0 RescueCain')
         f.pos = 84+61j
