@@ -178,6 +178,23 @@ class TestCampaign(unittest.TestCase):
             f.tick += 950
         self.assertNotEqual(self.ai.decide(f)[1], 10)
 
+    def test_search_remaining_cemetery_corner(self):
+        self.ai.crypts = [2055+1951j, 2234+1794j]
+        self.ai.changed = 9000
+        self.ai.patrol = 3
+        f = frame('Q 72221 37 1 0 0 0 Smith')
+        f.pos = 2090+1860j
+        self.assertEqual(self.ai.decide(f)[0], -30-60j)
+
+    def test_royal_crypts_detour(self):
+        f = frame('Q 72061 66 1 0 0 0 King')
+        f.pos = 1064+496j
+        self.ai.decide(f)
+        f.pos = 550+570j
+        self.assertEqual(self.ai.decide(f)[0], -80j)
+        f.pos = 550+490j
+        self.assertEqual(self.ai.decide(f)[0], -42+0j)
+
     def test_cellar_furniture(self):
         f = frame('Q 72095 47 1 0 0 0 RescueCain')
         f.pos = 84+61j

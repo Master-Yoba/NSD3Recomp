@@ -520,7 +520,8 @@ class Pilot:
         if smith == 37 and not cemetery:
             self.crypt_exit = True
         if cemetery:
-            patrol = [2170+1827j, 2165+1940j, 2070+1940j, 2090+1860j, 2170+1827j, 2234+1794j]
+            patrol = [2170+1827j, 2165+1940j, 2070+1940j, 2090+1860j,
+                      2060+1800j, 2030+1760j, 2120+1800j, 2170+1827j, 2234+1794j]
             if f.tick - self.changed > 10000 or abs(f.pos-patrol[self.patrol]) < 9:
                 if self.changed:
                     self.patrol = (self.patrol+1) % len(patrol)
