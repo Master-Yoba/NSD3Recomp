@@ -9,3 +9,34 @@
 @@ replace
         void D3AccountSigningIn(int32); D3AccountSigningIn(nUserIdx); const nn::Result selectResult = nn::account::ShowUserSelector(&idUser, tSettings);
 @@ end
+
+# The desktop save mount writes directly to host files (Commit does not stage them).
+# Stage each ordinary save at the profile root, and keep its old file until replacement.
+# This is per-file, not a transaction across the account, profile, and hero.
+@@ patch port
+@@ find
+#include <string.h>
+@@ replace
+#include <string.h>
+#include <stdio.h>
+#include "@PROJECT_SOURCE_DIR@/src/nn/fs/save_file.h"
+@@ end
+
+@@ patch port
+@@ find
+            Blizzard::File::Stream tStream;
+            BOOL bRes = Blizzard::File::Open(szFilePath, 0x402, tStream);  // DWARF: BOOL bRes declared at the Open line (2167); open failure leaves it 0
+            if (bRes)
+            {
+                bRes = Blizzard::File::Write(tStream, tFile->pBuffer, tFile->nSize);
+                Blizzard::File::Close(tStream);
+            }
+@@ replace
+            BOOL bRes = d3_write_profile_save(szFilePath, tFile->pBuffer, tFile->nSize) ? TRUE : FALSE;
+            if (!bRes)
+                fprintf(stderr, "save: could not replace profile file; prior file kept\n");
+
+
+
+
+@@ end
