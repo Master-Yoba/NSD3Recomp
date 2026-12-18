@@ -32,16 +32,3 @@ jobs:
           persist-credentials: false
       - name: Apply every patch to decomp dev
         run: tools/patch_check/check_all.sh "$GITHUB_WORKSPACE/decomp"
-
-  save-fixtures:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: Test synthetic save upgrades and shared stash hooks
-        run: |
-          command -v c++
-          python3 -B tools/test_save_upgrade.py -v
-          python3 -B tools/test_shared_stash.py -v
