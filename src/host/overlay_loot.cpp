@@ -19,6 +19,9 @@
 #include "mods/loot.h"
 
 extern "C" const char * d3_save_dir(void);  // src/nn/fs/fs.cpp
+#ifdef _WIN32
+extern "C" int d3_replace_file_win32(const char * szTemp, const char * szFile);  // src/libc/posix_win32.c
+#endif
 // The game's (absent from builds without it, such as the dedicated probe).
 __attribute__((weak)) bool D3ModLootCatalog(std::vector<D3ModLoot::CatalogItem> & items);
 
@@ -177,12 +180,24 @@ void Save()
             fprintf(fp, "stat = %s\n", stats.c_str());
         }
     }
-    fclose(fp);
-    // On Windows rename() does not replace a file that is there, so that one goes first.
-    if (rename(temporary.c_str(), path.c_str()) != 0)
+    // A short write (a full disk) keeps the old wishlist rather than replacing it with part of one.
+    const bool written = !ferror(fp);
+    if (fclose(fp) != 0 || !written)
     {
-        remove(path.c_str());
-        rename(temporary.c_str(), path.c_str());
+        fprintf(stderr, "overlay: can't write %s\n", temporary.c_str());
+        remove(temporary.c_str());
+        return;
+    }
+#ifdef _WIN32
+    // rename() does not replace a file that is there; this does, with no moment without one.
+    if (!d3_replace_file_win32(temporary.c_str(), path.c_str()))
+#else
+    if (rename(temporary.c_str(), path.c_str()) != 0)
+#endif
+    {
+        fprintf(stderr, "overlay: can't replace %s\n", path.c_str());
+        remove(temporary.c_str());
+        return;
     }
     struct stat st;
     if (stat(path.c_str(), &st) == 0)
