@@ -163,13 +163,29 @@ static bool prepare_desktop_save()
                              (save / "desktop-v1-backup").string().c_str());
                 return false;
             }
-            std::ofstream file(mark, std::ios::trunc);
-            file << kDesktopSaveSignature << "\n";
-            file.close();
+            // Keep a readable v1 marker until the new one is complete. On interruption the
+            // upgrader may safely retry: v2 files are skipped and the first backup is kept.
+            const fs::path temp = save / ".desktop-save-v1.upgrade.tmp";
+            {
+                std::ofstream file(temp, std::ios::trunc);
+                file << kDesktopSaveSignature << "\n";
+                file.close();
+                if (!file)
+                {
+                    std::fputs("Could not update the desktop save version: cannot write temporary marker.\n", stderr);
+                    return false;
+                }
+            }
+            fs::rename(temp, mark, ec);
+            if (ec)
+            {
+                std::fprintf(stderr, "Could not update the desktop save version: %s\n", ec.message().c_str());
+                return false;
+            }
             // stderr: unbuffered, so the line reaches the log although the game ends with _exit().
             std::fprintf(stderr, "saves: upgraded %d save files to the console's format (old copies in %s)\n",
                          count, (save / "desktop-v1-backup").string().c_str());
-            return static_cast<bool>(file);
+            return true;
         }
 #else
         if (signature == "NSD3Recomp Desktop Save v2")
