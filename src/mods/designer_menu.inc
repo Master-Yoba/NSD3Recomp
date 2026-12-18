@@ -65,7 +65,7 @@ static void sRowText(const D3ModRow & tRow, LPCSTR szLabel, CRefString & sText)
     if (strcmp(tRow.szKind, "set") == 0)
     {
         sSetValue(tRow.szArg, sSetIndex(tRow, d3_mod_str(tRow.szName)), szValue, szShown, sizeof szShown);
-        bChanged = sSetIndex(tRow, d3_mod_str(tRow.szName)) != sSetIndex(tRow, d3_mod_start_str(tRow.szName));
+        bChanged = sSetIndex(tRow, d3_mod_str(tRow.szName)) != sSetIndex(tRow, d3_mod_start_str(tRow.szName), true);
     }
     else
     {

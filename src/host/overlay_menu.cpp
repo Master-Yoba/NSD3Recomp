@@ -779,7 +779,7 @@ void DrawSetting(const Row & row, int index)
     if (tRow.bRestart)
     {
         const bool changed = strcmp(tRow.szKind, "set") == 0
-                                 ? sSetIndex(tRow, d3_mod_str(tRow.szName)) != sSetIndex(tRow, d3_mod_start_str(tRow.szName))
+                                 ? sSetIndex(tRow, d3_mod_str(tRow.szName)) != sSetIndex(tRow, d3_mod_start_str(tRow.szName), true)
                                  : sRowOn(tRow, false) != sRowOn(tRow, true);
         if (changed)
         {
