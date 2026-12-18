@@ -22,3 +22,7 @@ printf 'Testing hideout save replacement\n'
 printf 'Testing unlock setting dispatch\n'
 "$cxx" -std=c++11 -I src tools/test_unlock_settings.cpp -o "$out/unlocks"
 "$out/unlocks"
+
+printf 'Testing damaged pack archives\n'
+"$cxx" -std=c++17 -I src tools/test_pack_index.cpp src/host/pack.cpp -o "$out/pack"
+"$out/pack"

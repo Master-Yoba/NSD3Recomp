@@ -17,6 +17,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include <chrono>
@@ -113,8 +114,12 @@ Pack * Load(const d3::HostString & folder)
     const long long indexOffset = static_cast<long long>(U64(header + 8));
     const long long indexSize = static_cast<long long>(U64(header + 16));
     const uint32_t count = header[24] | header[25] << 8 | header[26] << 16 | static_cast<uint32_t>(header[27]) << 24;
-    std::vector<unsigned char> index(static_cast<size_t>(indexSize));
-    if (indexOffset < 32 || indexSize < 0 || !ReadAt(fd, index.data(), index.size(), indexOffset))
+    // Checked against the file before anything is allocated: a damaged header can name any size.
+    struct stat st;
+    const bool fits = fstat(fd, &st) == 0 && indexOffset >= 32 && indexSize >= 0 && indexOffset <= st.st_size &&
+                      indexSize <= st.st_size - indexOffset && count <= indexSize / 18;
+    std::vector<unsigned char> index(fits ? static_cast<size_t>(indexSize) : 0);
+    if (!fits || !ReadAt(fd, index.data(), index.size(), indexOffset))
     {
         fprintf(stderr, "pack: %s has no readable index; using the folder's files\n", path.c_str());
         close(fd);
@@ -134,7 +139,8 @@ Pack * Load(const d3::HostString & folder)
         Entry e{static_cast<long long>(U64(&index[at])), static_cast<long long>(U64(&index[at + 8]))};
         const size_t length = index[at + 16] | index[at + 17] << 8;
         at += 18;
-        if (at + length > index.size() || e.offset < 32 || e.size < 0 || e.offset + e.size > indexOffset)
+        if (at + length > index.size() || e.offset < 32 || e.offset > indexOffset || e.size < 0 ||
+            e.size > indexOffset - e.offset)
         {
             break;
         }
