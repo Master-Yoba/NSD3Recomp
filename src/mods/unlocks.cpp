@@ -23,6 +23,8 @@
 // The first three are saved with the account, so turning them off keeps what they gave. They are
 // applied when a hero joins a game (D3ModUnlocksOnJoin, from SHero.cpp) and, when turned on in a
 // game, at the next server update (D3ModUnlocksUpdate, from D3ModCheatsUpdate).
+#include "unlock_settings.h"
+
 #include "X/Common/ActorCommonData.h"
 #include "X/Common/ActorInventory.h"
 #include "X/Common/CosmeticItems.h"
@@ -111,17 +113,8 @@ int sUnlockAllTransmogs(Player & tPlayer)
 }
 
 // Raises the stash to the setting's number of tabs; never shrinks it.
-void sStashTabs(Player & tPlayer)
+void sStashTabs(Player & tPlayer, int nTabs)
 {
-    int nTabs = d3_mod_int("stash_tabs", 0);
-    if (nTabs <= 0)
-    {
-        return;
-    }
-    if (nTabs > 100)  // the stash grid's height (the ActorInventory.cpp patch in cmake/DecompSources.cmake)
-    {
-        nTabs = 100;
-    }
     ActorCommonData * ptACD = ACDTryToGet(tPlayer.idPlayerACD);
     if (!ptACD)
     {
@@ -148,7 +141,7 @@ void sCountDevice(ACDID idACDItem, InventorySlotType, void * pUserData)
 // Gives the hero a Legendary Portal Device when the amiibo reader is on and it has none.
 void sAmiiboDevice(Player & tPlayer)
 {
-    if (!d3_mod_on("amiibo") || SNOFileLookupGUID(ACTOR_SNO, "Amiibo_Portal_Device") == SNO_NONE)
+    if (SNOFileLookupGUID(ACTOR_SNO, "Amiibo_Portal_Device") == SNO_NONE)
     {
         return;
     }
@@ -167,10 +160,20 @@ void sAmiiboDevice(Player & tPlayer)
     }
 }
 
-void sApply(Player & tPlayer)
+D3UnlockSettings::Settings sReadUnlockSettings()
 {
-    sAmiiboDevice(tPlayer);
-    if (d3_mod_on("all_cosmetics"))
+    return {d3_mod_on("amiibo") != 0, d3_mod_on("all_cosmetics") != 0, d3_mod_on("all_transmog") != 0,
+            D3UnlockSettings::StashTabCount(d3_mod_int("stash_tabs", 0))};
+}
+
+void sApply(Player & tPlayer, unsigned grants, int nStashTabs)
+{
+    using namespace D3UnlockSettings;
+    if (grants & Amiibo)
+    {
+        sAmiiboDevice(tPlayer);
+    }
+    if (grants & Cosmetics)
     {
         const int n = sLearnAllCosmetics(tPlayer);
         if (n > 0)
@@ -178,7 +181,7 @@ void sApply(Player & tPlayer)
             fprintf(stderr, "unlocks: %d cosmetics learned\n", n);
         }
     }
-    if (d3_mod_on("all_transmog"))
+    if (grants & Transmogs)
     {
         const int n = sUnlockAllTransmogs(tPlayer);
         if (n > 0)
@@ -186,7 +189,10 @@ void sApply(Player & tPlayer)
             fprintf(stderr, "unlocks: %d transmog appearances unlocked\n", n);
         }
     }
-    sStashTabs(tPlayer);
+    if (grants & StashTabs)
+    {
+        sStashTabs(tPlayer, nStashTabs);
+    }
 }
 
 // Keeps Nephalem Glory on a hero: started when missing, refreshed with under 10 seconds left.
@@ -244,7 +250,8 @@ void sGlory(Player & tPlayer)
 // DecompSources.cmake).
 void D3ModUnlocksOnJoin(Player & tPlayer)
 {
-    sApply(tPlayer);
+    const auto settings = sReadUnlockSettings();
+    sApply(tPlayer, D3UnlockSettings::OnJoin(settings), settings.stashTabs);
 }
 
 namespace SHero {
@@ -262,21 +269,22 @@ void D3ModUnlocksUpdate()
     {
         return;
     }
-    // A setting turned on in a game applies at once: look again whenever the settings change.
-    static unsigned s_nGeneration = ~0u;
-    const unsigned nGeneration = d3_mod_generation();
-    const bool bChanged = nGeneration != s_nGeneration;
-    s_nGeneration = nGeneration;
+    // Apply only grants whose own settings changed. A global settings generation advances
+    // for unrelated options too (e.g. subtitles), which must not grant items or rescan cosmetics.
+    static D3UnlockSettings::ActiveSettings active;
+    const auto settings = sReadUnlockSettings();
+    Player * ptFirst = PlayerGetFirstInGame();
+    const unsigned grants = active.Update(settings, ptFirst != NULL);
     const bool bGlory = d3_mod_on("glory") != 0;
-    if (!bChanged && !bGlory)
+    if (!grants && !bGlory)
     {
         return;
     }
-    for (Player * ptPlayer = PlayerGetFirstInGame(); ptPlayer; ptPlayer = PlayerGetNextInGame(ptPlayer))
+    for (Player * ptPlayer = ptFirst; ptPlayer; ptPlayer = PlayerGetNextInGame(ptPlayer))
     {
-        if (bChanged)
+        if (grants)
         {
-            sApply(*ptPlayer);
+            sApply(*ptPlayer, grants, settings.stashTabs);
         }
         if (bGlory)
         {
