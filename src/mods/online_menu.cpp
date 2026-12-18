@@ -139,7 +139,7 @@ std::vector<Server> Load()
 void Save(const std::vector<Server> & list)
 {
     // Through a temporary file, so a crash or a full disk keeps the saved servers. The list
-    // holds passcodes: the new file is the owner's alone, as a fresh one (not left over) made here.
+    // holds passcodes: on macOS, Linux and Android the new file is the owner's alone (0600), made fresh here.
     const std::string path = ListPath(), temp = path + ".tmp";
 #ifdef _WIN32
     FILE * f = fopen(temp.c_str(), "wb");
