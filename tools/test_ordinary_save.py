@@ -38,7 +38,10 @@ class OrdinarySaveTest(unittest.TestCase):
         self.run_tool("seed")
 
     def run_tool(self, mode, expected=0):
-        result = subprocess.run([self.binary, mode], env=self.env, capture_output=True, text=True)
+        try:
+            result = subprocess.run([self.binary, mode], env=self.env, capture_output=True, text=True, timeout=30)
+        except subprocess.TimeoutExpired:
+            self.fail(f"ordinary-save {mode} did not finish in 30 seconds")
         self.assertEqual(result.returncode, expected, result.stderr)
         return result.stdout.splitlines()
 
