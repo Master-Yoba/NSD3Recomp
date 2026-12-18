@@ -39,6 +39,10 @@
 
 #include <stdio.h>
 #include <string.h>
+#ifndef _WIN32
+#include <fcntl.h>
+#include <unistd.h>
+#endif
 
 #include <string>
 #include <vector>
@@ -134,9 +138,20 @@ std::vector<Server> Load()
 
 void Save(const std::vector<Server> & list)
 {
-    // Through a temporary file, so a crash or a full disk keeps the saved servers.
+    // Through a temporary file, so a crash or a full disk keeps the saved servers. The list
+    // holds passcodes: the new file is the owner's alone, as a fresh one (not left over) made here.
     const std::string path = ListPath(), temp = path + ".tmp";
+#ifdef _WIN32
     FILE * f = fopen(temp.c_str(), "wb");
+#else
+    unlink(temp.c_str());
+    const int fd = open(temp.c_str(), O_WRONLY | O_CREAT | O_EXCL, 0600);
+    FILE * f = fd >= 0 ? fdopen(fd, "wb") : NULL;
+    if (fd >= 0 && !f)
+    {
+        close(fd);
+    }
+#endif
     if (!f)
     {
         fprintf(stderr, "online: cannot write %s\n", temp.c_str());
