@@ -32,7 +32,7 @@ namespace UIMainMenu { namespace Console { void sCheckForSeasonalHero(int32 nCon
 int D3ModSeasonConvertCarryCube(D3::Account::SavedDefinition & tAccount, bool bHardcore, bool bSolo, bool bToSeasonal, bool * pbUnlocked);  // src/mods/season_convert.cpp
 
 // What the cube carry did, for the message: "", ", Kanai's Cube unlocked", ", 3 Kanai's Cube powers
-// carried over" or both.
+// carried over" or ", Kanai's Cube unlocked, 3 powers carried over" (kept short: it shows over the logo).
 static void sD3ModSeasonConvertCubeText(char * szOut, size_t nOut, int nAdded, bool bUnlocked)
 {
     szOut[0] = 0;
@@ -43,7 +43,8 @@ static void sD3ModSeasonConvertCubeText(char * szOut, size_t nOut, int nAdded, b
     if (nAdded > 0)
     {
         const size_t nUsed = strlen(szOut);
-        snprintf(szOut + nUsed, nOut - nUsed, ", %d Kanai's Cube power%s carried over", nAdded, nAdded == 1 ? "" : "s");
+        snprintf(szOut + nUsed, nOut - nUsed, bUnlocked ? ", %d power%s carried over" : ", %d Kanai's Cube power%s carried over",
+                 nAdded, nAdded == 1 ? "" : "s");
     }
 }
 
