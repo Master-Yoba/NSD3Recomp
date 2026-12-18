@@ -24,7 +24,8 @@
 
 # A treasure class the data lacks: with the Console bonus items mod on, src/mods/bonus_items.cpp
 # gives the other console's items for it by name (D3ModBonusItemsWithoutTreasureClass), once per
-# hero, and keeps the entry's licence bit. Otherwise the game clears the bit and goes on.
+# hero, and keeps the entry's licence bit (also with the mod off, so turning it off and on again
+# doesn't give the items twice). For an entry it doesn't know, the game clears the bit and goes on.
 @@ patch mod
 @@ find
         if (tLootee.snoTreasureClass == -1) {

@@ -152,7 +152,9 @@ static BOOL sGiveBonusItem(const LooteeInfo & tLootee, Player & tPlayer, ActorCo
 }
 
 // Called by ConsoleUpdateBonusItems for a licence entry whose treasure class the data lacks. FALSE
-// leaves the entry to the game (it clears the entry's licence bit and goes on).
+// leaves the entry to the game (it clears the entry's licence bit and goes on): only for an
+// entry this mod doesn't know. For one it knows, with the mod off, the bit is kept and nothing is
+// given, so turning the mod off and on again doesn't give the items twice.
 BOOL D3ModBonusItemsWithoutTreasureClass(Player & tPlayer, ActorCommonData & tACDPlayer, const LooteeInfo & tLootee,
                                          const char * szTreasureClass, int32 nLicense, BOOL bLicensed, BOOL bSendToStash, BOOL bExcludeSeasonal)
 {
@@ -164,9 +166,15 @@ BOOL D3ModBonusItemsWithoutTreasureClass(Player & tPlayer, ActorCommonData & tAC
             ptClass = &tClass;
         }
     }
-    if (!ptClass || !d3_mod_on("bonus_items"))
+    if (!ptClass)
     {
         return FALSE;
+    }
+    if (!d3_mod_on("bonus_items"))
+    {
+        // Nothing is given, but the hero's licence bit stays: if the game cleared it here, the
+        // items this mod gave earlier would be given a second time once the mod is back on.
+        return TRUE;
     }
     const uint64 uBit = uint64(1) << nLicense;
     if (!bLicensed || (bExcludeSeasonal && GameIsSeasonal()))
