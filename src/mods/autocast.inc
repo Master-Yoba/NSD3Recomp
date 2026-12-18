@@ -89,6 +89,9 @@ const D3AutoSettings & sD3AutoSettings()
     const unsigned nGeneration = d3_mod_generation();
     if (tSettings.nGeneration != nGeneration)
     {
+        // Any setting's change counts here (the camera zoom saves itself, for one), so read the
+        // auto-cast ones again and start afresh only when one of them changed.
+        const D3AutoSettings tBefore = tSettings;
         tSettings.nGeneration = nGeneration;
         tSettings.bAny = FALSE;
         for (int32 i = 0; i < kD3AutoSlots; i++)
@@ -112,8 +115,15 @@ const D3AutoSettings & sD3AutoSettings()
         if (flEvery > 120.0f) flEvery = 120.0f;
         tSettings.dwEveryTicks = (uint32)(flEvery * 60.0f + 0.5f);
         tSettings.bTown = d3_mod_on("autocast_town");
-        // A changed setting gives every slot a fresh start (and a buff-less skill another go).
-        sD3AutoReset();
+        // A changed auto-cast setting gives every slot a fresh start (and a buff-less skill
+        // another go). Another setting's change leaves the waits alone: resetting them cast
+        // "every" skills at once and could cut a Town Portal short.
+        if (memcmp(tBefore.arMode, tSettings.arMode, sizeof tSettings.arMode) != 0 ||
+            tBefore.dwLeadTicks != tSettings.dwLeadTicks || tBefore.dwEveryTicks != tSettings.dwEveryTicks ||
+            tBefore.bTown != tSettings.bTown)
+        {
+            sD3AutoReset();
+        }
     }
     return tSettings;
 }
