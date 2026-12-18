@@ -69,9 +69,24 @@ void D3ModSeasonConvertUpdate()
     const uint32 uWas = tHero.digest().season_created();
     const bool bSeasonal = ::Console::UIOnlineActions::IsActiveSeason(uWas, tAccountDigest);
     char szText[160];
+    const bool bHardcore = (tHero.digest().player_flags() & 1) != 0;  // PLAYERFLAG_HARDCORE
+    const bool bSolo = (tHero.digest().player_flags2() & 1) != 0;
     if (bSeasonal == bToSeasonal)
     {
-        snprintf(szText, sizeof szText, "%s is already %s", tHero.digest().hero_name().c_str(), bSeasonal ? "seasonal" : "non-seasonal");
+        // Asking again for the side the hero is already on still brings the cube powers over
+        // from the other side: heroes converted before the cube was carried get them this way.
+        const int nCubeAdded = D3ModSeasonConvertCarryCube(::Console::GamerProfile::GetAccount(nUser), bHardcore, bSolo, bToSeasonal);
+        if (nCubeAdded > 0)
+        {
+            ::Console::GamerProfile::Save(nUser, ::Console::GamerProfile::SaveCallback());
+            ::Console::Online::PartyUpdatePlayerHero(nUser);
+            snprintf(szText, sizeof szText, "%s is already %s: %d Kanai's Cube powers carried over", tHero.digest().hero_name().c_str(),
+                     bSeasonal ? "seasonal" : "non-seasonal", nCubeAdded);
+        }
+        else
+        {
+            snprintf(szText, sizeof szText, "%s is already %s", tHero.digest().hero_name().c_str(), bSeasonal ? "seasonal" : "non-seasonal");
+        }
         sD3ModSeasonConvertSay(szText);
         return;
     }
@@ -86,8 +101,6 @@ void D3ModSeasonConvertUpdate()
         }
     }
     tHero.mutable_digest()->set_season_created(uTo);
-    const bool bHardcore = (tHero.digest().player_flags() & 1) != 0;  // PLAYERFLAG_HARDCORE
-    const bool bSolo = (tHero.digest().player_flags2() & 1) != 0;
     const int nCubeAdded = D3ModSeasonConvertCarryCube(::Console::GamerProfile::GetAccount(nUser), bHardcore, bSolo, bToSeasonal);
     ::Console::GamerProfile::SetHero(nUser, tHero);  // the loaded hero and the hero list's entry
     ::Console::GamerProfile::Save(nUser, ::Console::GamerProfile::SaveCallback());
