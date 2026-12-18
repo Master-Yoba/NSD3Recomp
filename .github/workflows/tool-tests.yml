@@ -1,8 +1,7 @@
 name: Tool tests (source only)
 
-# The Python tests under tools/ that need no game files, decomp checkout or game build. They
-# had no CI before, and three had fallen out of step with the code they test. A new test of that
-# kind goes in the list below.
+# Python tests and standalone C++ regressions that run without game data,
+# a Decomp checkout or a game build. Register source-only tests in this matrix.
 
 on:
   pull_request:
@@ -32,14 +31,17 @@ jobs:
       - name: Run the tool tests
         working-directory: tools
         run: |
+          command -v c++ || exit 1
           status=0
           for test in \
               test_blocked_tools test_crash_report test_desktop_host test_desktop_manifest \
               test_desktop_pack test_desktop_siegebreaker test_games_layout test_make_pack_archive \
               test_nup test_ps4_folders test_ps4_zar test_run_dedicated_probe test_save_upgrade \
-              test_stage_desktop_metadata test_steam_shortcut; do
+              test_shared_stash test_stage_desktop_metadata test_steam_shortcut; do
             echo "::group::$test"
             python3 -B -m unittest -v "$test" || { echo "::error::$test failed"; status=1; }
             echo "::endgroup::"
           done
           exit $status
+      - name: Run standalone C++ mod regressions
+        run: sh tools/run_mod_cpp_fixtures.sh
