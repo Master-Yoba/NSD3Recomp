@@ -42,7 +42,6 @@
 // hideout_home), the Mods menu's "Go to your hideout", the Cheats mod's "hideout" command, and
 // D3_LOAD_WORLD=D3Mod_Hideout for tests.
 #include "hideout_builder.h"
-#include "hideout_save.h"
 
 #include "X/Client/CPlayer.h"
 #include "X/Common/ActorCommonData.h"
@@ -68,6 +67,9 @@
 #include "X/Server/SScene.h"
 #include "X/Sigma/MemoryPools.h"
 #include "Contrib/Contrib/blz/include/blz/vector.h"
+
+// Include after the game headers: libc++ file streams bring in the macOS ERA macro.
+#include "hideout_save.h"
 
 #include <dirent.h>
 #include <math.h>
