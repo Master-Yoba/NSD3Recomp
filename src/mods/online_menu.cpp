@@ -33,6 +33,7 @@
 #include "X/Common/OnlineService/Callback/Callback.h"
 #include "X/Sigma/RefString.h"
 
+#include "../compat/d3_replace_file.h"
 #include "../nn/ldn/online.h"
 #include "../nn/socket/ps4_lan.h"
 
@@ -133,17 +134,24 @@ std::vector<Server> Load()
 
 void Save(const std::vector<Server> & list)
 {
-    FILE * f = fopen(ListPath().c_str(), "wb");
+    // Through a temporary file, so a crash or a full disk keeps the saved servers.
+    const std::string path = ListPath(), temp = path + ".tmp";
+    FILE * f = fopen(temp.c_str(), "wb");
     if (!f)
     {
-        fprintf(stderr, "online: cannot write %s\n", ListPath().c_str());
+        fprintf(stderr, "online: cannot write %s\n", temp.c_str());
         return;
     }
     for (const Server & s : list)
     {
         fprintf(f, "%s\t%s\t%s\n", s.name.c_str(), s.address.c_str(), s.passcode.c_str());
     }
-    fclose(f);
+    const bool written = !ferror(f);
+    if (fclose(f) != 0 || !written || !d3_replace_file(temp.c_str(), path.c_str()))
+    {
+        fprintf(stderr, "online: cannot save %s\n", path.c_str());
+        remove(temp.c_str());
+    }
 }
 
 // The address without its key, for people.

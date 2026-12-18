@@ -523,12 +523,11 @@ bool Save(SNOGroup snoGroup, uint32 uSno, const Bytes & aDefinition)
     }
     std::string sFile = std::string(SNOGroupGetName(snoGroup)) + "/" + std::to_string(uSno) + SNOGetGroupExtension(snoGroup);
     mkdir((Folder() + "/files/" + SNOGroupGetName(snoGroup)).c_str(), 0755);
-    std::ofstream f(Folder() + "/files/" + sFile, std::ios::binary | std::ios::trunc);
     uint32 aHeader[4] = {0xDEADBEEF, (uint32)ptInfo->tVersions.GetVersion(SIGMAPLATFORM_UNKNOWN), 0, 0};
-    f.write((const char *)aHeader, sizeof aHeader);
-    f.write((const char *)aDefinition.data(), (std::streamsize)aDefinition.size());
-    f.close();
-    if (!f)
+    std::string sBytes((const char *)aHeader, sizeof aHeader);
+    sBytes.append((const char *)aDefinition.data(), aDefinition.size());
+    // Replaced in one step: the game may read the old file while this one is written.
+    if (!D3HideoutSave::WriteText(Folder() + "/files/" + sFile, sBytes))
     {
         fprintf(stderr, "hideout: cannot write %s\n", sFile.c_str());
         return false;
