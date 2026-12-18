@@ -302,6 +302,8 @@ struct Page
     bool gameFirst = true;    // those rows before the page's own rows
     std::string gameHeading;  // a heading above them, when the page has rows of its own too
     std::vector<Row> rows;
+    bool scripts = false;
+    double nextScripts = 0;
 };
 
 // Headings the overlay puts into long pages (the Options menu shows them as one list): before the
@@ -411,6 +413,7 @@ void AddScripts()
     }
     Page page;
     page.name = "Scripts (beta)";
+    page.scripts = true;
     page.section = "Extras";
     for (const auto & r : kD3ModScriptsRows)
     {
@@ -421,6 +424,18 @@ void AddScripts()
         row.help = r[2];
         page.rows.push_back(row);
     }
+    g_pages.push_back(page);
+}
+
+void RefreshScripts(Page & page)
+{
+    const double now = ImGui::GetTime();
+    if (!page.scripts || now < page.nextScripts)
+    {
+        return;
+    }
+    page.nextScripts = now + 1.0;
+    page.rows.resize(sizeof kD3ModScriptsRows / sizeof kD3ModScriptsRows[0]);
     Row heading;
     heading.label = "Scripts in " + D3ModScriptsFolder();
     page.rows.push_back(heading);
@@ -443,7 +458,6 @@ void AddScripts()
         none.help = "The examples folder is inside the scripts folder. docs/mods/SCRIPTS.md is the guide.";
         page.rows.push_back(none);
     }
-    g_pages.push_back(page);
 }
 
 void AddPage(const Json & j, const std::string & file)
@@ -779,7 +793,7 @@ void DrawSetting(const Row & row, int index)
     if (tRow.bRestart)
     {
         const bool changed = strcmp(tRow.szKind, "set") == 0
-                                 ? sSetIndex(tRow, d3_mod_str(tRow.szName)) != sSetIndex(tRow, d3_mod_start_str(tRow.szName))
+                                 ? sSetIndex(tRow, d3_mod_str(tRow.szName)) != sSetIndex(tRow, d3_mod_start_str(tRow.szName), true)
                                  : sRowOn(tRow, false) != sRowOn(tRow, true);
         if (changed)
         {
@@ -949,7 +963,7 @@ void DrawPage(const Page & page)
             break;
         case Row::SCRIPT:
         {
-            ImGui::PushID(index);
+            ImGui::PushID(row.label.c_str());
             bool on = d3_mod_has("scripts_on", row.label.c_str()) != 0;
             if (ImGui::Checkbox((row.label + "##script").c_str(), &on))
             {
@@ -1101,6 +1115,7 @@ void D3OverlayMenu(bool & open)
     }
     if (g_page >= 0 && g_page < static_cast<int>(g_pages.size()))
     {
+        RefreshScripts(g_pages[g_page]);
         DrawPage(g_pages[g_page]);
         // Again next frame (for a second at most) until the game has written the page's rows, or
         // the cursor would be on whatever comes after them.

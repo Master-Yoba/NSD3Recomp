@@ -5,6 +5,13 @@
 #include <io.h>
 #include <stddef.h>
 
+// C's rename() cannot replace an existing file on Windows. The hideout editor
+// needs one replacement operation, without an interval where its old file is gone.
+int d3_replace_file_win32(const char * temp, const char * path)
+{
+    return MoveFileExA(temp, path, MOVEFILE_REPLACE_EXISTING) != 0;
+}
+
 long long d3_pread(int fd, void * buf, size_t count, long long offset)
 {
     HANDLE file = (HANDLE)_get_osfhandle(fd);

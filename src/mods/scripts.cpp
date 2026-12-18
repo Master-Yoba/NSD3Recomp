@@ -41,6 +41,7 @@
 #include "X/Server/LuaScript/ScriptUtil.h"
 #include "X/Sigma/MemoryPools.h"
 #include "scripts.h"
+#include "script_catalog.h"
 #include "../host/script_hud.h"
 #include <cmath>
 
@@ -160,6 +161,8 @@ void WriteText(const std::string & sPath, const char * szText)
 // The folder, with a README and the examples, the first time; after that it is the player's.
 void MakeFolder()
 {
+    static std::mutex lockFolder;
+    std::lock_guard<std::mutex> lock(lockFolder);
     const std::string sFolder = Folder();
     struct stat st;
     if (stat(sFolder.c_str(), &st) == 0)
@@ -167,7 +170,10 @@ void MakeFolder()
         return;
     }
     mkdir(d3_save_dir(), 0755);
-    mkdir(sFolder.c_str(), 0755);
+    if (mkdir(sFolder.c_str(), 0755) != 0)
+    {
+        return;
+    }
     const std::string sExamples = sFolder + "/examples";
     mkdir(sExamples.c_str(), 0755);
     WriteText(sFolder + "/README.txt",
@@ -804,22 +810,6 @@ const luaL_Reg kFunctions[] = {
 
 // ---- loading ----
 
-std::string Description(const std::string & sText)
-{
-    // The first line, when it is a comment ("-- Gold for every kill").
-    if (sText.compare(0, 2, "--") != 0)
-    {
-        return "";
-    }
-    size_t nStart = 2;
-    while (nStart < sText.size() && (sText[nStart] == '-' || sText[nStart] == ' '))
-    {
-        nStart++;
-    }
-    const size_t nEnd = sText.find_first_of("\r\n", nStart);
-    return sText.substr(nStart, nEnd == std::string::npos ? std::string::npos : nEnd - nStart);
-}
-
 void Load(Script & t)
 {
     Stop(t);
@@ -839,7 +829,7 @@ void Load(Script & t)
     {
         sText.erase(0, 3);
     }
-    t.sDescription = Description(sText);
+    t.sDescription = D3ScriptCatalog::Description(sText);
     if (!sText.empty() && sText[0] == '\033')
     {
         Failed(t, "loading", "compiled Lua isn't accepted, only source text");
@@ -949,20 +939,7 @@ void Scan()
 {
     MakeFolder();
     const bool bOn = On();
-    std::vector<std::string> names;
-    if (DIR * dir = opendir(Folder().c_str()))
-    {
-        while (dirent * e = readdir(dir))
-        {
-            const std::string s = e->d_name;
-            if (s.size() > 4 && s.compare(s.size() - 4, 4, ".lua") == 0 && s[0] != '.')
-            {
-                names.push_back(s);
-            }
-        }
-        closedir(dir);
-    }
-    std::sort(names.begin(), names.end());
+    const auto names = D3ScriptCatalog::Names(Folder());
     bool bChanged = false;
     // Gone files stop.
     for (size_t i = 0; i < gScripts.size();)
@@ -1011,19 +988,7 @@ void Scan()
             // it is turned on. Nothing of the file runs.
             if (st.st_mtime != pt->tModified || st.st_size != pt->nSize || pt->L)
             {
-                std::string sHead;
-                if (FILE * f = fopen(pt->sPath.c_str(), "rb"))
-                {
-                    char buf[512];
-                    const size_t n = fread(buf, 1, sizeof buf, f);
-                    sHead.assign(buf, n);
-                    fclose(f);
-                }
-                if (sHead.size() >= 3 && memcmp(sHead.data(), "\xEF\xBB\xBF", 3) == 0)
-                {
-                    sHead.erase(0, 3);
-                }
-                const std::string sDescription = Description(sHead);
+                const std::string sDescription = D3ScriptCatalog::ReadDescription(pt->sPath);
                 bChanged = bChanged || sDescription != pt->sDescription;
                 pt->sDescription = sDescription;
             }
@@ -1316,6 +1281,19 @@ std::string D3ModScriptsFolder()
 
 void D3ModScriptsList(std::vector<D3ModScripts::Listed> & listed)
 {
-    std::lock_guard<std::mutex> lock(gListedLock);
-    listed = gListed;
+    MakeFolder();
+    const std::string sFolder = Folder();
+    std::vector<D3ModScripts::Listed> running;
+    {
+        std::lock_guard<std::mutex> lock(gListedLock);
+        running = gListed;
+    }
+    listed.clear();
+    for (const auto & sName : D3ScriptCatalog::Names(sFolder))
+    {
+        const auto it = std::find_if(running.begin(), running.end(),
+            [&](const D3ModScripts::Listed & t) { return t.sName == sName; });
+        listed.push_back({sName, D3ScriptCatalog::ReadDescription(sFolder + "/" + sName),
+                          it == running.end() ? "" : it->sError, it != running.end() && it->bRunning});
+    }
 }
