@@ -19,8 +19,9 @@ class DesktopManifestTest(unittest.TestCase):
             src = root / "project"
             src.mkdir()
             cmake = ROOT / "cmake/Decomp.cmake"
+            glob = ROOT / "cmake/Glob.cmake"  # d3_glob_escape, which Decomp.cmake uses
             (src / "CMakeLists.txt").write_text(
-                f'cmake_minimum_required(VERSION 3.24)\nproject(Profile NONE)\ninclude("{cmake}")\n')
+                f'cmake_minimum_required(VERSION 3.24)\nproject(Profile NONE)\ninclude("{glob}")\ninclude("{cmake}")\n')
             decomp = root / "decomp"
             game_data = decomp / "src/X/Common/generated-game-data"
             protobuf = decomp / "src/X/Common/Protobuf"

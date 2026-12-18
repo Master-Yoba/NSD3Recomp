@@ -19,7 +19,7 @@ import release  # noqa: E402
 
 
 def args(data, **k):
-    a = dict(data=str(data), switch=None, ps4=None, update=None, voices=None, server=False)
+    a = dict(data=str(data), switch=None, switch_extras=None, ps4=None, update=None, voices=None, server=False)
     a.update(k)
     return types.SimpleNamespace(**a)
 
