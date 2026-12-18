@@ -16,12 +16,10 @@
 #include <string>
 #include <vector>
 
+#include "compat/d3_replace_file.h"
 #include "mods/loot.h"
 
 extern "C" const char * d3_save_dir(void);  // src/nn/fs/fs.cpp
-#ifdef _WIN32
-extern "C" int d3_replace_file_win32(const char * szTemp, const char * szFile);  // src/libc/posix_win32.c
-#endif
 // The game's (absent from builds without it, such as the dedicated probe).
 __attribute__((weak)) bool D3ModLootCatalog(std::vector<D3ModLoot::CatalogItem> & items);
 
@@ -188,12 +186,7 @@ void Save()
         remove(temporary.c_str());
         return;
     }
-#ifdef _WIN32
-    // rename() does not replace a file that is there; this does, with no moment without one.
-    if (!d3_replace_file_win32(temporary.c_str(), path.c_str()))
-#else
-    if (rename(temporary.c_str(), path.c_str()) != 0)
-#endif
+    if (!d3_replace_file(temporary.c_str(), path.c_str()))
     {
         fprintf(stderr, "overlay: can't replace %s\n", path.c_str());
         remove(temporary.c_str());

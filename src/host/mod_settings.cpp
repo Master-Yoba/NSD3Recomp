@@ -10,6 +10,7 @@
 // from it, under g_mutex, would wait on g_mutex forever. Everything is on the host's heap.
 #include "../compat/d3_mod_settings.h"
 #include "../compat/d3_host_malloc.h"
+#include "../compat/d3_replace_file.h"
 #include "season_rotation.h"
 
 #include <ctype.h>
@@ -336,9 +337,13 @@ void WriteFile()
         {
             fprintf(f, "%s = %s\n", kv.first.c_str(), kv.second.c_str());
         }
-        fclose(f);
-        remove(path.c_str());
-        rename(temp.c_str(), path.c_str());
+        // A short write (a full disk) keeps the settings file as it was, not half of the new one.
+        const bool written = !ferror(f);
+        if (fclose(f) != 0 || !written || !d3_replace_file(temp.c_str(), path.c_str()))
+        {
+            fprintf(stderr, "mods: cannot save %s\n", path.c_str());
+            remove(temp.c_str());
+        }
     }
     g_fileTime = FileTime(path);
 }
@@ -381,10 +386,12 @@ void WriteAll(const Str & path, const Str & text)
     Str temp = path + ".tmp";
     if (FILE * f = fopen(temp.c_str(), "wb"))
     {
-        fwrite(text.data(), 1, text.size(), f);
-        fclose(f);
-        remove(path.c_str());
-        rename(temp.c_str(), path.c_str());
+        const bool written = fwrite(text.data(), 1, text.size(), f) == text.size();
+        if (fclose(f) != 0 || !written || !d3_replace_file(temp.c_str(), path.c_str()))
+        {
+            fprintf(stderr, "mods: cannot save %s\n", path.c_str());
+            remove(temp.c_str());
+        }
     }
 }
 
