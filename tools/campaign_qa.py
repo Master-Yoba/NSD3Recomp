@@ -460,6 +460,7 @@ class Pilot:
             self.return_entry = self.entry
             self.saved_search = (self.nodes, self.scanned, self.trail, self.visits)
             self.nodes, self.scanned, self.trail, self.visits = [], set(), [], Counter()
+            self.breadcrumbs.clear()
         if self.vendor and not any(a.kind == 'E' and abs(a.pos-f.pos)<32 for a in f.actors):
             return self.sell(f)
         if king in (6,44) or cain == 11:
@@ -988,6 +989,7 @@ class Pilot:
                 self.entry = self.return_entry
                 self.return_entry = None
                 self.nodes, self.scanned, self.trail, self.visits = self.saved_search
+                self.breadcrumbs.clear()
                 self.vendor = None
                 return 0j,-1,'resume campaign'
             portal = next((a for a in f.actors if a.name == 'hearthPortal'), None)

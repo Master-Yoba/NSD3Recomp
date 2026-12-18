@@ -211,9 +211,15 @@ class TestCampaign(unittest.TestCase):
         quest = 'Q 72061 6 1 0 0 0 King'
         f = frame(quest)
         self.ai.decide(f)
+        f.pos += 50
+        f.tick += 600
+        self.ai.decide(f)
+        self.assertEqual(self.ai.breadcrumbs, [1])
         self.ai.roll_index = 5
         self.assertEqual(self.ai.decide(f)[1], 14)
-        town = frame(quest, world=2)
+        f.tick += 600
+        self.assertEqual(self.ai.decide(f)[2], 'town portal')
+        town = frame(quest, world=2, tick=f.tick+600)
         town.pos = 2986+2795j
         self.assertEqual(self.ai.decide(town)[2], 'recover via waypoint')
         self.assertEqual(self.ai.decide(town)[0], -4+40j)
