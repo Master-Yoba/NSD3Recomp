@@ -259,6 +259,8 @@ void ScriptedMouse()
 Uint32 g_tapUntil[64];
 uint64_t g_mouseButtons;  // world holds, independent of timed menu taps and physical buttons
 int g_mouseStickX, g_mouseStickY;
+int g_qaX, g_qaY, g_qaButton;
+Uint32 g_qaUntil;
 
 int MouseButtonOf(Uint8 sdlButton)
 {
@@ -839,6 +841,12 @@ void Sample()
     if (!d3_overlay_is_open() && !g_typing && !KeysChoosing())
     {
         s.buttons |= g_mouseButtons;
+    }
+    if (g_qaUntil && !SDL_TICKS_PASSED(SDL_GetTicks(), g_qaUntil))
+    {
+        s.leftX = Clamp(s.leftX + g_qaX);
+        s.leftY = Clamp(s.leftY + g_qaY);
+        if (g_qaButton >= 0) s.buttons |= 1ull << g_qaButton;
     }
     s.leftX = Clamp(s.leftX + g_mouseStickX);
     s.leftY = Clamp(s.leftY + g_mouseStickY);
@@ -1784,6 +1792,16 @@ void d3_mouse_buttons(uint64_t buttons)
 {
     pthread_mutex_lock(&g_lock);
     g_mouseButtons = buttons;
+    pthread_mutex_unlock(&g_lock);
+}
+
+extern "C" void d3_campaign_qa_pad(int x, int y, int button, int active)
+{
+    pthread_mutex_lock(&g_lock);
+    g_qaX = x;
+    g_qaY = y;
+    g_qaButton = button;
+    g_qaUntil = active ? (SDL_GetTicks() + 120) | 1 : 0;
     pthread_mutex_unlock(&g_lock);
 }
 

@@ -9,8 +9,14 @@
 #include "X/Client/Sound/Sound.h"
 #include <stdio.h>
 #include <math.h>
+#ifdef D3_NO_SWITCH
+#include "campaign_qa.inc"
+#endif
 void D3ModObjectivePing()
 {
+#ifdef D3_NO_SWITCH
+    CampaignTick();
+#endif
     if (!d3_mod_on("objective_ping") || !sgtMinimapGlobals)
         return;
     static uint32 s_dwNext;

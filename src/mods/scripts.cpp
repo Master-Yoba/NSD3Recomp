@@ -31,6 +31,8 @@
 #include "X/Common/Actors/ActorCollision.h"
 #include "X/Common/Attributes/FastAttribute.h"
 #include "X/Common/Game.h"
+#include "X/Common/GlobalSNO.h"
+#include "X/Common/GameCommonData.h"
 #include "X/Common/Monsters.h"
 #include "X/Common/Player.h"
 #include "X/Common/SNO/SNOFiles.h"
@@ -1201,6 +1203,23 @@ void WatchHeroes()
 // own dispatch.
 void D3ModScriptsOnKill(ACDID idACDVictim, ACDID idACDKiller)
 {
+#ifdef D3_NO_SWITCH
+    // Evidence only. Boss identity uses the same monster table as the game's loot code.
+    static const char *qa = getenv("D3_CAMPAIGN_QA");
+    if (qa && *qa)
+    {
+        const auto *victim = ACDTryToGet(idACDVictim);
+        const auto *player = PlayerGetFirstInGame();
+        if (victim && victim->IsMonster() && player && !PlayerGetNextInGame(player) &&
+            !GameIsOpenWorld() && victim->GetMonsterSNO() != SNO_NONE &&
+            victim->GetMonsterSNO() == GlobalSNOGet(GLOBALSNO_MONSTER_SKELETON_KING))
+        {
+            fprintf(stderr, "campaign-qa: Skeleton King killed, monster=%d victim=%u killer=%u hero=%u\n",
+                    (int)victim->GetMonsterSNO(), (unsigned)idACDVictim,
+                    (unsigned)idACDKiller, (unsigned)player->idPlayerACD);
+        }
+    }
+#endif
     if (gScripts.empty() || !gInGame)
     {
         return;
