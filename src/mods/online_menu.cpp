@@ -33,11 +33,16 @@
 #include "X/Common/OnlineService/Callback/Callback.h"
 #include "X/Sigma/RefString.h"
 
+#include "../compat/d3_replace_file.h"
 #include "../nn/ldn/online.h"
 #include "../nn/socket/ps4_lan.h"
 
 #include <stdio.h>
 #include <string.h>
+#ifndef _WIN32
+#include <fcntl.h>
+#include <unistd.h>
+#endif
 
 #include <string>
 #include <vector>
@@ -133,17 +138,35 @@ std::vector<Server> Load()
 
 void Save(const std::vector<Server> & list)
 {
-    FILE * f = fopen(ListPath().c_str(), "wb");
+    // Through a temporary file, so a crash or a full disk keeps the saved servers. The list
+    // holds passcodes: on macOS, Linux and Android the new file is the owner's alone (0600), made fresh here.
+    const std::string path = ListPath(), temp = path + ".tmp";
+#ifdef _WIN32
+    FILE * f = fopen(temp.c_str(), "wb");
+#else
+    unlink(temp.c_str());
+    const int fd = open(temp.c_str(), O_WRONLY | O_CREAT | O_EXCL, 0600);
+    FILE * f = fd >= 0 ? fdopen(fd, "wb") : NULL;
+    if (fd >= 0 && !f)
+    {
+        close(fd);
+    }
+#endif
     if (!f)
     {
-        fprintf(stderr, "online: cannot write %s\n", ListPath().c_str());
+        fprintf(stderr, "online: cannot write %s\n", temp.c_str());
         return;
     }
     for (const Server & s : list)
     {
         fprintf(f, "%s\t%s\t%s\n", s.name.c_str(), s.address.c_str(), s.passcode.c_str());
     }
-    fclose(f);
+    const bool written = !ferror(f);
+    if (fclose(f) != 0 || !written || !d3_replace_file(temp.c_str(), path.c_str()))
+    {
+        fprintf(stderr, "online: cannot save %s\n", path.c_str());
+        remove(temp.c_str());
+    }
 }
 
 // The address without its key, for people.
