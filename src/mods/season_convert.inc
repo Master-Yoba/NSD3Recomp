@@ -9,7 +9,8 @@
 // (UIOnlineActions::IsActiveSeason). So converting changes that number and nothing else: the
 // hero keeps its level, gear, skills and progress. Paragon, the stash, gold, blood shards and
 // the crafters belong to each side of the account (its partitions), so a converted hero sees
-// the other side's.
+// the other side's. The exception is Kanai's Cube: the powers extracted on the hero's old side
+// are added to its new side (src/mods/season_convert.cpp), so the cube doesn't look wiped.
 //
 // The setting is a request, "seasonal" or "nonseasonal", acted on for the hero shown on the
 // main menu (player one's loaded hero) and then cleared. In a game the save must keep matching
@@ -27,6 +28,7 @@ namespace Console { namespace UIOnlineActions {
 void SetGameParamsForHero(const D3::Account::SavedDefinition & tAccount, const D3::Hero::SavedDefinition & tHero, Online::GameParams & tParams);  // OnlineActions.cpp
 } }
 namespace UIMainMenu { namespace Console { void sCheckForSeasonalHero(int32 nControllerIndex); } }  // below, in UIConsoleMainMenu.cpp
+int D3ModSeasonConvertCarryCube(D3::Account::SavedDefinition & tAccount, bool bHardcore, bool bSolo, bool bToSeasonal);  // src/mods/season_convert.cpp
 
 static void sD3ModSeasonConvertSay(const char * szText)
 {
@@ -84,6 +86,9 @@ void D3ModSeasonConvertUpdate()
         }
     }
     tHero.mutable_digest()->set_season_created(uTo);
+    const bool bHardcore = (tHero.digest().player_flags() & 1) != 0;  // PLAYERFLAG_HARDCORE
+    const bool bSolo = (tHero.digest().player_flags2() & 1) != 0;
+    const int nCubeAdded = D3ModSeasonConvertCarryCube(::Console::GamerProfile::GetAccount(nUser), bHardcore, bSolo, bToSeasonal);
     ::Console::GamerProfile::SetHero(nUser, tHero);  // the loaded hero and the hero list's entry
     ::Console::GamerProfile::Save(nUser, ::Console::GamerProfile::SaveCallback());
     ::Console::Online::PartyUpdatePlayerHero(nUser);
@@ -100,7 +105,15 @@ void D3ModSeasonConvertUpdate()
     {
         ::UIMainMenu::Console::sCheckForSeasonalHero(nUser);
     }
-    snprintf(szText, sizeof szText, "%s is now %s (season %u -> %u)", tHero.digest().hero_name().c_str(),
-             bToSeasonal ? "seasonal" : "non-seasonal", uWas, uTo);
+    if (nCubeAdded > 0)
+    {
+        snprintf(szText, sizeof szText, "%s is now %s (season %u -> %u), %d Kanai's Cube powers carried over",
+                 tHero.digest().hero_name().c_str(), bToSeasonal ? "seasonal" : "non-seasonal", uWas, uTo, nCubeAdded);
+    }
+    else
+    {
+        snprintf(szText, sizeof szText, "%s is now %s (season %u -> %u)", tHero.digest().hero_name().c_str(),
+                 bToSeasonal ? "seasonal" : "non-seasonal", uWas, uTo);
+    }
     sD3ModSeasonConvertSay(szText);
 }
