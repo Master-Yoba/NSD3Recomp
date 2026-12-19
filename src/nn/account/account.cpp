@@ -20,6 +20,7 @@
 #include "nn/nn_types.h"
 
 #include "compat/d3_mod_settings.h"
+#include "compat/d3_replace_file.h"
 #include "host/window.h"
 
 #include <mutex>
@@ -112,7 +113,8 @@ void ReadProfiles()
     fclose(f);
 }
 
-// Writes profiles.txt whole, through a new file, so a crash midway leaves the old one.
+// Writes profiles.txt whole, through a new file, so a crash or a full drive midway leaves the
+// old one: without it each controller would be given a profile anew, perhaps another's save.
 void WriteProfiles()
 {
     char path[4200], temp[4300];
@@ -134,11 +136,11 @@ void WriteProfiles()
             fprintf(f, "%d %s %s\n", n, profile.key[0] ? profile.key : "-", profile.name[0] ? profile.name : "-");
         }
     }
-    fclose(f);
-    remove(path);
-    if (rename(temp, path) != 0)
+    const bool failed = ferror(f) != 0;
+    if (fclose(f) != 0 || failed || !d3_replace_file(temp, path))
     {
-        fprintf(stderr, "profiles: cannot replace %s\n", path);
+        remove(temp);
+        fprintf(stderr, "profiles: cannot save %s; it stays as it was\n", path);
     }
 }
 
