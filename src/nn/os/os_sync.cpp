@@ -21,6 +21,8 @@
 #include <errno.h>
 #include <time.h>
 
+extern "C" double d3_clock_speed(void);  // os_thread.cpp: above 1 only in campaign tests
+
 namespace {
 
 struct Lot {
@@ -48,7 +50,7 @@ timespec DeadlineAfter(nn::TimeSpan span)
 {
     timespec now;
     clock_gettime(CLOCK_REALTIME, &now);
-    int64_t ns = now.tv_nsec + (span.ns > 0 ? span.ns : 0);
+    int64_t ns = now.tv_nsec + (span.ns > 0 ? static_cast<int64_t>(span.ns / d3_clock_speed()) : 0);
     now.tv_sec += ns / 1000000000;
     now.tv_nsec = ns % 1000000000;
     return now;

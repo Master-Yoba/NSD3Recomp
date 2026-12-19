@@ -68,7 +68,31 @@ int64_t NowNs()
     return ts.tv_sec * 1000000000ll + ts.tv_nsec;
 }
 
+// Offline campaign tests only (D3_CAMPAIGN_QA): the game's clock can run faster than the
+// wall clock, set by D3_CAMPAIGN_SPEED. Every game timer reads this clock and simulation
+// steps stay 1/60 s, so more of the same steps run in each frame. See docs/CAMPAIGN-QA.md.
+double ClockSpeed()
+{
+    static const double speed = [] {
+        const char * qa = getenv("D3_CAMPAIGN_QA");
+        const char * asked = getenv("D3_CAMPAIGN_SPEED");
+        const double v = qa && *qa && asked ? atof(asked) : 1;
+        return v > 1 ? (v < 8 ? v : 8) : 1;
+    }();
+    return speed;
+}
+
+int64_t GameNs()
+{
+    static const int64_t start = NowNs();
+    const double speed = ClockSpeed();
+    const int64_t now = NowNs();
+    return speed == 1 ? now : start + static_cast<int64_t>((now - start) * speed);
+}
+
 }  // namespace
+
+extern "C" double d3_clock_speed(void) { return ClockSpeed(); }
 
 void d3_set_host_args(int argc, char ** argv)
 {
@@ -183,6 +207,10 @@ void SleepThread(TimeSpan span)
     {
         return;
     }
+    if (ClockSpeed() != 1)
+    {
+        span.ns = static_cast<int64_t>(span.ns / ClockSpeed());
+    }
     timespec ts = {static_cast<time_t>(span.ns / 1000000000), static_cast<long>(span.ns % 1000000000)};
     while (nanosleep(&ts, &ts) != 0)
     {
@@ -238,7 +266,7 @@ void SetMemoryAllocatorForThreadLocal(void * (*)(unsigned long, unsigned long), 
 
 Tick GetSystemTick()
 {
-    return Tick{NowNs()};
+    return Tick{GameNs()};
 }
 
 long GetSystemTickFrequency()

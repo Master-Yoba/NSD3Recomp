@@ -70,12 +70,18 @@ class Chapter:
             self.started = f.tick
         if not f.marker and f.pins:
             f.marker = min((p for q,p in f.pins), key=lambda p: abs(p-f.pos))
-        for route in (self.broken_blade, self.drowned_temple, self.wortham,
-                      self.trailing_the_coven):
-            command = route(ai, f)
-            if command is not None:
-                return command
-        return self.imprisoned_angel(ai, f, safe)
+        command = None
+        for route in (self.broken_blade, self.drowned_temple, self.wortham, self.trailing_the_coven):
+            command = command or route(ai, f)
+        command = command or self.imprisoned_angel(ai, f, safe)
+        if f.zone == 'trOUT_Town' and abs(f.pos - (2950+2790j)) < 260 and any(
+                q[2] == 1 and (q[0] == 72738 and q[1] in (112, 8, 26, 28, 12, 14, 30, 38, 69)
+                               or q[0] == 72546 and q[1] in (29, 36, 10, 51)
+                               or q[0] == 72801 and q[1] in (21, 65, 2, 34, 17, 19, 36, 7)) for q in f.quests):
+            # Back in town in the middle of a quest. The map opens on the right waypoint.
+            self.target = ('Waypoint_Town',)
+            f.marker = 2982+2835j
+        return command
 
     def broken_blade(self, ai, f):
         king = next((q[1] for q in f.quests if q[0]==72061 and q[2]==1), None)
@@ -87,7 +93,8 @@ class Chapter:
         if meteor == 10:
             if f.zone != 'trOUT_Town':
                 self.target = ('g_Portal_ArchTall_Orange',)
-                f.marker = ai.entry
+                # With routes, heading for the entry and exploring from it would undo each other.
+                f.marker = None if f.nav else ai.entry
             else:
                 # Sweep the field between the cemetery and the northern road.
                 points = [2280+700j, 2490+765j, 2650+815j, 2620+1010j,
@@ -99,9 +106,11 @@ class Chapter:
                     self.field_index = index = (index+1)%len(points)
                     self.started = f.tick
                 f.marker = f.marker or points[index]
-        if meteor == 1 and f.pos.real < 2500:
+        # Step 10 starts in the field, so in town or on the road it is after a reload or a death.
+        back = meteor == 10 and f.zone == 'trOUT_Town' and (f.pos.real > 2700 or f.pos.imag > 1500)
+        if (meteor == 1 or back) and f.pos.real < 2500:
             f.marker = 2140+1825j if f.pos.imag>1860 else 2110+1480j
-        elif meteor == 1:
+        elif meteor == 1 or back:
             self.target = ('Waypoint_Town',)
             f.marker = 2982+2835j
         elif f.zone == 'trOUT_Town' and king != 48 and f.pos.real > 2700:
@@ -179,6 +188,13 @@ class Chapter:
                 f.marker = 1207+741j if abs(x-1207)>7 else 1207+684j
             else:
                 f.marker = 1207+692j if y>705 else 1256+690j
+
+        if blade == 69 and not any(a.kind=='E' and abs(a.pos-f.pos)<40 for a in f.actors):
+            # The guardians rise on both sides of the court, some of them out of sight.
+            side = getattr(self,'court',270+338j)
+            if abs(f.pos-side) < 14:
+                side = 285+290j if side.imag > 320 else 270+338j
+            self.court = f.marker = side
 
         if blade == 28:
             x,y=f.pos.real,f.pos.imag
@@ -282,7 +298,7 @@ class Chapter:
             if f.zone=='trOut_Tristram_Inn':
                 f.marker = 82+122j
 
-        if f.quests and f.quests[-1][:3]==(73236,9,2):
+        if any(q[:3]==(73236,9,2) for q in f.quests) and not any(q[0]==72546 for q in f.quests):
             self.target = ('Leah',)
             f.marker = 2950+2796j
 
@@ -398,7 +414,9 @@ class Chapter:
             else:
                 f.marker = 1610+4160j
 
-        if coven==10 and getattr(self,'north',False):
+        if coven==10 and f.nav is not None:
+            f.marker = 1060+3530j  # the route planner finds the switchbacks itself
+        elif coven==10 and getattr(self,'north',False):
             if f.z>45:
                 f.marker = 1420+3955j if y<3946 and f.z<58 else 1270+3956j if x>1310 else 1060+3730j if x>1080 else 1060+3530j
             elif x>1500 or y<3990:
@@ -442,7 +460,7 @@ class Chapter:
         if coven==34 and f.zone=='a1dun_Leor_Manor' and f.pos.imag<480:
             f.marker = 447+427j if f.z>15 and f.pos.imag<444 else 380+380j
 
-        if f.quests and f.quests[-1][:3]==(72546,16,2):
+        if any(q[:3]==(72546,16,2) for q in f.quests) and not any(q[0]==72801 for q in f.quests):
             self.target = ('A1C1DyingCaravanGuy',)
             f.marker = 369+359j
 
@@ -691,7 +709,8 @@ class Chapter:
         if a.name.startswith('HealthGlobe') and f.hp<.72 and d<36:
             return d-205
         if any(q[:3]==(117779,10,1) for q in f.quests) and 'Portal' in a.name and f.zone=='trOUT_Town' and f.pos.imag<1550:
-            if any(abs(a.pos-p)<30 for p in self.visited):
+            # The crater is a round hole. An arch is a side dungeon.
+            if 'Circle' not in a.name or any(abs(a.pos-p)<30 for p in self.visited):
                 return 999
             return d-80
         if f.zone=='trOUT_Town' and f.pos.real<1030 and any(q[:3]==(72738,12,1) for q in f.quests) and 'Portal' in a.name:
@@ -700,6 +719,8 @@ class Chapter:
             return d-95 if abs(a.pos-ai.entry)>55 else 999
         if a.name in self.target:
             return d-130
+        if a.name == 'Tyrael_Ritual' and a.quest:
+            return d-130  # with no quest open, the first half's rules would send us to Cain
         if a.kind == 'N' and (self.target or a.name.startswith(('PT_', 'PVP_'))):
             return 999
         if a.kind=='E' and d<8 and 'Butcher' not in a.name:

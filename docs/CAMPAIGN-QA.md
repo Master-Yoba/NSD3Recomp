@@ -96,6 +96,57 @@ The final combined controller has not been replayed end to end. Some
 junctions and cell approaches use landmarks from this particular layout.
 A new seed, timing changes or a popup covering the menu can alter results.
 
+## The faster pilot
+
+`tools/campaign_scout.py` is the default since the first Act I run. `--classic`
+brings back the first pilot for comparison. It keeps the first pilot's quest
+rules and changes how they are carried out:
+
+- **Routes.** `src/mods/campaign_nav.inc` keeps a map of the floor of every room
+  that has loaded, with ledges and slopes, and plans a path on it. The pilot asks for a place, or
+  for the nearest unexplored edge, instead of probing sixteen directions. A gate
+  that stays shut three times counts as a wall for four minutes.
+- **Exits.** It remembers exits it has seen, also on another floor, and leaves
+  the two false crypts by name.
+- **Gear and skills.** `src/mods/campaign_gear.inc` lists the backpack with the
+  game's own damage, toughness and recovery comparison, and takes one request at
+  a time from the file `act` (`equip`, `junk`, `identify`, `skill`, `passive`,
+  `close`). These send the same requests as the menus but do not open them, so
+  this pilot does **not** test the inventory or skill menus. Use `--classic` for that.
+- **Build.** Rend (Ravage at 11), Ground Stomp (Wrenching Smash at 18), Overpower,
+  Frenzy from 11, Leap, then Sprint at 16, and Ruthless. Skills are used when they
+  are ready instead of on a timer.
+- **Getting stuck.** It closes a menu that a conversation opened, rolls, and after
+  about 25 seconds takes a town portal and returns by the waypoint.
+
+### Game clock
+
+`D3_CAMPAIGN_SPEED=1` to `8` runs the game's clock faster than the wall clock. It
+only works together with `D3_CAMPAIGN_QA`. Simulation steps stay 1/60 s, so more of
+them run in each drawn frame. At 8 set `D3_FPS_CAP=240`, or presses become too
+short for the game to see. Compare runs by game time (the first number in
+`pilot.log`, in milliseconds), never by wall time. The client normally runs at most
+two steps a frame and drops the rest, while the server drops nothing. The observer
+turns that limit off, or the hero walks at half pace. Walking covers about 20 units a
+second at any speed setting.
+
+### Results
+
+| Game minutes, level 1 to the caravan | First pilot | Run A | Run B | Run C |
+|---|---|---|---|---|
+| Up to the Skeleton King's death | 112 | 43 | 53 | 44 |
+| From there to the caravan out of Act I | 229 | 98 | 87 | 112 |
+| Total | 340 | 140 | 140 | 157 |
+| Deaths | 5 | 0 | 0 | 0 |
+
+The first column is a development run that was repaired while it played. The others ran
+from level 1 without intervention, each on its own random layout, at 8 times speed.
+Only run C used the final code and went on into Act II. It took 20 minutes of real time.
+Runs A and B crashed when the film after the caravan began, which is fixed in
+`patches/X/Client/Cutscene.cpp.patch`. Two more runs between B and C stalled in side
+caves near the fallen star, which the pilot now leaves at once. A layout not seen
+before can still stall it.
+
 ## What to check
 
 - The hero header in `observe` includes the monotonic tick, world, x, y, z,
@@ -136,4 +187,5 @@ A new seed, timing changes or a popup covering the menu can alter results.
   stall it. Read the last action in `pilot.log` alongside the latest
   observation and screenshot. This is not a general full-game solver.
 
-Run `python3 -B tools/test_campaign_qa.py -v` for synthetic decision tests.
+Run `python3 -B tools/test_campaign_qa.py -v` and `test_campaign_scout.py` for
+synthetic decision tests.

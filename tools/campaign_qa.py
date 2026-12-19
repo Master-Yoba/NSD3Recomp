@@ -18,6 +18,19 @@ class Actor:
     name: str
 
 
+@dataclass
+class Item:
+    ident: int
+    slot: int
+    wear: bool
+    unknown: bool
+    junk: int  # 0 cannot be marked, 1 can be, 2 is
+    damage: float
+    toughness: float
+    healing: float
+    name: str
+
+
 class Frame:
     def __init__(self, text):
         header, *lines = text.splitlines()
@@ -31,6 +44,8 @@ class Frame:
         self.free = None
         self.actors, self.quests, self.rays = [], [], {}
         self.dialog, self.potion, self.revive = 0, -1, 0
+        self.nav, self.walk, self.items = None, {}, []
+        self.skills, self.fury, self.menu = [], 0, False
         for line in lines:
             tag, *v = line.split()
             if tag == 'W':
@@ -44,6 +59,19 @@ class Frame:
             elif tag == 'A':
                 self.actors.append(Actor(int(v[0]), v[1], bool(int(v[2])),
                                          complex(float(v[3]), float(v[4])), float(v[5]), ' '.join(v[6:])))
+            elif tag == 'N':
+                self.nav = int(v[0]), int(v[1]), float(v[2]), int(v[5]) if len(v) > 5 else 0
+            elif tag == 'K':
+                self.skills.append((int(v[1]), v[2] == '1', v[4]))
+            elif tag == 'O':
+                self.menu = v[0] == '1'
+            elif tag == 'F':
+                self.fury = float(v[0])
+            elif tag == 'L':
+                self.walk[int(v[0])] = float(v[1])
+            elif tag == 'B':
+                self.items.append(Item(int(v[0]), int(v[1]), v[2] == '1', v[3] == '1', int(v[4]),
+                                       *map(float, v[5:8]), ' '.join(v[8:])))
             elif tag == 'I':
                 self.free = int(v[1]) - int(v[0])
             elif tag == 'M':
@@ -544,7 +572,8 @@ class Pilot:
                     f.marker = self.entry + 20 - (275j if abs(local.real-20)>12 else 375j)
         if king in (30, 28, 3):
             f.marker = 2982+2835j if f.pos.real > 2500 else 1426+2850j if f.pos.real > 1000 else (115+229j if abs(f.pos.imag-229)>13 and f.pos.real > 70 else 8+229j)
-        seek_cain = any(q[0] == 72221 and q[2] == 2 for q in f.quests) and not any(q[2] == 1 for q in f.quests)
+        seek_cain = any(q[0] == 72221 and q[2] == 2 for q in f.quests) and not any(
+            q[2] == 1 or q[0] == 72061 for q in f.quests)
         if seek_cain:
             f.marker = 3020+2805j if f.pos.imag<2775 else 2947+2793j
         if smith == 54 and f.pos.real < 2000:
@@ -1061,8 +1090,12 @@ class Pilot:
             self.route.append(p)
 
 
-def run(folder, seconds, act_one=False):
-    pilot = Pilot(folder)
+def run(folder, seconds, act_one=False, fast=True):
+    if fast:
+        from campaign_scout import Scout
+        pilot = Scout(folder)
+    else:
+        pilot = Pilot(folder)
     if act_one:
         from campaign_act1 import Chapter
         pilot.chapter = Chapter()
@@ -1070,7 +1103,7 @@ def run(folder, seconds, act_one=False):
     previous = None
     end = time.monotonic() + seconds
     while time.monotonic() < end and not (folder / 'stop').exists():
-        time.sleep(.02)
+        time.sleep(.004)
         try:
             f = Frame((folder / 'observe').read_text())
         except FileNotFoundError:
@@ -1093,12 +1126,16 @@ def run(folder, seconds, act_one=False):
                 print('Skeleton King death confirmed', record, f.level, f.quests, flush=True)
                 return 0
             continue
-        vector, button, reason = pilot.decide(f)
+        vector, button, reason, *route = pilot.decide(f)
+        extra = ''
+        if route:
+            mode, goal, roll, height = route
+            extra = f' {mode} {goal.real:.2f} {goal.imag:.2f} {roll} {height:.1f}'
         temp = folder / 'pad.tmp'
-        temp.write_text(f'{last} {f.world} {vector.real:.3f} {vector.imag:.3f} {button}\n')
+        temp.write_text(f'{last} {f.world} {vector.real:.3f} {vector.imag:.3f} {button}{extra}\n')
         temp.replace(folder / 'pad')
         if previous != reason or last - report >= 2000:
-            print(last, f.world, f.level, round(f.hp, 2), round(f.pos.real), round(f.pos.imag), f.quests, reason, flush=True)
+            print(last, f.world, f.level, round(f.hp, 2), round(f.pos.real), round(f.pos.imag), f.quests, reason, *(f.nav or ()), flush=True)
             previous, report = reason, last
     return 1
 
@@ -1108,5 +1145,6 @@ if __name__ == '__main__':
     parser.add_argument('folder', type=Path)
     parser.add_argument('--seconds', type=int, default=10800)
     parser.add_argument('--act-one', action='store_true')
+    parser.add_argument('--classic', action='store_true', help='the first pilot, for comparison')
     args = parser.parse_args()
-    raise SystemExit(run(args.folder, args.seconds, args.act_one))
+    raise SystemExit(run(args.folder, args.seconds, args.act_one, not args.classic))

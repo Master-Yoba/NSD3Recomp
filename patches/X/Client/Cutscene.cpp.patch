@@ -42,6 +42,19 @@ namespace SoundManager { BOOL IsInitialized(); } float CutsceneAudioBuffered(Cut
         uint32 dwFakeAudioHead
 @@ end
 
+# That read position wraps round with the buffer, which holds one second. Held back at the
+# write position, as the original does, it made the buffer look empty for half of every second
+# (the write position, wrapping too, can never be half a second past it), so the decode thread
+# read on through the film and kept every picture packet it passed: some 290 MB by the end of
+# the film after Act I, more than is left in one piece after a couple of hours of play. Let
+# the read position run on instead: a buffer that did run dry looks full for under a second.
+@@ patch port
+@@ find
+        tOVT.dwAudioHead = Math::Min(dwFakeAudioHead, tOVT.dwAudioTail);
+@@ replace
+        tOVT.dwAudioHead = dwFakeAudioHead;
+@@ end
+
 # Subtitle look (Mods: Accessibility; Diablo IV's subtitle size, colour and background): the
 # film subtitles can be drawn larger (subtitle_size large = 1.3x, huge = 1.6x; scaled, since the
 # subtitle font has no bigger point sizes and a bigger size falls back to 19),
