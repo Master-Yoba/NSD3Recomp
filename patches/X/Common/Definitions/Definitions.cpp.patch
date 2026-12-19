@@ -33,3 +33,86 @@
                 return lpLoaded;
         ptDefData = HandleError<false>(sno, FALSE, FALSE);
 @@ end
+
+# Groups that share the global instance array (models, textures and more) take and free its
+# slots under stGlobalInstanceLock in MergePendingSNOs and Purge, but New (a texture made while
+# playing, such as the minimap's explored map) and sLoad's path for groups that aren't thread
+# safe did so without it. A slot could then be given out twice: the loader thread got a model's
+# slot back as a texture with no data yet and crashed in LockR (issue #532). It's a bug in the
+# original. Nothing else is locked while the lock is held here.
+@@ patch fix
+@@ find
+    DefDataElementID idDefinition = ptInstances->ElementNew();
+    void * lpDefinition;
+@@ replace
+    if (dwFlags & (1 << GROUPDEFINITION_USE_GLOBAL_CACHE_LIMIT)) stGlobalInstanceLock.Enter(); DefDataElementID idDefinition = ptInstances->ElementNew(); if (dwFlags & (1 << GROUPDEFINITION_USE_GLOBAL_CACHE_LIMIT)) stGlobalInstanceLock.Leave();
+    void * lpDefinition;
+@@ end
+
+@@ patch fix
+@@ find
+            idDefinition = ptInstances->ElementNew();
+@@ replace
+            if (dwFlags & (1 << GROUPDEFINITION_USE_GLOBAL_CACHE_LIMIT)) stGlobalInstanceLock.Enter(); idDefinition = ptInstances->ElementNew(); if (dwFlags & (1 << GROUPDEFINITION_USE_GLOBAL_CACHE_LIMIT)) stGlobalInstanceLock.Leave();
+@@ end
+
+@@ patch fix
+@@ find
+                    ptInstances->ElementDeleteByID(idDefinition);
+@@ replace
+                    if (dwFlags & (1 << GROUPDEFINITION_USE_GLOBAL_CACHE_LIMIT)) stGlobalInstanceLock.Enter(); ptInstances->ElementDeleteByID(idDefinition); if (dwFlags & (1 << GROUPDEFINITION_USE_GLOBAL_CACHE_LIMIT)) stGlobalInstanceLock.Leave();
+@@ end
+
+@@ patch fix
+@@ find
+            else
+            {
+
+
+                ptInstances->ElementDeleteByID(idDefinition);
+            }
+
+            idDefinition = DEFDATAELEMENTID_INVALID;
+        }
+@@ replace
+            else
+            {
+
+
+                if (dwFlags & (1 << GROUPDEFINITION_USE_GLOBAL_CACHE_LIMIT)) stGlobalInstanceLock.Enter(); ptInstances->ElementDeleteByID(idDefinition); if (dwFlags & (1 << GROUPDEFINITION_USE_GLOBAL_CACHE_LIMIT)) stGlobalInstanceLock.Leave();
+            }
+
+            idDefinition = DEFDATAELEMENTID_INVALID;
+        }
+@@ end
+
+@@ patch fix
+@@ find
+                UnlockPendingSNOList();
+            }
+            else
+            {
+
+
+                ptInstances->ElementDeleteByID(idDefinition);
+            }
+
+            idDefinition = DEFDATAELEMENTID_INVALID;
+
+
+            if (fFirstPendingOnStack)
+@@ replace
+                UnlockPendingSNOList();
+            }
+            else
+            {
+
+
+                if (dwFlags & (1 << GROUPDEFINITION_USE_GLOBAL_CACHE_LIMIT)) stGlobalInstanceLock.Enter(); ptInstances->ElementDeleteByID(idDefinition); if (dwFlags & (1 << GROUPDEFINITION_USE_GLOBAL_CACHE_LIMIT)) stGlobalInstanceLock.Leave();
+            }
+
+            idDefinition = DEFDATAELEMENTID_INVALID;
+
+
+            if (fFirstPendingOnStack)
+@@ end
