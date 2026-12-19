@@ -28,6 +28,8 @@ HINTS = {
     (93396, 46): {'at': [1326+402j]},
     (93396, 74): {'doors': {'Khamsin_Mine': (None, 1291+421j)}},
     (93396, 48): {'at': [1326+402j, 1320+600j]},
+    (93396, 4): {'at': [1306+312j, 1353+426j]},
+    (74128, 5): {'at': [1300+920j, 1356+1292j]},
     (78264, 21): {'home': True},
     (78266, 2): {'doors': {'A2_Swr_FCauseWay_01': (None, 3568+1625j)}},
     (78266, 4): {'doors': {'a2dun_Zolt_Head': (None, (3472+4367j, 3188+4202j, 2982+4262j, 3908+4167j))}},
@@ -247,7 +249,7 @@ class Desert(Scout):
         return a.name == 'Belial' or super().reachable(f, a)  # he stands beyond the edge of the floor
 
     def fit(self, f):
-        return not any(a.kind == 'E' and abs(a.pos - f.pos) < 30 for a in f.actors)
+        return not any(a.kind == 'E' and abs(a.pos - f.pos) < 30 and 'reakable' not in a.name for a in f.actors)
 
     def sell(self, f):
         """Sell what is marked as junk to the pedlar in the camp, and go back if we left for that."""

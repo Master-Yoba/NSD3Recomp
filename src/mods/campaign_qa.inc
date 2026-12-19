@@ -210,7 +210,11 @@ static void CampaignTick()
         const auto *way = a->IsGizmo() ? a->ptResolvedDest : nullptr;
         // Doors to other places and people with news can be planned for from any distance.
         if (WorldPlaceDistanceSquared(place,here) > 65*65 && !way && !sIsQuestActor(a)) continue;
-        const bool enemy = a->IsMonster() && a->IsAlive() && a->IsTargetable() && ACDIsHostile(*hero,*a,FALSE);
+        // A barricade across the way is listed as an enemy once it is in reach: it only gives way to blows.
+        const auto what = SNOToString(ACTOR_SNO,a->GetActorSNO());
+        const bool barred = a->IsGizmo() && a->IsTargetable() && (strstr(what.str(),"Barricade") || strstr(what.str(),"Breakable_Wall")) &&
+                            WorldPlaceDistanceSquared(place,here) < 10*10;
+        const bool enemy = barred || (a->IsMonster() && a->IsAlive() && a->IsTargetable() && ACDIsHostile(*hero,*a,FALSE));
         const bool usable = a->IsGizmo() && a->IsOperatableGizmo(hero->id,FALSE);
         const bool quest = sIsQuestActor(a) || sHasConversation(a,player->nPlayerIndex);
         if (!enemy && !usable && !quest && !a->IsNPC() && !a->IsItem()) continue;
@@ -221,7 +225,7 @@ static void CampaignTick()
         if (const int news = a->AttributesGetInt(MakeAttribKey(ATTRIBUTE_CONVERSATION_ICON, player->nPlayerIndex)))
             fprintf(f, "C %u %d %d\n", (unsigned)a->id, news, (int)sIsQuestActor(a));  // what the sign over the head is
         fprintf(f,"A %u %c %d %.2f %.2f %.2f %s\n",(unsigned)a->id,enemy?'E':usable?'G':a->IsItem()?'I':'N',
-                (int)quest,place.wp.x,place.wp.y,place.wp.z,SNOToString(ACTOR_SNO,a->GetActorSNO()).str());
+                (int)quest,place.wp.x,place.wp.y,place.wp.z,what.str());
     }
     if (fclose(f) || rename((base+"observe.tmp").c_str(),(base+"observe").c_str())) return;
     f = fopen((base+"pad").c_str(),"r");
