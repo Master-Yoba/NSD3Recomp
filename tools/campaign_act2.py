@@ -17,6 +17,8 @@ CAMP = 'caOUT_RefugeeCamp'
 HINTS = {
     (80322, 102): {'follow': 'EnchantressNPC'},
     (80322, 91): {'doors': {'CellarEast': ('CellarEast', 2357+1715j), 'CellarWest': ('CellarWest', 2288+969j)}},
+    (80322, 58): {'at': [2178+1080j]},
+    (80322, 117): {'at': [2178+1080j]},
     (93396, 76): {'at': [2160+1065j, 1990+1065j, 1800+1060j]},
     (93396, 58): {'at': [1909+825j, 1786+620j, 1463+350j, 1447+322j]},
     (93396, 46): {'at': [1326+402j]},
@@ -170,7 +172,8 @@ class Guide:
             spots = [p for way, p in self.places.get(f.zone, {}).items() if leads(way)]
             spots = spots or [p for p in wanted.values() if p and f.zone == hint.get('zone', 'caOUT_Town')]
             # A door is not always where it was in another game. Standing there without seeing it is proof.
-            self.empty |= {p for p in spots if abs(p - f.pos) < 9 and not any(a.ident in self.ways and abs(a.pos - p) < 20 for a in f.actors)}
+            self.empty |= {p for p in spots if abs(p - f.pos) < 9 and not any(
+                abs(a.pos - p) < 20 and a.ident in self.ways and leads(self.ways[a.ident]) for a in f.actors)}
             spots = [p for p in spots if p not in self.empty]
             f.marker = min(spots, key=lambda p: abs(p - f.pos), default=None)
         lead = next((a for a in f.actors if a.name == 'EnchantressNPC'), None)
