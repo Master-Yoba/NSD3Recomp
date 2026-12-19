@@ -28,6 +28,12 @@ printf 'Testing reading ahead\n'
     src/nn/fs/fs.cpp src/host/pack.cpp src/host/zar.cpp -pthread -o "$out/ahead"
 "$out/ahead"
 
+printf 'Testing co-op profiles\n'
+"$cxx" -std=c++17 -I src tools/test_profiles_write.cpp -o "$out/profiles"
+"$out/profiles" 2>/dev/null
+"$cxx" -std=c++17 -I src -I src/compat tools/test_profiles.cpp src/nn/account/account.cpp -pthread -o "$out/pads"
+"$out/pads" 2>/dev/null
+
 printf 'Testing damaged pack archives\n'
 "$cxx" -std=c++17 -I src tools/test_pack_index.cpp src/host/pack.cpp -o "$out/pack"
 "$out/pack"
