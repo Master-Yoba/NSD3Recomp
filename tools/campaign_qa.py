@@ -31,7 +31,7 @@ class Item:
     name: str
 
 
-BARRED = 'Barricade', 'Breakable_Wall'  # only blows open these, and the wide ones stop us well short
+BARRED = 'Barricade', 'Breakable_Wall', 'Destructable'  # only blows open these, and the wide ones stop us well short
 
 
 class Frame:
@@ -1120,7 +1120,7 @@ def real_time_left(folder, minutes):
     return float(started.read_text()) + minutes * 60 - time.time()
 
 
-def run(folder, seconds, act_one=False, fast=True, real_minutes=0, act_two=False):
+def run(folder, seconds, act_one=False, fast=True, real_minutes=0, act_two=False, act_three=False):
     if fast:
         from campaign_scout import Scout
         pilot = Scout(folder)
@@ -1129,8 +1129,9 @@ def run(folder, seconds, act_one=False, fast=True, real_minutes=0, act_two=False
     if act_one:
         from campaign_act1 import Chapter
         pilot.chapter = Chapter()
-    if act_two:
+    if act_two or act_three:
         from campaign_act2 import Desert
+        import campaign_act3  # adds what it knows to the same pilot
         pilot = Desert(folder)
     last = report = 0
     previous = None
@@ -1159,7 +1160,10 @@ def run(folder, seconds, act_one=False, fast=True, real_minutes=0, act_two=False
         if act_two and f.act == 200:
             print('Act III reached', f.zone, f.level, flush=True)
             return 0
-        if not act_one and not act_two and (folder / 'kill').exists():
+        if act_three and f.act == 300:
+            print('Act IV reached', f.zone, f.level, flush=True)
+            return 0
+        if not act_one and not act_two and not act_three and (folder / 'kill').exists():
             record = (folder / 'kill').read_text().split()
             if any(q[:3] == (72061, 48, 1) for q in f.quests):
                 print('Skeleton King death confirmed', record, f.level, f.quests, flush=True)
@@ -1189,9 +1193,10 @@ if __name__ == '__main__':
     parser.add_argument('--seconds', type=int, default=10800)
     parser.add_argument('--act-one', action='store_true')
     parser.add_argument('--act-two', action='store_true')
+    parser.add_argument('--act-three', action='store_true')
     parser.add_argument('--classic', action='store_true', help='the first pilot, for comparison')
     parser.add_argument('--real-minutes', type=float, default=0,
                         help='give up once the whole run, both halves, has taken this long')
     args = parser.parse_args()
     raise SystemExit(run(args.folder, args.seconds, args.act_one, not args.classic, args.real_minutes,
-                         args.act_two))
+                         args.act_two, args.act_three))

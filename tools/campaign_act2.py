@@ -7,14 +7,13 @@ from campaign_qa import BARRED
 from campaign_scout import Scout
 
 TALK, OWN, KILL, USE, AREA, SCENE, WORLD, PLACE, GROUP = 0, 1, 2, 3, 4, 5, 6, 7, 11
-CAMP = 'caOUT_RefugeeCamp'
 
 
 # What the game does not say about a step. follow: the person to stay with. doors: portals that
 # count as the target, by a part of the place's name, each with the aim that ends it and where
 # it usually is, or all the places it has been.
 # at: places to walk to in turn. meet: where somebody waits who then comes along. use: a thing
-# the quest wants pressed. home: the camp is next. leave: portal out of a cave that is done with.
+# the quest wants pressed. smash: where a barricade has to go. round: go around the places again until it is done. home: the camp is next. leave: portal out of a cave that is done with.
 # walk: there is no waypoint. stay: the place not to leave once searched.
 # Where the cave mouths of the Boneyard are. Which cave is behind which changes from game to game.
 CAVES = (882+3932j, 589+3942j, 361+3920j, 191+3660j, 841+3680j, 1069+3702j, 1259+3942j)
@@ -60,7 +59,14 @@ HINTS = {
     (57331, 38): {'at': [3561+1415j, 3561+1330j]},
 }
 
-HUB = 'A2_caOut_CT_RefugeeCamp_Hub'
+BREEDERS = {'MistressofPain': 'a3dun_Crater_ST_Level04B'}  # and where they are
+
+# Doors that are always in the same place. zone: {where it leads: where it is}
+PLACES = {}
+
+# Per act: the camp, its name on the map, the open land around it, and in the camp the waypoint,
+# the pedlar and where the portal back opens.
+LAND = {100: ('caOUT_RefugeeCamp', 'A2_caOut_CT_RefugeeCamp_Hub', 'caOUT_Town', 325+291j, 286+276j, 310+273j)}
 
 
 def region(area):
@@ -77,9 +83,13 @@ class Guide:
         self.signs = set()
         self.shopped = 0
         self.seen = {}
-        self.places = {}  # zone: {where a door leads: where it is}
+        self.smash = 0
+        self.names = set()
+        self.places = {zone: dict(ways) for zone, ways in PLACES.items()}  # zone: {where a door leads: where it is}
         self.empty = set()
         self.ways = {}  # every door seen, since the client forgets the far ones
+
+    camp, hub, out, post, pedlar, back = LAND[100]
 
     def plan(self, ai, f):
         steps = tuple(q[:2] for q in f.quests if q[2] == 1)
@@ -102,14 +112,22 @@ class Guide:
                     known[way] = a.pos
         self.ways.update(f.ways)
         hint = next((HINTS[q] for q in steps if q in HINTS), {})
+        self.smash = hint.get('smash', 0)
+        route = hint.get('at')  # in the open land, or by the place it is for
+        route = route.get(f.zone) if isinstance(route, dict) else f.zone == self.out and route
         left = [a for a in f.aims if not a[3]]
         self.names = {a[4] for a in left if a[1] in (KILL, USE)}
         if 'use' in hint:
             self.names.add(hint['use'])
         self.worlds = {a[4] for a in left if a[1] == WORLD} | {w for _, w in f.afar}
-        if hint.get('home') and f.zone != CAMP:
-            self.worlds.add(CAMP)
+        if hint.get('home') and f.zone != self.camp:
+            self.worlds.add(self.camp)
         self.areas = {a[4] for a in left if a[1] == AREA}
+        here = False
+        if f.act != 100 and f.areas and f.areas[0] != self.hub and not hint.get('doors'):  # indoors the map's suggestion is where to be, through one door or another
+            here = f.area == f.areas[0]
+            if not here:
+                self.areas.add(f.areas[0])
         self.people = {i for i, (icon, ours) in f.news.items() if icon == 1 or icon > 0 and (ours or not steps)}
         for a in f.actors:
             sign = a.name, f.news.get(a.ident)
@@ -124,8 +142,8 @@ class Guide:
         wanted = {place: at for place, (aim, at) in hint.get('doors', {}).items() if not over(aim)}
         finished = [place for place, (aim, at) in hint.get('doors', {}).items() if over(aim)]
         if any(p in f.zone for p in finished) and not any(p in f.zone or p in f.area for p in wanted if p not in finished[0]):
-            self.doors |= {i for i, w in self.ways.items() if w[0] == 'caOUT_Town'}
-            self.worlds.add('caOUT_Town')
+            self.doors |= {i for i, w in self.ways.items() if w[0] == self.out}
+            self.worlds.add(self.out)
         for place in list(wanted):
             if place in f.zone or place in f.area:  # they come in the order of the journey
                 wanted = dict(list(wanted.items())[list(wanted).index(place) + 1:])
@@ -138,19 +156,19 @@ class Guide:
         if any(a.name in self.names for a in f.actors):
             self.doors = set()  # what we came for is here
         if not any(a.ident in self.doors or a.ident in self.people for a in f.actors) and f.nav and f.nav[3] > self.swept \
-                and hint.get('stay', 'nowhere') not in f.zone:
+                and hint.get('stay', 'nowhere') not in f.zone and not here:
             # Searched everything here. Try the way to the place we have been least.
             ways = {a.ident: self.ways[a.ident][0] for a in f.actors if a.ident in self.ways}
             least = min((self.visited.get(w, 0) for w in ways.values()), default=0)
             self.doors = {i for i, w in ways.items() if self.visited.get(w, 0) == least}
         # The step's waypoint is in another piece of the desert: to camp, and from there by the map.
-        far = f.areas and not hint.get('walk') and f.areas[0] != HUB and not self.doors
-        if far and f.zone == 'caOUT_Town' and region(f.area) != region(f.areas[0]) and ai.fit(f):
+        far = f.act == 100 and f.areas and not hint.get('walk') and f.areas[0] != self.hub and not self.doors
+        if far and f.zone == self.out and region(f.area) != region(f.areas[0]) and ai.fit(f):
             return 0j, ai.pulse('town portal', 14, 7500), 'town portal'
-        if hint.get('walk') and f.zone == 'caOUT_Town' and region(f.area) == 'oasis' and ai.fit(f):
+        if hint.get('walk') and f.zone == self.out and region(f.area) == 'oasis' and ai.fit(f):
             return 0j, ai.pulse('town portal', 14, 7500), 'town portal'
-        if far and f.zone == CAMP:
-            f.marker = 325+291j
+        if far and f.zone == self.camp:
+            f.marker = self.post
             post = next((a for a in f.actors if a.name == 'Waypoint'), None)
             if post and abs(post.pos - f.pos) < 4:
                 return 0j, ai.pulse('travel', 0, 700), 'use Waypoint'
@@ -168,24 +186,29 @@ class Guide:
             return 0j, ai.pulse('stone', 0, 3000), 'use door ' + door.name  # asks first; the second press says yes
         if door:
             return door.pos - f.pos, ai.pulse('door', 0, 500), 'use door ' + door.name
-        if hint.get('leave') and f.zone not in (CAMP, 'caOUT_Town') and not any(w in f.zone for w in self.worlds) and ai.fit(f):
+        if hint.get('leave') and f.zone not in (self.camp, self.out) and not any(w in f.zone for w in self.worlds) and ai.fit(f):
             return 0j, ai.pulse('town portal', 14, 7500), 'town portal'
         # A side cave, while we know where to look outside.
-        if f.zone not in (CAMP, 'caOUT_Town') and any(at for _, at in hint.get('doors', {}).values()) and ai.fit(f) \
+        if f.zone not in (self.camp, self.out) and any(at for _, at in hint.get('doors', {}).values()) and ai.fit(f) \
                 and not any(p in f.zone or p in f.area for p in hint['doors']):
             return 0j, ai.pulse('town portal', 14, 7500), 'town portal'
         boss = next((a for a in f.actors if a.name == 'Belial'), None)
         if boss and abs(boss.pos - f.pos) < 45 and f.hp > .45:
             gap = boss.pos - f.pos
             return (gap, -1, 'approach Belial') if abs(gap) > 24 else (gap, ai.pulse('boss', 0, 450), 'fight Belial')
+        huge = next((a for a in f.actors if a.kind == 'E' and abs(a.pos - f.pos) < 30 and (
+            'DemonHeart' in a.name or a.name == 'Azmodan')), None)
+        if huge and (f.tick - ai.idle_since > 400 or abs(huge.pos - f.pos) < 20):  # we never get to the middle of it
+            return huge.pos - f.pos, ai.pulse('boss', 0, 450), 'fight ' + huge.name
         # Big machines stop the hero well short of their middle. A cage can also be all that keeps
         # the enemies behind it away from us, so they needn't be dead first.
-        big = next((a for a in f.actors if a.kind == 'G' and a.quest and 8 < abs(a.pos - f.pos) < 27), None)
+        big = next((a for a in f.actors if a.kind == 'G' and 8 < abs(a.pos - f.pos) < (
+            27 if a.quest else 16 if a.name in self.names or 'TowerDoor' in a.name else 0)), None)
         if big and ai.fit(f, 14) and (abs(big.pos - f.pos) < 24 or f.nav and f.nav[2] < 8):
             return big.pos - f.pos, ai.pulse('operate', 0, 600), 'use machine ' + big.name
         active = {q for q, _ in steps}
-        if f.zone == CAMP and ai.junk and ai.vendor is None and self.shopped != self.visited[CAMP]:
-            self.shopped = self.visited[CAMP]
+        if f.zone == self.camp and ai.junk and ai.vendor is None and self.shopped != self.visited[self.camp]:
+            self.shopped = self.visited[self.camp]
             ai.vendor, ai.back = 'shop', False
             return ai.sell(f)
         pins = [p for q, p in f.pins if q in active]
@@ -197,7 +220,7 @@ class Guide:
                                              any(p in way[0] or p in way[1] for p in wanted))
             spots = [p for way, p in self.places.get(f.zone, {}).items() if leads(way)]
             spots = spots or [p for at in wanted.values() if at for p in (at if isinstance(at, tuple) else (at,))
-                              if f.zone == 'caOUT_Town']
+                              if f.zone == self.out]
             # A door is not always where it was in another game. Standing there without seeing it is proof.
             self.empty |= {p for p in spots if abs(p - f.pos) < (25 if f.nav and f.nav[1] == 1 and f.nav[2] < 3 else 9) and not any(
                 abs(a.pos - p) < 20 and a.ident in self.ways and leads(self.ways[a.ident]) for a in f.actors)}
@@ -207,29 +230,39 @@ class Guide:
         if lead:
             self.lead = f.world, lead.pos  # also before the step that follows her
         meet = hint.get('meet')
-        if meet and f.zone == 'caOUT_Town' and abs(meet - f.pos) < 12:
+        if meet and f.zone == self.out and abs(meet - f.pos) < 12:
             self.met = steps
-        if meet and f.zone == 'caOUT_Town' and getattr(self, 'met', None) != steps:
+        if meet and f.zone == self.out and getattr(self, 'met', None) != steps:
             f.marker = meet
         elif hint.get('follow'):
             if getattr(self, 'lead', (0, 0))[0] == f.world:
                 f.marker = self.lead[1]
-        elif hint.get('at') and not f.marker and f.zone == 'caOUT_Town' and not (
+        elif route and not f.marker and not (
                 f.tick - self.started > 600000 and f.tick // 180000 % 2):  # they don't help: look around at times
-            f.marker = ai.follow(f, steps, hint['at']) or hint['at'][-1]
+            f.marker = ai.follow(f, (steps, f.zone), route)
+            if not f.marker and hint.get('round'):
+                ai.waypoints[steps, f.zone] = 0  # something was missed
+            f.marker = f.marker or route[-1]
         if f.marker or any(a.ident in self.doors or a.ident in self.people or a.name in self.names for a in f.actors):
             return
-        if CAMP in self.worlds and f.zone != CAMP and ai.fit(f):
+        if self.camp in self.worlds and f.zone != self.camp and ai.fit(f):
             return 0j, ai.pulse('town portal', 14, 7500), 'town portal'
 
     def priority(self, ai, f, a, d):
         if a.kind == 'E' and any(n in a.name for n in BARRED) and d > 9:
             # A wide one stops us before we are near it. If we still get on, leave it alone.
             return d - 146 if 700 < f.tick - ai.idle_since < 6000 else 999
+        if a.kind == 'E' and self.names & BREEDERS.keys() and f.zone in BREEDERS.values():
+            # The brood never ends: go for her, and only cut through what holds us up.
+            if a.name not in BREEDERS:
+                return d if d < 10 and f.tick - ai.idle_since > 1000 else 999
+            return d - 60
         if a.kind == 'E' and (d < 8 or a.name in self.names and d < 60):
             return d - 148
-        if a.kind == 'G' and '_door_' in a.name and d < 16:
+        if a.kind == 'G' and ('_door_' in a.name or 'TowerDoor' in a.name) and d < 16:
             return d - 147  # shut, and maybe on the way to the portal we know
+        if self.smash and any(n in a.name for n in BARRED) and abs(a.pos - self.smash) < 12 and d < 60:
+            return d - 146
         if a.ident in self.doors:
             return min(d, 60) - 145
         if a.kind != 'E' and (a.name in self.names or a.ident in self.people):
@@ -248,6 +281,8 @@ class Desert(Scout):
         self.chapter = Guide()
 
     def decide(self, f):
+        c = self.chapter
+        c.camp, c.hub, c.out, c.post, c.pedlar, c.back = LAND.get(f.act, LAND[100])
         for a in f.actors:
             if a.ident in f.ways:
                 a.name = a.name.replace('portal', 'Portal')  # some ladders are spelled that way
@@ -266,14 +301,14 @@ class Desert(Scout):
             self.vendor, self.sale_at = state, f.tick
             return vector, button, reason
         if self.vendor == 'outbound':
-            if f.zone != CAMP:
+            if f.zone != self.chapter.camp:
                 return 0j, self.pulse('vendor portal', 14, 7500), 'town portal'
             self.vendor, self.back = 'shop', True
-        if f.zone != CAMP:
+        if f.zone != self.chapter.camp:
             return then(None, 0j, -1, 'resume campaign')
         if self.vendor == 'shop':
-            pedlar = next((a for a in f.actors if 'Vendor_Peddler' in a.name), None)
-            to = (pedlar.pos if pedlar else 286+276j) - f.pos
+            pedlar = next((a for a in f.actors if 'Vendor_Peddler' in a.name or 'UniqueVendor' in a.name and abs(a.pos - self.chapter.pedlar) < 25), None)
+            to = (pedlar.pos if pedlar else self.chapter.pedlar) - f.pos
             if abs(to) > 5:
                 return to, -1, 'approach merchant'
             return then('trade', 0j, 0, 'talk to merchant')
@@ -286,7 +321,7 @@ class Desert(Scout):
         if self.vendor == 'return' and since > 900:
             portal = next((a for a in f.actors if a.name == 'hearthPortal'), None)
             if not portal:
-                return then(None, 0j, -1, 'resume campaign') if since > 20000 else (310+273j - f.pos, -1, 'return to portal')
+                return then(None, 0j, -1, 'resume campaign') if since > 20000 else (self.chapter.back - f.pos, -1, 'return to portal')
             to = portal.pos - f.pos
             return (0j, self.pulse('return', 0, 850), 'take return portal') if abs(to) < 7 else (to, -1, 'return to portal')
         return 0j, -1, 'trade'
