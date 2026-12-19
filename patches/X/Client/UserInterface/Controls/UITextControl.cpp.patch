@@ -42,26 +42,44 @@ void UIText::SetText(
 # down while it is wider (one-line labels) or taller (all, wrapped text included) than its box, at most to the size it has without
 # the boost, as shrink-to-fit labels already are. So a label never ends up smaller than the
 # game's own size, and no longer runs past its box (the inventory's "Equipped" did). The size
-# it was stepped down from is kept per label, so a shorter text later is drawn big again.
+# it was stepped down from is kept per label, so a shorter text later is drawn big again, and
+# forgotten when the label goes: a new one made at the same address would take its size.
+@@ patch mod
+@@ find
+UIText::~UIText()
+{
+@@ replace
+#include <unordered_map>
+// label -> (the size it was stepped down from, the size it was left at); never freed, as labels
+// can outlive the file's own statics when the game closes
+static std::unordered_map<const UIText *, std::pair<int32, int32>> & sD3FittedLabels()
+{
+    static auto & s_map = *new std::unordered_map<const UIText *, std::pair<int32, int32>>;
+    return s_map;
+}
+UIText::~UIText()
+{
+    if (gnFontBoost > 0)
+        sD3FittedLabels().erase(this);
+@@ end
+
 @@ patch mod
 @@ find
 void UIText::ShrinkToFit()
 {
 @@ replace
-#include <unordered_map>
 void UIText::ShrinkToFit()
 {
     if (gnFontBoost > 0 && !((m_uTCFlags >> UITCF_SHRINK_TO_FIT_BIT) & 1) &&
         !(m_uTCFlags & ((1 << UITCF_RESIZE_TO_FIT_HORIZONTAL_BIT) | (1 << UITCF_RESIZE_TO_FIT_VERTICAL_BIT))) && !IsType(UIT_EDIT))
     {
-        // label -> (the size it was stepped down from, the size it was left at)
-        static std::unordered_map<const UIText *, std::pair<int32, int32>> s_mapD3Fitted;
-        auto it = s_mapD3Fitted.find(this);
-        if (it != s_mapD3Fitted.end())
+        auto & mapD3Fitted = sD3FittedLabels();
+        auto it = mapD3Fitted.find(this);
+        if (it != mapD3Fitted.end())
         {
             if (m_nFontSize == it->second.second)
                 m_nFontSize = it->second.first;
-            s_mapD3Fitted.erase(it);
+            mapD3Fitted.erase(it);
         }
         if (m_nTextAllocLen <= 0)
             return;
@@ -83,7 +101,7 @@ void UIText::ShrinkToFit()
             ApplyFormatting();
         }
         if (m_nFontSize != nStart)
-            s_mapD3Fitted[this] = std::make_pair(nStart, m_nFontSize);
+            mapD3Fitted[this] = std::make_pair(nStart, m_nFontSize);
         return;
     }
 @@ end

@@ -49,16 +49,21 @@
             {
                 // Cache the computed name per tag slot (ACD + identified + gold amount),
                 // so steady-state labels do not rebuild display-name strings every frame.
+                // ACD ids start over in each game, so the item's kind and seed are kept too.
                 static ACDID s_auiLabelACD[MAX_DISPLAYED_ITEM_TEXTS];
+                static GBID s_arLabelGBID[MAX_DISPLAYED_ITEM_TEXTS];
+                static int32 s_anLabelSeed[MAX_DISPLAYED_ITEM_TEXTS];
                 static BOOL s_abLabelIdentified[MAX_DISPLAYED_ITEM_TEXTS];
                 static int32 s_anLabelGold[MAX_DISPLAYED_ITEM_TEXTS];
                 static BOOL s_abLabelInit[MAX_DISPLAYED_ITEM_TEXTS];
                 static CRefString s_asLabelName[MAX_DISPLAYED_ITEM_TEXTS];
                 const BOOL bIdentified = !ItemIsUnidentified(*ptACDItem);
                 const int32 nGoldAmount = ItemIsGold(*ptACDItem) ? ptACDItem->AttributesGetInt(ATTRIBUTE_GOLD) : 0;
+                const int32 nSeed = ptACDItem->AttributesGetInt(ATTRIBUTE_SEED);
                 const BOOL bUseCache = nItemIndex >= 0 && nItemIndex < MAX_DISPLAYED_ITEM_TEXTS;
                 CRefString sLabel;
                 if (bUseCache && s_abLabelInit[nItemIndex] && s_auiLabelACD[nItemIndex] == ptACDItem->id &&
+                    s_arLabelGBID[nItemIndex] == ptACDItem->hGB.gbid && s_anLabelSeed[nItemIndex] == nSeed &&
                     s_abLabelIdentified[nItemIndex] == bIdentified && s_anLabelGold[nItemIndex] == nGoldAmount)
                 {
                     sLabel = s_asLabelName[nItemIndex];
@@ -74,6 +79,8 @@
                     if (bUseCache)
                     {
                         s_auiLabelACD[nItemIndex] = ptACDItem->id;
+                        s_arLabelGBID[nItemIndex] = ptACDItem->hGB.gbid;
+                        s_anLabelSeed[nItemIndex] = nSeed;
                         s_abLabelIdentified[nItemIndex] = bIdentified;
                         s_anLabelGold[nItemIndex] = nGoldAmount;
                         s_asLabelName[nItemIndex] = sLabel;
