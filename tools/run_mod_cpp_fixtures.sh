@@ -23,6 +23,11 @@ printf 'Testing unlock setting dispatch\n'
 "$cxx" -std=c++11 -I src tools/test_unlock_settings.cpp -o "$out/unlocks"
 "$out/unlocks"
 
+printf 'Testing reading ahead\n'
+"$cxx" -std=c++17 -I src '-DD3_DEFAULT_GAME_DIR=""' '-DD3_DEFAULT_SAVE_DIR=""' tools/test_read_ahead.cpp \
+    src/nn/fs/fs.cpp src/host/pack.cpp src/host/zar.cpp -pthread -o "$out/ahead"
+"$out/ahead"
+
 printf 'Testing damaged pack archives\n'
 "$cxx" -std=c++17 -I src tools/test_pack_index.cpp src/host/pack.cpp -o "$out/pack"
 "$out/pack"
