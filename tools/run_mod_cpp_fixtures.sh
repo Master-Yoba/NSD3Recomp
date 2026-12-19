@@ -26,3 +26,15 @@ printf 'Testing unlock setting dispatch\n'
 printf 'Testing damaged pack archives\n'
 "$cxx" -std=c++17 -I src tools/test_pack_index.cpp src/host/pack.cpp -o "$out/pack"
 "$out/pack"
+
+# LAN and online play's messages, on loopback only. Linux alone: the test needs 127.0.0.2 to
+# 127.0.0.4, which macOS does not have unless they are added by hand.
+if [ "$(uname)" = Linux ]
+then
+    printf 'Testing LAN play messages\n'
+    "${CC:-cc}" -O2 -c src/nn/ldn/monocypher/monocypher.c -o "$out/monocypher.o"
+    "$cxx" -std=c++17 -g -O1 -fsanitize=address,undefined -fno-sanitize-recover=all -I src tools/test_ldn.cpp \
+        src/nn/ldn/secure.cpp src/nn/ldn/upnp.cpp "$out/monocypher.o" -pthread -o "$out/ldn"
+    mkdir "$out/save"
+    D3_TEST_SAVE_DIR="$out/save" "$out/ldn" 20000
+fi

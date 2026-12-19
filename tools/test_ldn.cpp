@@ -658,12 +658,50 @@ void TestPasscode()
 
 }  // namespace
 
+// A player whose connection was reset: sending to them fails at once. In a child process, as
+// it used to end the program (SIGPIPE).
+void CheckClosedPeer()
+{
+    fflush(stdout);
+    const pid_t child = fork();
+    if (child == 0)
+    {
+        signal(SIGPIPE, SIG_DFL);
+        sockaddr_in a = {};
+        a.sin_family = AF_INET;
+        a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        socklen_t length = sizeof(a);
+        const int listener = socket(AF_INET, SOCK_STREAM, 0), player = socket(AF_INET, SOCK_STREAM, 0);
+        if (bind(listener, reinterpret_cast<sockaddr *>(&a), sizeof(a)) != 0 || listen(listener, 1) != 0 ||
+            getsockname(listener, reinterpret_cast<sockaddr *>(&a), &length) != 0 ||
+            connect(player, reinterpret_cast<sockaddr *>(&a), sizeof(a)) != 0)
+        {
+            _exit(2);
+        }
+        const int host = accept(listener, nullptr, nullptr);
+        NonBlocking(host);
+        linger reset = {1, 0};
+        setsockopt(player, SOL_SOCKET, SO_LINGER, &reset, sizeof(reset));
+        close(player);
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        const auto start = std::chrono::steady_clock::now();
+        const std::vector<uint8_t> bytes(100, 1);
+        const bool sent = SendAll(host, bytes) || SendAll(host, bytes);
+        _exit(sent || std::chrono::steady_clock::now() - start > std::chrono::seconds(1) ? 1 : 0);
+    }
+    int status = -1;
+    CHECK(child > 0 && waitpid(child, &status, 0) == child);
+    CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0);
+}
+
 int main(int argc, char ** argv)
 {
     const long iterations = argc > 1 ? strtol(argv[1], nullptr, 10) : 200000;
     setenv("D3_SERVER_UPNP", "0", 1);    // the test's servers leave the real router alone
     g_random.seed(argc > 2 ? static_cast<unsigned>(strtoul(argv[2], nullptr, 10)) : 1u);
     const uint32_t lan = htonl(0xc0a80114), internet = htonl(0x08080808);
+
+    CheckClosedPeer();
 
     // ---- Valid messages are taken ----
     uint64_t wanted = 0;

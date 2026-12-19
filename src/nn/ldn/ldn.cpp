@@ -422,6 +422,15 @@ bool StartSockets()
 #endif
 }
 
+// Sending to a player who has just gone must fail, not end the program with SIGPIPE, which
+// nothing here handles: Linux and Android take a flag on each send, macOS and iOS an option
+// on the socket.
+#ifdef MSG_NOSIGNAL
+const int kSendFlags = MSG_NOSIGNAL;
+#else
+const int kSendFlags = 0;
+#endif
+
 void NonBlocking(RawSocket s)
 {
 #ifdef _WIN32
@@ -429,6 +438,10 @@ void NonBlocking(RawSocket s)
     ioctlsocket(s, FIONBIO, &on);
 #else
     fcntl(s, F_SETFL, fcntl(s, F_GETFL) | O_NONBLOCK);
+#ifdef SO_NOSIGPIPE
+    int on = 1;
+    setsockopt(s, SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof(on));
+#endif
 #endif
 }
 
@@ -717,11 +730,20 @@ bool SendAll(RawSocket s, const std::vector<uint8_t> & bytes)
     auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
     while (sent < bytes.size())
     {
-        long n = send(s, reinterpret_cast<const char *>(bytes.data() + sent), static_cast<int>(bytes.size() - sent), 0);
+        long n = send(s, reinterpret_cast<const char *>(bytes.data() + sent), static_cast<int>(bytes.size() - sent), kSendFlags);
         if (n > 0)
         {
             sent += static_cast<size_t>(n);
             continue;
+        }
+#ifdef _WIN32
+        const bool full = WSAGetLastError() == WSAEWOULDBLOCK;
+#else
+        const bool full = errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR;
+#endif
+        if (!full)
+        {
+            return false;     // the other side is gone: waiting would only hold the game up
         }
         if (std::chrono::steady_clock::now() > deadline)
         {
