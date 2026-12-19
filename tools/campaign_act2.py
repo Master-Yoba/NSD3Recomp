@@ -192,7 +192,8 @@ class Guide:
         elif hint.get('follow'):
             if getattr(self, 'lead', (0, 0))[0] == f.world:
                 f.marker = self.lead[1]
-        elif hint.get('at') and not f.marker and f.zone == 'caOUT_Town':
+        elif hint.get('at') and not f.marker and f.zone == 'caOUT_Town' and not (
+                f.tick - self.started > 600000 and f.tick // 180000 % 2):  # they don't help: look around at times
             f.marker = ai.follow(f, steps, hint['at']) or hint['at'][-1]
         if f.marker or any(a.ident in self.doors or a.ident in self.people or a.name in self.names for a in f.actors):
             return

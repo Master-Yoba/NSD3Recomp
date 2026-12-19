@@ -190,7 +190,8 @@ class Pilot:
         # after a fight, even if knockback puts us across a junction again.
         index = self.waypoints.get(key, 0)
         for i in range(index, len(points)):
-            if abs(f.pos-points[i]) < 14:
+            # Or as near as the floor lets us, when something stands on the landmark.
+            if abs(f.pos-points[i]) < (30 if f.nav and f.nav[1] == 1 and f.nav[2] < 3 else 14):
                 index = i+1
         self.waypoints[key] = index
         return points[index] if index<len(points) else None

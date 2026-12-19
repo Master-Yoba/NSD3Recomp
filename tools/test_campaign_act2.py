@@ -36,6 +36,16 @@ class DesertTests(unittest.TestCase):
         result = Desert().decide(frame(*rows, at=(168, 262), zone='a2dun_Aqd_Oasis_Level00'))
         self.assertIn('caOut_Oasis_aqd_door_Jeweler', result[2])
 
+    def test_passes_a_landmark_something_stands_on(self):
+        quest = ('V A2_caOUT_StingingWinds_FallenCamp01', 'Q 93396 58 1 0 0 0 KhamsinGate', 'T 93396 7 0 0 Khamsin')
+        pilot = Desert()
+        f = frame(*quest, at=(1909, 825))
+        pilot.decide(f)
+        self.assertEqual(f.marker, 1786+620j)
+        f = Frame('\n'.join(['2000 7 1771 615 0 100 100 20 1 Barbarian', 'N 3 1 0.0 0 0 0', 'W 100 caOUT_Town', *quest]))
+        pilot.decide(f)
+        self.assertEqual(f.marker, 1463+350j)
+
     def test_goes_home_when_the_city_gate_is_across_the_desert(self):
         rows = ('V A2_caOut_Oasis', 'Q 57339 10 1 0 0 0 Belial', 'T 57339 6 0 0 a2dun_Cald_Uprising')
         self.assertEqual(Desert().decide(frame(*rows, at=(3500, 4000)))[2], 'town portal')
