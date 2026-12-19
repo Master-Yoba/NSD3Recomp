@@ -7,7 +7,31 @@ own computer from their Switch copy; iOS is sideload only and will never be on t
 as it is.
 
 
-## Latest release: v0.4.72
+## Latest release: v0.4.73
+
+Released on 2026-12-19. New since v0.4.72:
+
+- **F10 overlay in every language** ([#529](https://github.com/loremipsum1077/NSD3Recomp/issues/529)): Russian, Polish, Japanese,
+  Korean and Chinese text shows properly instead of as question marks. It uses your system's own
+  fonts; on Linux, Japanese, Korean and Chinese need a font such as Noto Sans CJK installed.
+- **Rare crash while loading** ([#532](https://github.com/loremipsum1077/NSD3Recomp/issues/532)): the game could crash at
+  random when it made a texture, such as the minimap's, just as a model was loading.
+- **Settings are safer:** `mods.txt` no longer loses settings when another program, such as a virus
+  scanner, holds it for a moment, when a line is very long, or when RecompLauncher saves at
+  nearly the same time.
+- **Hideout builder:** if it can't fully read your `layout.txt`, it keeps a copy as
+  `layout-before.txt` before saving over it.
+- **Item labels and larger text:** a label no longer shows the name or size of an earlier one, and a
+  stack that shrinks on the ground shows its new count.
+- **Graphics:** fixes for MSAA and soft particles on Windows and Linux, and for memory that was
+  never freed on macOS. These were found by reading the code, not from reports.
+
+Tested on Windows with PS4 and Switch data: save and Continue, a fight and a Nephalem rift with
+MSAA 4x and item labels on, settings kept after a restart, and (Switch data) F10 in Russian,
+Japanese, Korean and Chinese. Not tested: Polish and Russian PS4 copies, LAN, Linux (beyond a font
+check), macOS, Android and iOS.
+
+## v0.4.72
 
 Released on 2026-12-19. A hotfix for updating; the game itself is the same as in v0.4.71.
 
@@ -1952,7 +1976,7 @@ passes on a clean checkout, not before. Last reviewed 2026-12-05.
 | 5 | In game | Create a hero, enter the first area, move and fight | Done: campaign played into Act V, Adventure Mode and rifts work |
 | 6 | Sound | Music, effects and voice play | Done, with reverb and effects; no voice priorities |
 | 7 | Keeps progress | Saves and settings survive a restart | Done |
-| 8 | Release quality | A full act played without a crash; packaged for players | In progress: releases for every system, installable from RecompLauncher; v0.4.72 released |
+| 8 | Release quality | A full act played without a crash; packaged for players | In progress: releases for every system, installable from RecompLauncher; v0.4.73 released |
 | 9 | More platforms | Linux, then Windows, then phones and tablets | In progress: Windows plays; Linux and the Steam Deck draw in a container, not yet played on real hardware (the Linux setup in v0.4.2 and v0.4.3 was broken, [#27](https://github.com/loremipsum1077/NSD3Recomp/issues/27), fixed in v0.4.4); Android (beta) reaches hero creation in the emulator; iOS (beta, sideload only) runs on an iPhone 18 Pro |
 
 ## 0. Foundations
