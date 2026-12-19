@@ -191,3 +191,11 @@ before can still stall it.
 
 Run `python3 -B tools/test_campaign_qa.py -v` and `test_campaign_scout.py` for
 synthetic decision tests.
+
+## List the story quests
+
+Create a file named `want-quests` in the observation directory. The game then writes `quests`
+there once: every story quest of every act, its steps, the level areas its waypoint belongs to
+and what finishes each step (`to <next step> type <objective type> n <parameters> <target>`).
+`act` is the number the `W` line of `observe` uses (0 for Act I, 100 for Act II, 200, 300, 400).
+The list comes from your own copy of the game. Do not commit it.
