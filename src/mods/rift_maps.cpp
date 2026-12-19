@@ -18,8 +18,11 @@
 // turned on). Before a rift's first floor is picked (the DungeonFinderPickLevel patch), the
 // table's weights are set from the game's own and these: a map turned off weighs nothing as a
 // first floor and as every transition to it; a map turned on that weighs nothing gets the
-// table's middle weight (first floor) and middle transition weight (later floors). If that
-// leaves no first floor, the game's own weights are used. Changes apply to the next rift.
+// table's middle weight (first floor) and middle transition weight (later floors). If only maps
+// that come up as a later floor are left (Desert, say), they get the middle weight as a first
+// floor too. With every map off, the game's own weights are used. Changes apply to the next rift.
+// The tables are found by number (GlobalSNO): the data has no names for this group.
+#include "X/Common/GlobalSNO.h"
 #include "X/Common/SNO/SNOFiles.h"
 #include "X/Server/Definitions/DungeonFinderDefinition.h"
 
@@ -77,6 +80,7 @@ struct Table
     std::vector<std::string> arKeys;
     std::vector<float> arWeights;                  // each entry's first-floor weight
     std::vector<std::vector<float>> arTransitions;  // each entry's transition weights
+    std::vector<char> arUsed;                      // entries the game's weights can reach
     float flMiddleWeight, flMiddleTransition;
     std::string sLast;                             // the choices last applied, for the log
 };
@@ -131,6 +135,30 @@ Table & sTable(const DungeonFinderDefinition * ptDef)
         }
         t.arTransitions.push_back(arTransitions);
     }
+    // Reachable: a first floor, or a later floor from a reachable entry.
+    t.arUsed.assign(nLevels, 0);
+    for (int32 i = 0; i < nLevels; i++)
+    {
+        t.arUsed[i] = t.arWeights[i] > 0.0f;
+    }
+    for (bool bMore = true; bMore;)
+    {
+        bMore = false;
+        for (int32 i = 0; i < nLevels; i++)
+        {
+            const DungeonFinderLevelTable & tLevel = ptDef->arDungeonFinderLevelTables[i];
+            for (int32 j = 0; t.arUsed[i] && j < (int32)t.arTransitions[i].size(); j++)
+            {
+                for (int32 k = 0; t.arTransitions[i][j] > 0.0f && k < nLevels; k++)
+                {
+                    if (!t.arUsed[k] && ptDef->arDungeonFinderLevelTables[k].snoWorldTileset == tLevel.arTransitions[j].snoNextWorld)
+                    {
+                        t.arUsed[k] = bMore = true;
+                    }
+                }
+            }
+        }
+    }
     t.flMiddleWeight = sMiddle(arPositive);
     t.flMiddleTransition = sMiddle(arPositiveTransitions);
     sgarTables.push_back(t);
@@ -146,15 +174,15 @@ void D3ModRiftMapsApply(const DungeonFinderDefinition * ptDefConst)
     {
         return;
     }
-    const CRefString sEngine = SNOToString(DUNGEONFINDER_SNO, ptDefConst->tHeader.snoHandle);
+    const SNO snoEngine = ptDefConst->tHeader.snoHandle;
     const char * szKind, * szOff, * szOn;
-    if (strcmp(sEngine.str(), "X1_DungeonFinderEngine") == 0)
+    if (snoEngine == GlobalSNOGet(GLOBALSNO_DUNGEON_FINDER_ENGINE))
     {
         szKind = "Nephalem Rift";
         szOff = "rift_maps_off";
         szOn = NULL;
     }
-    else if (strcmp(sEngine.str(), "X1_DungeonFinderEngine_GreaterRift") == 0)
+    else if (snoEngine == GlobalSNOGet(GLOBALSNO_DUNGEON_FINDER_ENGINE_GREATERRIFT))
     {
         szKind = "Greater Rift";
         szOff = "grift_maps_off";
@@ -173,18 +201,33 @@ void D3ModRiftMapsApply(const DungeonFinderDefinition * ptDefConst)
         arOff[i] = d3_mod_has(szOff, t.arKeys[i].c_str()) != 0;
         arOn[i] = !arOff[i] && szOn && d3_mod_has(szOn, t.arKeys[i].c_str()) != 0;
     }
+    // Each entry's first-floor weight.
+    std::vector<float> arWeight(t.nLevels);
     float flTotal = 0.0f;
+    bool bAnyOn = false;
     for (int32 i = 0; i < t.nLevels; i++)
     {
-        flTotal += arOff[i] ? 0.0f : (arOn[i] && t.arWeights[i] <= 0.0f) ? t.flMiddleWeight : t.arWeights[i];
+        arWeight[i] = arOff[i] ? 0.0f : (arOn[i] && t.arWeights[i] <= 0.0f) ? t.flMiddleWeight : t.arWeights[i];
+        flTotal += arWeight[i];
+        bAnyOn = bAnyOn || (!arOff[i] && (t.arUsed[i] || arOn[i]));
+    }
+    if (flTotal <= 0.0f && bAnyOn)
+    {
+        // Only maps the game uses as a later floor are left: let them be the first floor too.
+        for (int32 i = 0; i < t.nLevels; i++)
+        {
+            if (!arOff[i] && (t.arUsed[i] || arOn[i]))
+            {
+                arWeight[i] = t.flMiddleWeight;
+                flTotal += arWeight[i];
+            }
+        }
     }
     const bool bGame = flTotal <= 0.0f;  // every map off: the game's own weights
-    int32 nOn = 0, nMaps = 0;
-    std::string sPrev;
     for (int32 i = 0; i < t.nLevels; i++)
     {
         DungeonFinderLevelTable & tLevel = ptDef->arDungeonFinderLevelTables[i];
-        tLevel.flWeight = bGame || !arOff[i] ? ((!bGame && arOn[i] && t.arWeights[i] <= 0.0f) ? t.flMiddleWeight : t.arWeights[i]) : 0.0f;
+        tLevel.flWeight = bGame ? t.arWeights[i] : arWeight[i];
         const int32 nTransitions = (int32)t.arTransitions[i].size();
         for (int32 j = 0; j < nTransitions; j++)
         {
@@ -201,12 +244,49 @@ void D3ModRiftMapsApply(const DungeonFinderDefinition * ptDefConst)
             }
             tTransition.flWeight = flWeight;
         }
-        // One count per map key, for the log.
-        if (sPrev.find("," + t.arKeys[i] + ",") == std::string::npos)
+    }
+    // For the log: maps a rift can now reach (a first floor, or a later floor from one).
+    std::vector<char> arLive(t.nLevels);
+    for (int32 i = 0; i < t.nLevels; i++)
+    {
+        arLive[i] = ptDef->arDungeonFinderLevelTables[i].flWeight > 0.0f;
+    }
+    for (bool bMore = true; bMore;)
+    {
+        bMore = false;
+        for (int32 i = 0; i < t.nLevels; i++)
         {
-            sPrev += "," + t.arKeys[i] + ",";
+            const DungeonFinderLevelTable & tLevel = ptDef->arDungeonFinderLevelTables[i];
+            for (int32 j = 0; arLive[i] && j < (int32)t.arTransitions[i].size(); j++)
+            {
+                for (int32 k = 0; tLevel.arTransitions[j].flWeight > 0.0f && k < t.nLevels; k++)
+                {
+                    if (!arLive[k] && ptDef->arDungeonFinderLevelTables[k].snoWorldTileset == tLevel.arTransitions[j].snoNextWorld)
+                    {
+                        arLive[k] = bMore = true;
+                    }
+                }
+            }
+        }
+    }
+    int32 nOn = 0, nMaps = 0;
+    std::string sMaps = ",", sOn = ",";
+    for (int32 i = 0; i < t.nLevels; i++)
+    {
+        const std::string sKey = "," + t.arKeys[i] + ",";
+        if (t.arKeys[i] == "Monster_Prototypes")  // the developers' test map has no row
+        {
+            continue;
+        }
+        if (sMaps.find(sKey) == std::string::npos)
+        {
+            sMaps += t.arKeys[i] + ",";
             nMaps++;
-            nOn += !arOff[i];
+        }
+        if (arLive[i] && sOn.find(sKey) == std::string::npos)
+        {
+            sOn += t.arKeys[i] + ",";
+            nOn++;
         }
     }
     DungeonFinderRefreshTotalWeights(ptDef);

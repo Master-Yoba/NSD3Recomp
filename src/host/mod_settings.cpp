@@ -878,6 +878,10 @@ extern "C" void d3_mod_set_item(const char * name, const char * item, int on)
     {
         const char * comma = strchr(s, ',');
         Str entry = comma ? Str(s, comma) : Str(s);
+        if (entry == "-")
+        {
+            entry.clear();  // the empty list's mark, not an item
+        }
         if (strcasecmp(entry.c_str(), item) == 0)
         {
             had = true;

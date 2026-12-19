@@ -134,8 +134,9 @@ next rift opened. Both lists are also in the F10 overlay.
   other five, **Aqueducts, Catacombs, Ice Caves, Sewers and Spider Caves**, weigh nothing in
   the table, so the game never picks them. They sit at the top of the list, unticked; tick one
   to bring it back. It gets the table's middle weight, as a first floor and as a later floor.
-- A turned-off map is skipped as the first floor and as every later floor. If every map of a
-  list is off, rifts use the game's own list, so a rift can always open.
+- A turned-off map is skipped as the first floor and as every later floor. If only maps the
+  game uses as a later floor are left ticked (Desert, say), they can be the first floor too. If
+  every map of a list is off, rifts use the game's own list, so a rift can always open.
 - The settings in `<save>/mods.txt` are comma-separated map keys (the tileset's name without
   `X1_LR_Tileset_`, its size and `Exterior_`): `rift_maps_off` and `grift_maps_off` name maps
   turned off, `grift_maps_on` the left-out Greater Rift maps turned on. For example
