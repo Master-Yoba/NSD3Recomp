@@ -12,13 +12,14 @@ CAMP = 'caOUT_RefugeeCamp'
 # What the game does not say about a step. follow: the person to stay with. doors: portals that
 # count as the target, by a part of the place's name, each with the aim that ends it and where
 # it usually is, or all the places it has been.
-# at: places to walk to in turn. meet: where somebody waits who then comes along. use: a thing the quest wants pressed. home: the camp is next. leave: portal out of a
-# cave that is done with. walk: there is no waypoint. stay: the place not to leave once searched.
+# at: places to walk to in turn. meet: where somebody waits who then comes along. use: a thing
+# the quest wants pressed. home: the camp is next. leave: portal out of a cave that is done with.
+# walk: there is no waypoint. stay: the place not to leave once searched.
 # Where the cave mouths of the Boneyard are. Which cave is behind which changes from game to game.
 CAVES = (882+3932j, 589+3942j, 361+3920j, 191+3660j, 841+3680j, 1069+3702j, 1259+3942j)
 JEWELER = {'A2_dun_Aqd_Special_01': (None, 2791+4155j), 'Aqd_Oasis_Level00': (None, 0)}
 HINTS = {
-    (80322, 102): {'follow': 'EnchantressNPC'},
+    (80322, 102): {'at': [2722+1575j]},  # she keeps up with us
     (80322, 91): {'doors': {'CellarEast': ('CellarEast', (2357+1715j, 2028+1703j, 1910+1543j)),
                             'CellarWest': ('CellarWest', (2288+969j, 2454+1042j))}},
     (80322, 58): {'at': [2178+1080j]},
