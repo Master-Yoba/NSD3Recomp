@@ -376,12 +376,21 @@ bool MakeHostBuffer(HostBuffer & b, VkDeviceSize size, VkBufferUsageFlags usage)
     VkMemoryAllocateInfo ai = {VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
     ai.allocationSize = req.size;
     ai.memoryTypeIndex = MemoryType(req.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
-    if (ai.memoryTypeIndex == UINT32_MAX || vkAllocateMemory(g_device, &ai, nullptr, &b.memory) != VK_SUCCESS)
+    const bool allocated = ai.memoryTypeIndex != UINT32_MAX && vkAllocateMemory(g_device, &ai, nullptr, &b.memory) == VK_SUCCESS;
+    void * mapped = nullptr;
+    if (!allocated || vkBindBufferMemory(g_device, b.buffer, b.memory, 0) != VK_SUCCESS ||
+        vkMapMemory(g_device, b.memory, 0, VK_WHOLE_SIZE, 0, &mapped) != VK_SUCCESS)
     {
+        // Out of memory, and the next draw asks again: nothing is kept of this try.
+        vkDestroyBuffer(g_device, b.buffer, nullptr);
+        if (allocated)
+        {
+            vkFreeMemory(g_device, b.memory, nullptr);
+        }
+        b = HostBuffer{};
         return false;
     }
-    vkBindBufferMemory(g_device, b.buffer, b.memory, 0);
-    vkMapMemory(g_device, b.memory, 0, VK_WHOLE_SIZE, 0, reinterpret_cast<void **>(&b.mapped));
+    b.mapped = static_cast<uint8_t *>(mapped);
     b.size = size;
     return true;
 }
@@ -3064,6 +3073,8 @@ VkPrimitiveTopology Topology(int primitive, bool * ok)
     }
 }
 
+VkSampleCountFlagBits g_pipelineSamples;    // the samples PipelineFor's last pipeline is for
+
 Pipeline * PipelineFor(VkPrimitiveTopology topology)
 {
     Shader * vs = ActiveShader(0);
@@ -3089,7 +3100,7 @@ Pipeline * PipelineFor(VkPrimitiveTopology topology)
     key.depthFormat = depth && depth->attachView ? depth->format : 0;
     key.topology = topology;
     key.polygonMode = g_draw.polygon.mode == 1 && g_fillNonSolid ? 1 : 0;
-    key.samples = PassSamples(true);
+    key.samples = g_pipelineSamples = PassSamples(true);
     key.stencilFormat = depth && depth->attachView && depth->hasStencil ? depth->format : VK_FORMAT_UNDEFINED;
     std::string k(reinterpret_cast<const char *>(&key), sizeof(key));
     auto known = g_pipelines.find(k);
@@ -4271,6 +4282,17 @@ void DrawElementsBaseVertex(void * cb, int primitive, int indexType, int count, 
     {
         g_stats[kNoTarget]++;
         return;
+    }
+    if (g_pipelineSamples != g_passSamples)
+    {
+        // The copies above ended the pass and the new one draws with other samples, or there was
+        // no memory for MSAA (as in the Metal driver). The descriptor sets are the shaders' own.
+        pipeline = PipelineFor(topology);
+        if (!pipeline)
+        {
+            g_stats[kNoPipeline]++;
+            return;
+        }
     }
     // A pass with one sample on a depth target whose multisampled picture is current, such as
     // the game's copies of the scene's colour (which keep the depth target set), leaves that
