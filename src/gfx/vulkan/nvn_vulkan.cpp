@@ -20,6 +20,9 @@
 //
 // The entry points keep the Metal driver's names (d3_nvn_metal_overrides, ..._start),
 // which the do-nothing driver (../null/nvn_null.cpp) looks for.
+#ifdef __APPLE__
+#define VK_ENABLE_BETA_EXTENSIONS   // VK_KHR_portability_subset, for MoltenVK (D3_MAC_VULKAN); before any vulkan.h
+#endif
 #include "compat/d3_host_malloc.h"
 #include "compat/d3_mod_settings.h"
 #include "../null/nvn_null.h"
@@ -28,13 +31,11 @@
 #include "host/frame_log.h"
 #include "compat/d3_why.h"
 #include "host/window.h"
+#include "record_list.h"
 #include "vk_fsr3.h"
 #include "vk_post.h"
 
 #define VK_NO_PROTOTYPES
-#ifdef __APPLE__
-#define VK_ENABLE_BETA_EXTENSIONS   // VK_KHR_portability_subset, for MoltenVK (D3_MAC_VULKAN)
-#endif
 #include <filesystem>
 #include <vulkan/vulkan.h>
 #ifdef D3_OVERLAY
@@ -3573,7 +3574,7 @@ const uint32_t kSavedVersion = 1;
 std::thread * g_warmThread;
 std::atomic<bool> g_warmStop{false};
 std::atomic<int> g_warmMade{0};
-std::unordered_map<std::string, bool> g_savedKnown;     // the records pipelines.bin holds (warm-up thread only)
+RecordList g_savedList(kSavedMagic, kSavedVersion, sizeof(SavedPipeline));     // pipelines.bin (warm-up thread only)
 
 std::string PipelineListPath() { return CacheFolder() + "/pipelines.bin"; }
 std::string PipelineCachePath() { return CacheFolder() + "/pipeline-cache.bin"; }
@@ -3641,26 +3642,12 @@ void WritePipelineCache()
 // The records of pipelines.bin, each once; none when it is missing or from another layout.
 std::vector<SavedPipeline> ReadPipelineList()
 {
-    std::vector<char> data;
     std::vector<SavedPipeline> out;
-    if (!ReadFile(PipelineListPath(), data) || data.size() < 12)
-    {
-        return out;
-    }
-    uint32_t head[3];
-    memcpy(head, data.data(), sizeof head);
-    if (head[0] != kSavedMagic || head[1] != kSavedVersion || head[2] != sizeof(SavedPipeline))
-    {
-        return out;
-    }
-    for (size_t at = 12; at + sizeof(SavedPipeline) <= data.size(); at += sizeof(SavedPipeline))
+    for (const std::string & record : g_savedList.Read(PipelineListPath()))
     {
         SavedPipeline s;
-        memcpy(&s, data.data() + at, sizeof s);
-        if (g_savedKnown.emplace(Bytes(s), true).second)
-        {
-            out.push_back(s);
-        }
+        memcpy(&s, record.data(), sizeof s);
+        out.push_back(s);
     }
     return out;
 }
@@ -3673,34 +3660,12 @@ bool AppendPipelineList()
         std::lock_guard<std::mutex> lock(g_warmLock);
         made.swap(g_madeSince);
     }
-    std::vector<SavedPipeline> fresh;
+    std::vector<std::string> records;
     for (const SavedPipeline & s : made)
     {
-        if (g_savedKnown.emplace(Bytes(s), true).second)
-        {
-            fresh.push_back(s);
-        }
+        records.push_back(Bytes(s));
     }
-    if (fresh.empty())
-    {
-        return false;
-    }
-    std::string path = PipelineListPath();
-    struct stat st;
-    bool start = stat(path.c_str(), &st) != 0 || st.st_size < 12;
-    FILE * f = fopen(path.c_str(), start ? "wb" : "ab");
-    if (!f)
-    {
-        return false;
-    }
-    if (start)
-    {
-        uint32_t head[3] = {kSavedMagic, kSavedVersion, sizeof(SavedPipeline)};
-        fwrite(head, sizeof head, 1, f);
-    }
-    fwrite(fresh.data(), sizeof(SavedPipeline), fresh.size(), f);
-    fclose(f);
-    return true;
+    return g_savedList.Add(PipelineListPath(), records);
 }
 
 // A shader for the warm-up thread, from the translation PipelineFor's draw would load
