@@ -13,3 +13,18 @@ if (tWeightedPopulation.bPlaystationOnly != FALSE || tWeightedPopulation.bExclud
 @@ replace
 if ((tWeightedPopulation.bPlaystationOnly != FALSE && !d3_mod_on("exclusives")) || tWeightedPopulation.bExcludeFromTieredRift != FALSE)
 @@ end
+
+# Rift maps (issue 507, src/mods/rift_maps.cpp): before a rift's first floor is picked, the
+# player's map choices set the table's weights (maps turned off weigh nothing, first floor or
+# later; maps turned on get one), and the totals are summed again. Every later floor of the
+# same rift is picked from the same table, so this one call covers them.
+@@ patch mod
+@@ find
+    BOOL bPickForTieredRift = NephalemRiftManager::IsTieredRiftActive();
+    float flTotalDungeonFinderLevelWeights = ptDefDungeonFinder->flTotalDungeonFinderLevelWeights;
+@@ replace
+    void D3ModRiftMapsApply(const DungeonFinderDefinition *);
+    D3ModRiftMapsApply(ptDefDungeonFinder);
+    BOOL bPickForTieredRift = NephalemRiftManager::IsTieredRiftActive();
+    float flTotalDungeonFinderLevelWeights = ptDefDungeonFinder->flTotalDungeonFinderLevelWeights;
+@@ end
