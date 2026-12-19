@@ -3,6 +3,7 @@
 The client lists the step's targets (a person, a monster, a lever, a world to enter), the
 quest markers and where every portal leads. Only what those leave open is written down here.
 """
+from campaign_qa import BARRED
 from campaign_scout import Scout
 
 TALK, OWN, KILL, USE, AREA, SCENE, WORLD, PLACE, GROUP = 0, 1, 2, 3, 4, 5, 6, 7, 11
@@ -222,6 +223,9 @@ class Guide:
             return 0j, ai.pulse('town portal', 14, 7500), 'town portal'
 
     def priority(self, ai, f, a, d):
+        if a.kind == 'E' and any(n in a.name for n in BARRED) and d > 9:
+            # A wide one stops us before we are near it. If we still get on, leave it alone.
+            return d - 146 if 700 < f.tick - ai.idle_since < 6000 else 999
         if a.kind == 'E' and (d < 8 or a.name in self.names and d < 60):
             return d - 148
         if a.kind == 'G' and '_door_' in a.name and d < 16:
@@ -253,7 +257,7 @@ class Desert(Scout):
         return a.name == 'Belial' or super().reachable(f, a)  # he stands beyond the edge of the floor
 
     def fit(self, f, clear=30):
-        return not any(a.kind == 'E' and abs(a.pos - f.pos) < clear and 'reakable' not in a.name for a in f.actors)
+        return not any(a.kind == 'E' and abs(a.pos - f.pos) < clear and not any(n in a.name for n in BARRED) for a in f.actors)
 
     def sell(self, f):
         """Sell what is marked as junk to the pedlar in the camp, and go back if we left for that."""

@@ -31,6 +31,9 @@ class Item:
     name: str
 
 
+BARRED = 'Barricade', 'Breakable_Wall'  # only blows open these, and the wide ones stop us well short
+
+
 class Frame:
     def __init__(self, text):
         header, *lines = text.splitlines()
@@ -896,7 +899,8 @@ class Pilot:
             return delta, -1, 'collect globe'
         if actor and cain == 23 and 'Portal' in actor.name and abs(delta) < 27:
             return 0j, self.pulse('enter', 0, 800), 'enter cathedral'
-        if actor and (actor.kind == 'E' or 'Breakable' in actor.name or 'Barricade' in actor.name) and abs(delta) < (16 if actor.kind == 'G' else 10):
+        if actor and (actor.kind == 'E' or 'Breakable' in actor.name or 'Barricade' in actor.name) and abs(delta) < (
+                17 if actor.kind == 'G' or any(n in actor.name for n in BARRED) else 10):
             self.last_move = f.tick
             attack = 0
             if f.level >= 4 and abs(delta) < 8 and (

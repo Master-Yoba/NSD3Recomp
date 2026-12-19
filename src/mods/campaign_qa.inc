@@ -213,7 +213,7 @@ static void CampaignTick()
         // A barricade across the way is listed as an enemy once it is in reach: it only gives way to blows.
         const auto what = SNOToString(ACTOR_SNO,a->GetActorSNO());
         const bool barred = a->IsGizmo() && a->IsTargetable() && (strstr(what.str(),"Barricade") || strstr(what.str(),"Breakable_Wall")) &&
-                            WorldPlaceDistanceSquared(place,here) < 10*10;
+                            WorldPlaceDistanceSquared(place,here) < 17*17;
         const bool enemy = barred || (a->IsMonster() && a->IsAlive() && a->IsTargetable() && ACDIsHostile(*hero,*a,FALSE));
         const bool usable = a->IsGizmo() && a->IsOperatableGizmo(hero->id,FALSE);
         const bool quest = sIsQuestActor(a) || sHasConversation(a,player->nPlayerIndex);

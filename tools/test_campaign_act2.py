@@ -59,6 +59,13 @@ class DesertTests(unittest.TestCase):
                 'A 6 E 0 1262 1290 0 TriuneCultist_D')
         self.assertEqual(Desert().decide(frame(*rows, at=(1283, 1291)))[2], 'use machine caOut_Cage')
 
+    def test_smashes_a_wide_barricade_once_it_stops_us(self):
+        rows = ('V A2_caOUT_StingingWinds_PreAlcarnus', 'Q 74128 54 1 0 0 0 Alcarnus',
+                'T 74128 6 0 0 caOut_Cellar_Alcarnus_Main', 'A 5 E 0 1018 1528 0 caOut_StingingWinds_Barricade_A')
+        pilot = Desert()
+        self.assertNotIn('Barricade', pilot.decide(frame(*rows, at=(1031, 1534)))[2])
+        self.assertIn('fight caOut', pilot.decide(frame(*rows, at=(1031, 1534), tick=1000))[2])
+
     def test_goes_home_when_the_city_gate_is_across_the_desert(self):
         rows = ('V A2_caOut_Oasis', 'Q 57339 10 1 0 0 0 Belial', 'T 57339 6 0 0 a2dun_Cald_Uprising')
         self.assertEqual(Desert().decide(frame(*rows, at=(3500, 4000)))[2], 'town portal')
