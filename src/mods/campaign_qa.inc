@@ -2,6 +2,7 @@
 #include "X/Client/Camera/CameraManager.h"
 #include "X/Client/Console/Online.h"
 #include "X/Common/Quests/Quests.h"
+#include "X/Common/Definitions/ActDefinition.h"
 #include "X/Common/ActorInventory.h"
 #include "X/Common/Attributes/FastAttribute.h"
 #include "X/Common/SNO/SNOFiles.h"
@@ -119,6 +120,9 @@ static void CampaignTick()
     const bool dump = CampaignGear::Requests(base, player, hero);
     fprintf(f, "W %d %s\n", (int)GameGetCurrentAct(),
             SNOToString(WORLD_SNO, WorldCommonGetWorldSNO(here.idSWorld)).str());
+    const SNO area = ACDGetLevelArea(*hero);
+    if (area != SNO_NONE) fprintf(f, "V %s\n", SNOToString(LEVELAREA_SNO, area).str());
+    CampaignObjectives(f);
     if (auto *markers = sgtMinimapGlobals->ptListServerMarkers)
     {
         POS pos = markers->GetStartAssoc();
@@ -130,6 +134,9 @@ static void CampaignTick()
             if (marker.tPlace.idSWorld == here.idSWorld && !marker.m_bIsPing && marker.m_snoQuestSource != SNO_NONE)
                 fprintf(f, "P %d %.2f %.2f %.2f\n", (int)marker.m_snoQuestSource,
                         marker.tPlace.wp.x, marker.tPlace.wp.y, marker.tPlace.wp.z);
+            else if (marker.tPlace.idSWorld != here.idSWorld && !marker.m_bIsPing && marker.m_snoQuestSource != SNO_NONE)
+                fprintf(f, "X %d %s %.2f %.2f\n", (int)marker.m_snoQuestSource,
+                        SNOToString(WORLD_SNO, WorldCommonGetWorldSNO(marker.tPlace.idSWorld)).str(), marker.tPlace.wp.x, marker.tPlace.wp.y);
         }
     }
     const int buttons[] = {0,1,3,2,6,7,8,9,13,15,12,14,10,11,4,5};
@@ -162,14 +169,14 @@ static void CampaignTick()
     if (dump)
     {
         plan.map.Dump((base+"floor").c_str());
-        // Also every monster that exists, for a quest that waits for one that cannot be seen.
+        // Also everything that exists, for a quest that waits for something that cannot be seen.
         if (FILE *m = fopen((base+"monsters").c_str(), "a"))
         {
             ACDIterator each;
             while (ActorCommonDataIterate(each))
             {
                 auto *a = each.ptElement;
-                if (!a || !a->IsMonster()) continue;
+                if (!a || a->IsItem() || !a->IsInWorld()) continue;
                 const auto at = a->GetPlace();
                 fprintf(m, "%lld %u %d in%d hid%d live%d tgt%d foe%d hp%.0f %.1f %.1f %.1f %s\n", (long long)tick, (unsigned)a->id,
                         (int)at.idSWorld, a->IsInWorld(), a->IsHidden(), a->IsAlive(), a->IsTargetable(), ACDIsHostile(*hero,*a,FALSE),
@@ -199,13 +206,20 @@ static void CampaignTick()
         auto *a = it.ptElement;
         if (!a || a == hero || !a->IsInWorld() || a->IsHidden()) continue;
         const auto place = a->GetPlace();
-        if (place.idSWorld != here.idSWorld || WorldPlaceDistanceSquared(place,here)>65*65) continue;
+        if (place.idSWorld != here.idSWorld) continue;
+        const auto *way = a->IsGizmo() ? a->ptResolvedDest : nullptr;
+        // Doors to other places and people with news can be planned for from any distance.
+        if (WorldPlaceDistanceSquared(place,here) > 65*65 && !way && !sIsQuestActor(a)) continue;
         const bool enemy = a->IsMonster() && a->IsAlive() && a->IsTargetable() && ACDIsHostile(*hero,*a,FALSE);
         const bool usable = a->IsGizmo() && a->IsOperatableGizmo(hero->id,FALSE);
         const bool quest = sIsQuestActor(a) || sHasConversation(a,player->nPlayerIndex);
         if (!enemy && !usable && !quest && !a->IsNPC() && !a->IsItem()) continue;
         const float reach = plan.Reach({place.wp.x,place.wp.y}, place.wp.z);
         if (reach >= 0) fprintf(f,"L %u %.1f\n",(unsigned)a->id,reach);
+        if (way) fprintf(f, "D %u %s %s\n", (unsigned)a->id, SNOToString(WORLD_SNO, way->snoWorld).str(),
+                         way->snoDestLevelArea != SNO_NONE ? SNOToString(LEVELAREA_SNO, way->snoDestLevelArea).str() : "-");
+        if (const int news = a->AttributesGetInt(MakeAttribKey(ATTRIBUTE_CONVERSATION_ICON, player->nPlayerIndex)))
+            fprintf(f, "C %u %d %d\n", (unsigned)a->id, news, (int)sIsQuestActor(a));  // what the sign over the head is
         fprintf(f,"A %u %c %d %.2f %.2f %.2f %s\n",(unsigned)a->id,enemy?'E':usable?'G':a->IsItem()?'I':'N',
                 (int)quest,place.wp.x,place.wp.y,place.wp.z,SNOToString(ACTOR_SNO,a->GetActorSNO()).str());
     }

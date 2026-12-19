@@ -22,7 +22,8 @@ SKILLS = (
 )
 BOSSES = ('SkeletonKing', 'Butcher', 'Unique', 'Warden', 'Blacksmith', 'Summon', 'Queen', 'Cultist', 'Boss')
 PASSIVES = ((0, 'Barbarian_Passive_Ruthless'),)
-STAGES = ('Intro', 'King_', 'Butcher', 'Tyrael', 'CainsHouse')  # scenes and boss rooms, where waiting is right
+STAGES = ('Intro', 'King_', 'Butcher', 'Tyrael', 'CainsHouse',
+          'BossFight', 'Belial', 'Alcarnus_Main', 'Adria_Level')  # scenes and boss rooms, where waiting is right
 ANY = 1e9  # no particular height
 LOCAL = ('fight', 'use ', 'enter', 'overpower', 'evade', 'unstick', 'detour', 'collect', 'browse')
 

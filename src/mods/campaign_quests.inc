@@ -45,3 +45,39 @@ static void CampaignQuests(const std::string &base)
     fclose(f);
     rename((base + "quests.tmp").c_str(), (base + "quests").c_str());
 }
+
+// What the current step of each active story quest waits for, one line each: T <quest> <type>
+// <count so far> <done> <target>. Types are the game's: 0 talk, 1 own an item, 2 kill, 3 use,
+// 4 enter an area, 6 enter a world, 7 reach a place, 11 kill a group, 12 and 13 anything else.
+// Y names the areas the waypoint map would suggest.
+static void CampaignObjectives(FILE *f)
+{
+    auto *g = QuestsGetQuestGlobals();
+    POS pos = g ? g->tQuestInstanceList.GetHeadPosition() : nullptr;
+    while (pos)
+    {
+        const QuestInstance &q = g->tQuestInstanceList.GetNext(pos);
+        if (q.eInstanceState != QUEST_INSTANCE_ACTIVE) continue;
+        ScopedQuestDefinitionLockR quest(q.snoQuest);
+        if (!quest || quest->eQuestType != 0) continue;
+        for (uint32 i = 0; i < quest->serQuestSteps.dwSize / sizeof(QuestStep); ++i)
+        {
+            const QuestStep &step = quest->arQuestSteps[i];
+            if (step.nUID != q.nCurrentStepUID) continue;
+            for (SNO area : step.snoWaypointLevelAreas)
+                if (area != SNO_NONE) fprintf(f, "Y %s\n", SNOToString(LEVELAREA_SNO, area).str());
+            int n = 0;
+            for (uint32 j = 0; j < step.serStepObjectiveSets.dwSize / sizeof(QuestStepObjectiveSet); ++j)
+            {
+                const QuestStepObjectiveSet &set = step.arStepObjectiveSets[j];
+                for (uint32 k = 0; k < set.serStepObjectives.dwSize / sizeof(QuestStepObjective) && n < 20; ++k, ++n)
+                {
+                    const QuestStepObjective &o = set.arStepObjectives[k];
+                    const bool sno = o.snoname1.snoHandle != SNO_NONE;
+                    fprintf(f, "T %d %d %d %d %s\n", (int)q.snoQuest, (int)o.eObjectiveType, q.arObjectiveState[n], (int)q.arObjectiveCompleted[n],
+                            sno ? SNOToString(o.snoname1.snoGroup, o.snoname1.snoHandle).str() : o.serParam1.dwSize ? &o.szParam1_VariableArray[0] : "-");
+                }
+            }
+        }
+    }
+}

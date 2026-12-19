@@ -46,10 +46,24 @@ class Frame:
         self.dialog, self.potion, self.revive = 0, -1, 0
         self.nav, self.walk, self.items = None, {}, []
         self.skills, self.fury, self.menu = [], 0, False
+        self.area, self.areas, self.aims = '', [], []  # where we are, the map's suggestions, what the step waits for
+        self.ways, self.news, self.afar = {}, {}, []  # where portals lead, signs over heads, markers in other worlds
         for line in lines:
             tag, *v = line.split()
             if tag == 'W':
                 self.act, self.zone = int(v[0]), v[1]
+            elif tag == 'V':
+                self.area = v[0]
+            elif tag == 'Y':
+                self.areas.append(v[0])
+            elif tag == 'T':
+                self.aims.append((int(v[0]), int(v[1]), int(v[2]), v[3] == '1', ' '.join(v[4:])))
+            elif tag == 'X':
+                self.afar.append((int(v[0]), v[1]))
+            elif tag == 'D':
+                self.ways[int(v[0])] = v[1], v[2]
+            elif tag == 'C':
+                self.news[int(v[0])] = int(v[1]), v[2] == '1'
             elif tag == 'P':
                 self.pins.append((int(v[0]), complex(float(v[1]),float(v[2]))))
             elif tag == 'Q':
@@ -369,8 +383,8 @@ class Pilot:
         if self.dead_since and self.trail:
             self.resume(f, self.trail)
         self.dead_since = None
-        if (self.chapter and f.zone=='trOUT_Town' and
-                any(q[:3]==(136656,8,1) for q in f.quests) and
+        if (self.chapter and f.zone in ('trOUT_Town', 'caOUT_RefugeeCamp') and
+                any(q[:3] in ((136656,8,1), (57339,14,1)) for q in f.quests) and
                 any(a.name=='Hub_CaravanLeader' and abs(a.pos-f.pos)<9 for a in f.actors)):
             self.idle_since = f.tick
             return 0j, self.pulse('travel',0,700), 'accept caravan travel'
@@ -1101,7 +1115,7 @@ def real_time_left(folder, minutes):
     return float(started.read_text()) + minutes * 60 - time.time()
 
 
-def run(folder, seconds, act_one=False, fast=True, real_minutes=0):
+def run(folder, seconds, act_one=False, fast=True, real_minutes=0, act_two=False):
     if fast:
         from campaign_scout import Scout
         pilot = Scout(folder)
@@ -1110,6 +1124,9 @@ def run(folder, seconds, act_one=False, fast=True, real_minutes=0):
     if act_one:
         from campaign_act1 import Chapter
         pilot.chapter = Chapter()
+    if act_two:
+        from campaign_act2 import Desert
+        pilot = Desert(folder)
     last = report = 0
     previous = None
     reason = 'nothing seen yet'
@@ -1134,7 +1151,10 @@ def run(folder, seconds, act_one=False, fast=True, real_minutes=0):
                 return 1
             print('Act II reached', f.zone, f.level, record, flush=True)
             return 0
-        if not act_one and (folder / 'kill').exists():
+        if act_two and f.act == 200:
+            print('Act III reached', f.zone, f.level, flush=True)
+            return 0
+        if not act_one and not act_two and (folder / 'kill').exists():
             record = (folder / 'kill').read_text().split()
             if any(q[:3] == (72061, 48, 1) for q in f.quests):
                 print('Skeleton King death confirmed', record, f.level, f.quests, flush=True)
@@ -1163,8 +1183,10 @@ if __name__ == '__main__':
     parser.add_argument('folder', type=Path)
     parser.add_argument('--seconds', type=int, default=10800)
     parser.add_argument('--act-one', action='store_true')
+    parser.add_argument('--act-two', action='store_true')
     parser.add_argument('--classic', action='store_true', help='the first pilot, for comparison')
     parser.add_argument('--real-minutes', type=float, default=0,
                         help='give up once the whole run, both halves, has taken this long')
     args = parser.parse_args()
-    raise SystemExit(run(args.folder, args.seconds, args.act_one, not args.classic, args.real_minutes))
+    raise SystemExit(run(args.folder, args.seconds, args.act_one, not args.classic, args.real_minutes,
+                         args.act_two))
