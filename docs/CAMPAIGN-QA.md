@@ -220,9 +220,8 @@ floor, so no walking route to him exists.
 A barricade or breakable wall within reach is listed as an enemy (`E`), because only blows open it.
 Side caves the step has no use for are left by town portal.
 
-Four runs in a row from different saves, at 8 times speed with nobody helping: 12 to 14 real minutes
-(93 to 110 game minutes) each, one death in all, level 24 to 26 at the end. Act I with the same
-build: 16 real minutes, no deaths.
+Four runs in a row from different saves, at 8 times speed with nobody helping: 12 to 15 real minutes
+(89 to 113 game minutes) each, no deaths, level 24 to 26 at the end.
 
 `echo floor >> act` in the observation directory writes the known floor to `floor` and everything
 that exists in the world to `monsters`.
