@@ -51,3 +51,12 @@
         if (d3_mod_on("anointed_item_level") && nRequiredLevel == 1 && nRawDetailLevel > 1)
             sRequiredLevel += CRefString().Format(" {c:ffffffff}(%d)", nRawDetailLevel);
 @@ end
+
+# Item durability (src/mods/mod_rows.h, issue #505): the game's own tooltip line for damaged and
+# broken items, on every item that can wear.
+@@ patch mod
+@@ find
+        if (bItemIsDamaged || bItemIsBroken)
+@@ replace
+        if (bItemIsDamaged || bItemIsBroken || d3_mod_on("item_durability"))
+@@ end
