@@ -64,6 +64,7 @@ struct SocketState {
     int real;                       // LAN play with a PS4: its real socket + 1, or 0
 };
 static SocketState g_sockets[kSockets];
+static unsigned char g_inUse[kSockets];     // 1 from Socket to Close
 
 static int Fail(int error)
 {
@@ -89,7 +90,17 @@ static SocketState * Find(int socket)
 int GetLastErrno() { return t_error; }
 int Socket(int, int type, int)
 {
-    int socket = __atomic_fetch_add(&g_nextSocket, 1, __ATOMIC_RELAXED) & (kSockets - 1);
+    // The next number no open socket has: a socket kept open (LAN play's) must not be given
+    // away once the numbers come round again. With every one in use, the oldest goes.
+    int socket = 0;
+    for (int i = 0; i < kSockets; i++)
+    {
+        socket = __atomic_fetch_add(&g_nextSocket, 1, __ATOMIC_RELAXED) & (kSockets - 1);
+        if (!__atomic_exchange_n(&g_inUse[socket], 1, __ATOMIC_ACQ_REL))
+        {
+            break;
+        }
+    }
     g_sockets[socket] = SocketState{};
     if (type == 2 && d3_ps4_lan_active())       // SOCK_DGRAM
     {
@@ -106,6 +117,7 @@ int Close(int socket)
             d3_ps4_lan_close(s->real - 1);
         }
         *s = SocketState{};
+        __atomic_store_n(&g_inUse[socket], 0, __ATOMIC_RELEASE);
     }
     return 0;
 }

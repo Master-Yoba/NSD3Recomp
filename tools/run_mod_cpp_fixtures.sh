@@ -27,6 +27,10 @@ printf 'Testing damaged pack archives\n'
 "$cxx" -std=c++17 -I src tools/test_pack_index.cpp src/host/pack.cpp -o "$out/pack"
 "$out/pack"
 
+printf 'Testing game socket numbers\n'
+"$cxx" -std=c++17 -I src tools/test_socket_ids.cpp -o "$out/sockets"
+"$out/sockets"
+
 # LAN and online play's messages, on loopback only. Linux alone: the test needs 127.0.0.2 to
 # 127.0.0.4, which macOS does not have unless they are added by hand.
 if [ "$(uname)" = Linux ]
