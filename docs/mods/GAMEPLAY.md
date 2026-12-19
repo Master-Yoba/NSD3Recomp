@@ -19,7 +19,8 @@ corruption and the developer keys.
   experience, from kills, quests, bounties and rifts, at 2, 5, 10 or 100 times the game's,
   so levels and then paragon levels come that much faster. **None** (issue 502) turns
   experience off: kills, quests, bounties and rifts give none, so the hero stays at their
-  level and paragon level. It changes at once. The Cheats page's level and paragon rows
+  level and paragon level. The game's messages for rift rewards and kill streaks still
+  show the experience they would have given. It changes at once. The Cheats page's level and paragon rows
   still add exactly what they say, with any choice.
   `src/mods/cheats.cpp` (`D3ModExperience`), through `X/Server/Experience.cpp`.
 - **Monster density** (setting `monster_density`, on the Gameplay page; issue 374): every
