@@ -14,6 +14,7 @@
 #include "season_rotation.h"
 
 #include <ctype.h>
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -30,6 +31,7 @@
 #elif defined(__APPLE__)
 #include <crt_externs.h>
 #include <sys/sysctl.h>
+#include <unistd.h>
 #else
 #include <unistd.h>
 #endif
@@ -111,6 +113,7 @@ std::atomic<unsigned> g_generation{0};
 std::atomic<long long> g_checked{0};
 std::mutex g_mutex;                 // reading or writing the file
 long long g_fileTime = -1;
+bool g_unread;                      // the file is there but could not be read: not to be saved over
 // The file's lines. Made on first use: the game's static initialisers may ask for a setting
 // before this file's own would have run.
 Pairs & Chosen()
@@ -282,45 +285,108 @@ void Publish()
     g_generation++;
 }
 
+// The file's whole text; false when there is none. `unreadable` is set when the file is there
+// but stays closed to us: on Windows another program (a virus scanner, the launcher saving it)
+// can have it for a moment, so a few tries are made.
+bool ReadAll(const Str & path, Str & text, bool * unreadable = nullptr, int tries = 5)
+{
+    if (unreadable)
+    {
+        *unreadable = false;
+    }
+    while (tries-- > 0)
+    {
+        text.clear();
+        errno = 0;
+        if (FILE * f = fopen(path.c_str(), "rb"))
+        {
+            char buffer[4096];
+            size_t n;
+            while ((n = fread(buffer, 1, sizeof buffer, f)) > 0)
+            {
+                text.append(buffer, n);
+            }
+            const bool whole = !ferror(f);
+            fclose(f);
+            if (whole)
+            {
+                return true;
+            }
+        }
+        else if (errno == ENOENT || errno == ENOTDIR)
+        {
+            return false;
+        }
+        if (tries)
+        {
+#if defined(_WIN32)
+            Sleep(10);
+#else
+            usleep(10000);
+#endif
+        }
+    }
+    text.clear();
+    if (unreadable)
+    {
+        *unreadable = true;
+    }
+    return false;
+}
+
 // Called with g_mutex held.
 void ReadFile()
 {
     Str path = Path();
+    Str text;
     g_fileTime = FileTime(path);
-    g_chosen.clear();
-    if (FILE * f = fopen(path.c_str(), "r"))
+    const bool before = g_unread;
+    ReadAll(path, text, &g_unread, before ? 1 : 5);     // (no waiting each second for one that stays closed)
+    if (g_unread)
     {
-        char line[1024];
-        while (fgets(line, sizeof line, f))
+        if (!before)
         {
-            Str s = Trim(line);
-            // "name value", or "name = value" as RecompLauncher writes it (an INI file).
-            if (s.empty() || s[0] == '#' || s[0] == ';' || s[0] == '[')
+            fprintf(stderr, "mods: cannot read %s; trying again\n", path.c_str());
+        }
+        g_fileTime = -1;        // looked at again in a second; the settings in use stay
+        if (!g_table.load())
+        {
+            Publish();
+        }
+        return;
+    }
+    g_chosen.clear();
+    for (size_t at = 0; at < text.size();)
+    {
+        size_t end = text.find('\n', at);
+        end = end == Str::npos ? text.size() : end;
+        Str s = Trim(text.substr(at, end - at));
+        at = end + 1;
+        // "name value", or "name = value" as RecompLauncher writes it (an INI file).
+        if (s.empty() || s[0] == '#' || s[0] == ';' || s[0] == '[')
+        {
+            continue;
+        }
+        size_t space = s.find_first_of(" \t=");
+        Str name = s.substr(0, space);
+        Str value = space == Str::npos ? "" : Trim(s.substr(space));
+        if (!value.empty() && value[0] == '=')
+        {
+            value = Trim(value.substr(1));
+        }
+        bool found = false;
+        for (auto & kv : g_chosen)
+        {
+            if (kv.first == name)
             {
-                continue;
-            }
-            size_t space = s.find_first_of(" \t=");
-            Str name = s.substr(0, space);
-            Str value = space == Str::npos ? "" : Trim(s.substr(space));
-            if (!value.empty() && value[0] == '=')
-            {
-                value = Trim(value.substr(1));
-            }
-            bool found = false;
-            for (auto & kv : g_chosen)
-            {
-                if (kv.first == name)
-                {
-                    kv.second = value;
-                    found = true;
-                }
-            }
-            if (!found)
-            {
-                g_chosen.emplace_back(name, value);
+                kv.second = value;
+                found = true;
             }
         }
-        fclose(f);
+        if (!found)
+        {
+            g_chosen.emplace_back(name, value);
+        }
     }
     Publish();
 }
@@ -328,6 +394,12 @@ void ReadFile()
 void WriteFile()
 {
     Str path = Path();
+    if (g_unread)
+    {
+        // What it holds is not known, and would be lost.
+        fprintf(stderr, "mods: cannot save %s: it could not be read\n", path.c_str());
+        return;
+    }
     Str temp = path + ".tmp";
     if (FILE * f = fopen(temp.c_str(), "w"))
     {
@@ -345,6 +417,10 @@ void WriteFile()
             remove(temp.c_str());
         }
     }
+    else
+    {
+        fprintf(stderr, "mods: cannot save %s\n", path.c_str());
+    }
     g_fileTime = FileTime(path);
 }
 
@@ -361,24 +437,6 @@ void WriteFile()
 Str Sibling(const char * name)
 {
     return Str(d3_save_dir()) + "/" + name;
-}
-
-bool ReadAll(const Str & path, Str & text)
-{
-    text.clear();
-    FILE * f = fopen(path.c_str(), "rb");
-    if (!f)
-    {
-        return false;
-    }
-    char buffer[4096];
-    size_t n;
-    while ((n = fread(buffer, 1, sizeof buffer, f)) > 0)
-    {
-        text.append(buffer, n);
-    }
-    fclose(f);
-    return true;
 }
 
 void WriteAll(const Str & path, const Str & text)
@@ -418,6 +476,7 @@ Str Settings(const Str & text)
 
 std::atomic<int> g_reverted{0};
 Str * g_startText;              // mods.txt as this start read it
+bool g_startUnread;             // it could not be read: not kept as the last good settings
 std::atomic<bool> g_startOk{false};
 
 // One --set argument's "name=value" into the overrides, as d3_mod_override does.
@@ -519,12 +578,12 @@ void SafeStart()
     // The setup's run that writes the data layouts and quits (D3_DUMP_TYPES) never draws.
     if (getenv("D3_DUMP_TYPES"))
     {
-        ReadAll(Path(), *g_startText);
+        ReadAll(Path(), *g_startText, &g_startUnread);
         return;
     }
     const Str marker = Sibling("mods-starting.txt");
     Str mods, good, unused;
-    const bool haveMods = ReadAll(Path(), mods);
+    const bool haveMods = ReadAll(Path(), mods, &g_startUnread);
     const bool haveGood = ReadAll(Sibling("mods-lastgood.txt"), good);
     const bool unfinished = ReadAll(marker, unused);
     if (unfinished && haveMods && Settings(mods) != Settings(good))
@@ -802,6 +861,11 @@ extern "C" void d3_mod_set(const char * name, const char * value)
 #ifndef D3_DEDICATED_PROBE
     Current();
     std::lock_guard<std::mutex> lock(g_mutex);
+    // The file may have been changed since it was last looked at: the launcher's changes are kept.
+    if (FileTime(Path()) != g_fileTime)
+    {
+        ReadFile();
+    }
     // A value chosen in the game wins over one from the command line from now on.
     for (auto it = Overrides().begin(); it != Overrides().end(); ++it)
     {
@@ -923,7 +987,10 @@ extern "C" void d3_mods_started_ok(void)
         return;
     }
     std::lock_guard<std::mutex> lock(g_mutex);
-    WriteAll(Sibling("mods-lastgood.txt"), *g_startText);
+    if (!g_startUnread)
+    {
+        WriteAll(Sibling("mods-lastgood.txt"), *g_startText);
+    }
     remove(Sibling("mods-starting.txt").c_str());
     fprintf(stderr, "mods: started fine; its settings are kept as the last good ones\n");
 #endif

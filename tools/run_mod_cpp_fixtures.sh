@@ -15,6 +15,11 @@ printf 'Testing Shadow detail settings\n'
     src/host/mod_settings.cpp -pthread -o "$out/shadows"
 "$out/shadows"
 
+printf 'Testing the settings file\n'
+"$cxx" -std=c++17 -I src -I "$out" tools/test_mods_file.cpp src/host/mod_settings.cpp -pthread -o "$out/modsfile"
+mkdir "$out/mods"
+"$out/modsfile" "$out/mods" 2>/dev/null
+
 printf 'Testing hideout save replacement\n'
 "$cxx" -std=c++17 -I src tools/test_hideout_save.cpp -o "$out/hideout"
 "$out/hideout"
