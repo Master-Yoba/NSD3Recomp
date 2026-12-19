@@ -38,6 +38,10 @@ printf 'Testing the saved pipeline list\n'
 "$cxx" -std=c++17 -I src tools/test_record_list.cpp -o "$out/records"
 "$out/records"
 
+printf 'Testing sound effects\n'
+"$cxx" -std=c++17 -O2 -fsanitize=address -I src tools/test_sound_effects.cpp src/audio/sound_effects.cpp -o "$out/effects"
+"$out/effects" >/dev/null
+
 printf 'Testing damaged pack archives\n'
 "$cxx" -std=c++17 -I src tools/test_pack_index.cpp src/host/pack.cpp -o "$out/pack"
 "$out/pack"

@@ -87,7 +87,8 @@ struct ModPage
 
 enum { PAGE_LOOKS = 1, PAGE_CLASSES = 3, PAGE_CONTROLS = 5, PAGE_KEYS = 8, PAGE_HUD = 10,
        PAGE_BUFF_COUNTDOWN = 11, PAGE_STATUS = 12, PAGE_MODS = 13, PAGE_ITEM_LABELS = 14,
-       PAGE_ITEM_FILTER = 15, PAGE_MAP_OVERLAY = 16, PAGE_AUTOCAST = 17, PAGE_EXPERIMENTAL = 18, PAGE_LOOT = 20, PARENT_GAME = -2,
+       PAGE_ITEM_FILTER = 15, PAGE_MAP_OVERLAY = 16, PAGE_AUTOCAST = 17, PAGE_EXPERIMENTAL = 18, PAGE_LOOT = 20, PAGE_WORLD = 2,
+       PAGE_NEPHALEM_MAPS = 21, PAGE_GREATER_MAPS = 22, PARENT_GAME = -2,
        PARENT_MODS = -3 };  // PAGE_MODS is the main/pause menu's Mods list, not an Options tab
 
 // A page's number is part of its rows' option ids: add new pages at the end.
@@ -114,6 +115,8 @@ const ModPage sgarModPages[] = {
     D3_MOD_PAGE("Mods: Experimental", kD3ModExperimentalRows, -1, -1),  // PAGE_EXPERIMENTAL
     D3_MOD_PAGE("Mods: Scripts", kD3ModScriptsRows, -1, -1),  // issue 73, src/mods/scripts.cpp
     D3_MOD_PAGE("Mods: Loot Filter", kD3ModLootRows, -1, -1),  // PAGE_LOOT: issue 404, src/mods/salvage.cpp
+    D3_MOD_PAGE("Nephalem Rift Maps", kD3ModNephalemMapRows, PAGE_WORLD, -1),  // issue 507, src/mods/rift_maps.cpp
+    D3_MOD_PAGE("Greater Rift Maps", kD3ModGreaterMapRows, PAGE_WORLD, -1),
 };
 #undef D3_MOD_PAGE
 const int32 cnModPages = (int32)(sizeof(sgarModPages) / sizeof(sgarModPages[0]));
@@ -882,7 +885,7 @@ bool sPageNeedsRestart(int32 nPage)
 void sAddRestart(SelectionArray & tList, int32 nPage)
 {
     if ((nPage == PAGE_HUD || nPage == PAGE_BUFF_COUNTDOWN || nPage == PAGE_STATUS || nPage == PAGE_ITEM_LABELS || nPage == PAGE_ITEM_FILTER || nPage == PAGE_MAP_OVERLAY ||
-         nPage == PAGE_AUTOCAST || nPage == PAGE_LOOT) &&
+         nPage == PAGE_AUTOCAST || nPage == PAGE_LOOT || nPage == PAGE_NEPHALEM_MAPS || nPage == PAGE_GREATER_MAPS) &&
         !sPageNeedsRestart(nPage)) return;
     Selection tRestart;
     tRestart.Initialize(TEXT, "", "", (OptionID)(MOD_ROW + nPage * 100 + RESTART_ROW));
@@ -1420,6 +1423,8 @@ CRefString D3ModOptionsTooltip(const Selection & tSelection)
             if ((int32)tSelection.m_eOptionID == MOD_TAB + PAGE_ITEM_FILTER) sText = "Choose which item labels are shown.";
             else if ((int32)tSelection.m_eOptionID == MOD_TAB + PAGE_ITEM_LABELS) sText = "Show item names on the ground instead of icons.";
             else if ((int32)tSelection.m_eOptionID == MOD_TAB + PAGE_MAP_OVERLAY) sText = "A see-through map that stays on screen while you play.";
+            else if ((int32)tSelection.m_eOptionID == MOD_TAB + PAGE_NEPHALEM_MAPS) sText = "Choose which maps Nephalem Rifts can use.";
+            else if ((int32)tSelection.m_eOptionID == MOD_TAB + PAGE_GREATER_MAPS) sText = "Choose which maps Greater Rifts can use, including the five the game leaves out.";
             else if (tPage.nParent == PAGE_HUD || tPage.nParent == PAGE_ITEM_LABELS) sText.Format("%s settings.", tPage.szTitle);
             else sText.Format("The %s's own mods.", tPage.szTitle);
             return sText;

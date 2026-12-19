@@ -1108,6 +1108,11 @@ endif()
 set(D3_MOD_EXCLUSIVES "" CACHE STRING "Mod: PlayStation exclusives (the Last of Us rift, Guise of the Colossi); 1 to turn on, empty for off")
 list(APPEND D3_DECOMP_SOURCES "${PROJECT_SOURCE_DIR}/src/mods/exclusives.cpp")
 
+# Rift maps (issue 507, settings rift_maps_off, grift_maps_off and grift_maps_on, chosen on the
+# Mods menu): which maps Nephalem and Greater Rifts can use, set on the rift tables' weights
+# before a rift is made (src/mods/rift_maps.cpp, patch in DungeonFinderDefinition.cpp.patch).
+list(APPEND D3_DECOMP_SOURCES "${PROJECT_SOURCE_DIR}/src/mods/rift_maps.cpp")
+
 # D3_MOD_EDITION_COSMETICS=1 (setting edition_cosmetics) learns the wings, pets and portrait
 # frames the other console editions kept for themselves, when a hero joins a game (the call is in
 # the SHero.cpp patch above; src/mods/edition_cosmetics.cpp).

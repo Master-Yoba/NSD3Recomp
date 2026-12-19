@@ -583,6 +583,8 @@ void Load()
     AddBuiltIn("Mods", "Gameplay", kD3ModGameplayRows);
     AddBuiltIn("Mods", "Loot Filter", kD3ModLootRows);  // and the wishlist, overlay_loot.cpp
     AddBuiltIn("Mods", "World and events", kD3ModWorldRows);
+    AddBuiltIn("Mods", "Nephalem Rift maps", kD3ModNephalemMapRows, 1);  // issue 507
+    AddBuiltIn("Mods", "Greater Rift maps", kD3ModGreaterMapRows, 1);
     AddBuiltIn("Mods", "Looks", kD3ModLooksRows);
     AddBuiltIn("Mods", "Classes: Crusader", kD3ModCrusaderRows);
     AddBuiltIn("Mods", "Accessibility", kD3ModAccessibilityRows);
