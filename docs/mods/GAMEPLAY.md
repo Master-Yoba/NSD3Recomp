@@ -17,8 +17,10 @@ corruption and the developer keys.
   game's speed. Turn it off again with `-DD3_MOD_RUN_SPEED=`.
 - **Experience** (setting `xp_multiplier`, on the Gameplay page): every grant of
   experience, from kills, quests, bounties and rifts, at 2, 5, 10 or 100 times the game's,
-  so levels and then paragon levels come that much faster. It changes at once. The Cheats
-  page's level and paragon rows still add exactly what they say.
+  so levels and then paragon levels come that much faster. **None** (issue 502) turns
+  experience off: kills, quests, bounties and rifts give none, so the hero stays at their
+  level and paragon level. It changes at once. The Cheats page's level and paragon rows
+  still add exactly what they say, with any choice.
   `src/mods/cheats.cpp` (`D3ModExperience`), through `X/Server/Experience.cpp`.
 - **Monster density** (setting `monster_density`, on the Gameplay page; issue 374): every
   pack of ordinary monsters the game places, in the open world, dungeons and rifts, has 2,

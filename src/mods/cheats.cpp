@@ -1174,11 +1174,20 @@ unsigned long long D3ModRulesApply(unsigned long long uFlags)
 // Experience (setting xp_multiplier, "Experience" on the Gameplay page): every grant of
 // experience, from kills, quests, bounties and rifts alike, times the setting, so paragon
 // levels come that much faster. ExperienceGrantDirectly (X/Server/Experience.cpp, patched)
-// asks through this on the server's thread.
+// asks through this on the server's thread. None (0, issue 502) grants nothing: the game
+// then levels nobody, and no rested bonus is used up. The Cheats page's level rows still work.
 uint64 D3ModExperience(uint64 nExp)
 {
     const float flTimes = d3_mod_float("xp_multiplier", 1.0f);
-    if (gRawExperience || !(flTimes > 0.0f) || flTimes == 1.0f)
+    if (gRawExperience)
+    {
+        return nExp;
+    }
+    if (flTimes == 0.0f)
+    {
+        return 0;
+    }
+    if (!(flTimes > 0.0f) || flTimes == 1.0f)
     {
         return nExp;
     }
