@@ -51,6 +51,7 @@ namespace nn { namespace socket {
 // Error numbers as the game's network library tests them (DemonWare's
 // bdPlatformSocket::platformErrToBDErr): EAGAIN is 11.
 const int kWouldBlock = 11;         // EAGAIN: nothing to read yet
+const int kTooMany = 24;            // EMFILE: every socket number is in use
 const int kUnreachable = 101;       // ENETUNREACH
 const int kSockets = 1024;
 static thread_local int t_error;
@@ -91,15 +92,20 @@ int GetLastErrno() { return t_error; }
 int Socket(int, int type, int)
 {
     // The next number no open socket has: a socket kept open (LAN play's) must not be given
-    // away once the numbers come round again. With every one in use, the oldest goes.
-    int socket = 0;
-    for (int i = 0; i < kSockets; i++)
+    // away once the numbers come round again.
+    const int first = __atomic_fetch_add(&g_nextSocket, 1, __ATOMIC_RELAXED);
+    int socket = -1;
+    for (int i = 0; i < kSockets && socket < 0; i++)
     {
-        socket = __atomic_fetch_add(&g_nextSocket, 1, __ATOMIC_RELAXED) & (kSockets - 1);
-        if (!__atomic_exchange_n(&g_inUse[socket], 1, __ATOMIC_ACQ_REL))
+        const int candidate = static_cast<int>((static_cast<unsigned>(first) + i) & (kSockets - 1));
+        if (!__atomic_exchange_n(&g_inUse[candidate], 1, __ATOMIC_ACQ_REL))
         {
-            break;
+            socket = candidate;
         }
+    }
+    if (socket < 0)
+    {
+        return Fail(kTooMany);
     }
     g_sockets[socket] = SocketState{};
     if (type == 2 && d3_ps4_lan_active())       // SOCK_DGRAM

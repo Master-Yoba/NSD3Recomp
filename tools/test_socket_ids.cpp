@@ -34,10 +34,18 @@ int main()
     }
     SendTo(lan, "x", 1, 0, address, sizeof(a));
     ok = g_sent == 1 && ok;
-    for (int i = 0; i < 2 * kSockets; i++)
+    // Every number in use: opening another fails, and the LAN socket still works.
+    int last = -1;
+    for (int i = 1; i < kSockets; i++)
     {
-        ok = Socket(2, 1, 0) >= 0 && ok;    // never closed: opening one still never fails
+        last = Socket(2, 1, 0);
+        ok = last >= 0 && last != lan && ok;
     }
+    ok = Socket(2, 1, 0) == -1 && GetLastErrno() == kTooMany && ok;
+    SendTo(lan, "x", 1, 0, address, sizeof(a));
+    ok = g_sent == 2 && ok;
+    Close(last);
+    ok = Socket(2, 1, 0) == last && ok;     // one closed: its number is free again
     if (!ok)
     {
         fprintf(stderr, "Socket number test failed\n");
