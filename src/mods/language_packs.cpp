@@ -67,6 +67,12 @@ bool D3TextLocaleInstalled(const char * code)
 #endif
 }
 
+// The language of the game's text (its code, as jpJP), for the overlay menu's fonts.
+const char * D3TextLanguage()
+{
+    return XLocaleToString(UnicodeText::GetCurrentLocale());
+}
+
 // True (after saying so) when `eLocale`, picked in Options as the text (`text`) or spoken
 // language, has no archives in this copy; the caller then keeps the language it had.
 bool D3LanguageMissing(int32 eLocale, int32 nController, bool text)
