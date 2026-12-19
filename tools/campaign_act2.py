@@ -151,6 +151,8 @@ class Guide:
             if post:
                 f.marker = post.pos
                 return post.pos - f.pos, -1, 'approach Waypoint'
+        if not ai.fit(f):  # a stone portal takes a while to open: first deal with who is here
+            self.doors -= {a.ident for a in f.actors if 'Stone' in a.name}
         door = next((a for a in f.actors if a.ident in self.doors and abs(a.pos - f.pos) < 13), None)
         if door and 'Stone' in door.name and abs(door.pos - f.pos) < 8:
             if not getattr(self, 'stone', None) or self.stone[0] != door.ident:
