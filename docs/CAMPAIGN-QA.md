@@ -37,6 +37,8 @@ first-run screens are separate from the campaign test.
 
 4. Stop early with Ctrl+C or create a file named `stop` in the observation
    directory. The default deadline is three hours. Set `--seconds` to adjust.
+   `--real-minutes 40` gives up when the whole run, both halves together, has taken 40 real
+   minutes (an 8x run takes about 20). It prints the quest it was on and exits with status 3.
    The controller exits with status 0 after the monster death and the quest
    transition. Timeout or a stop request returns status 1. Close the game
    normally. Use a different empty observation directory for each test.

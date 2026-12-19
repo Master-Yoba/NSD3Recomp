@@ -1090,7 +1090,18 @@ class Pilot:
             self.route.append(p)
 
 
-def run(folder, seconds, act_one=False, fast=True):
+TIMED_OUT = 3  # exit status
+
+
+def real_time_left(folder, minutes):
+    """Seconds until the whole run, both halves of it, has used its real time."""
+    started = folder / 'started'
+    if not started.exists():
+        started.write_text(f'{time.time()}\n')
+    return float(started.read_text()) + minutes * 60 - time.time()
+
+
+def run(folder, seconds, act_one=False, fast=True, real_minutes=0):
     if fast:
         from campaign_scout import Scout
         pilot = Scout(folder)
@@ -1101,7 +1112,10 @@ def run(folder, seconds, act_one=False, fast=True):
         pilot.chapter = Chapter()
     last = report = 0
     previous = None
-    end = time.monotonic() + seconds
+    reason = 'nothing seen yet'
+    f = None
+    left = real_time_left(folder, real_minutes) if real_minutes else seconds
+    end = time.monotonic() + min(seconds, left)
     while time.monotonic() < end and not (folder / 'stop').exists():
         time.sleep(.004)
         try:
@@ -1137,6 +1151,10 @@ def run(folder, seconds, act_one=False, fast=True):
         if previous != reason or last - report >= 2000:
             print(last, f.world, f.level, round(f.hp, 2), round(f.pos.real), round(f.pos.imag), f.quests, reason, *(f.nav or ()), flush=True)
             previous, report = reason, last
+    if left < seconds and not (folder / 'stop').exists():
+        active = [q[:2] for q in f.quests if q[2] == 1] if f else []
+        print(f'CANCELLED after {real_minutes:g} real minutes: quests {active}, doing {reason}', flush=True)
+        return TIMED_OUT
     return 1
 
 
@@ -1146,5 +1164,7 @@ if __name__ == '__main__':
     parser.add_argument('--seconds', type=int, default=10800)
     parser.add_argument('--act-one', action='store_true')
     parser.add_argument('--classic', action='store_true', help='the first pilot, for comparison')
+    parser.add_argument('--real-minutes', type=float, default=0,
+                        help='give up once the whole run, both halves, has taken this long')
     args = parser.parse_args()
-    raise SystemExit(run(args.folder, args.seconds, args.act_one, not args.classic))
+    raise SystemExit(run(args.folder, args.seconds, args.act_one, not args.classic, args.real_minutes))

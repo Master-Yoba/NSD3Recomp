@@ -3,7 +3,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from campaign_qa import Frame, Pilot, gear_choice, run
+from campaign_qa import TIMED_OUT, Frame, Pilot, gear_choice, real_time_left, run
 
 
 def frame(*rows, tick=10000, hp=100, hero='Barbarian_Male', world=1, alive=1):
@@ -259,6 +259,23 @@ class TestCampaign(unittest.TestCase):
     def test_checkpoint(self):
         self.assertEqual(self.ai.decide(frame('U 0 6 0', alive=0))[1], -1)
         self.assertEqual(self.ai.decide(frame('U 0 6 1', alive=0))[1], 3)
+
+
+class TestCutoff(unittest.TestCase):
+    def test_both_halves_share_the_real_time(self):
+        with TemporaryDirectory() as d:
+            folder = Path(d)
+            with patch('campaign_qa.time.time', return_value=1000):
+                self.assertEqual(real_time_left(folder, 40), 2400)
+            with patch('campaign_qa.time.time', return_value=1900):
+                self.assertEqual(real_time_left(folder, 40), 1500)
+
+    def test_late_run_is_cancelled(self):
+        with TemporaryDirectory() as d:
+            (Path(d) / 'started').write_text('0')
+            self.assertEqual(run(Path(d), 100, real_minutes=40), TIMED_OUT)
+            (Path(d) / 'stop').touch()
+            self.assertEqual(run(Path(d), 100, real_minutes=40), 1)
 
 
 class TestActOne(unittest.TestCase):
