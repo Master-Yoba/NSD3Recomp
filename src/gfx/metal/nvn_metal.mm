@@ -1202,8 +1202,15 @@ int TextureInitialize(TextureState * t, const TextureDesc * b)
     }
 }
 
+// Cube maps as arrays (AsArray). A view keeps its cube map alive, so the table's weak key never
+// goes away by itself: TextureFinalize takes the entry out.
+NSMapTable<id<MTLTexture>, id<MTLTexture>> * g_cubeArrays;
+std::mutex g_cubeArraysLock;    // textures can be freed on another thread than the one drawing
+
 void TextureFinalize(TextureState * t)
 {
+    // Also when it is no longer a target: the picture filters would read a freed TextureState.
+    g_lastDepth = g_lastDepth == t ? nullptr : g_lastDepth;
     if (t->metal)
     {
         if (g_color == t || g_depth == t)
@@ -1211,9 +1218,13 @@ void TextureFinalize(TextureState * t)
             EndPass();
             g_color = g_color == t ? nullptr : g_color;
             g_depth = g_depth == t ? nullptr : g_depth;
-            g_lastDepth = g_lastDepth == t ? nullptr : g_lastDepth;
         }
         DropMsaa(t);
+        @autoreleasepool
+        {
+            std::lock_guard<std::mutex> lock(g_cubeArraysLock);
+            [g_cubeArrays removeObjectForKey:Metal(t)];
+        }
         CFRelease(t->metal);
         t->metal = nullptr;
     }
@@ -2193,11 +2204,10 @@ void * ActiveFunction(int stage)
     return g_usePs4 ? g_draw.program[stage]->ps4Function : g_draw.program[stage]->function;
 }
 
-// shadPS4 samples cube maps as six-layer 2D arrays.
-NSMapTable<id<MTLTexture>, id<MTLTexture>> * g_cubeArrays;
-
+// shadPS4 samples cube maps as six-layer 2D arrays (g_cubeArrays, above TextureFinalize).
 id<MTLTexture> AsArray(id<MTLTexture> cube)
 {
+    std::lock_guard<std::mutex> lock(g_cubeArraysLock);
     if (!g_cubeArrays)
     {
         g_cubeArrays = [NSMapTable weakToStrongObjectsMapTable];
