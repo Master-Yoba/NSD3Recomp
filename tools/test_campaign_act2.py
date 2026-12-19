@@ -53,6 +53,12 @@ class DesertTests(unittest.TestCase):
         right = frame('V A2_dun_Cave_BloodVial_01', *rows, zone='a2Dun_Cave_BloodVial_01')
         self.assertNotEqual(Desert().decide(right)[2], 'town portal')
 
+    def test_opens_the_cage_that_keeps_the_enemies_away(self):
+        rows = ('V A2_caOUT_StingingWinds_PreAlcarnus', 'Q 74128 54 1 0 0 0 Alcarnus',
+                'T 74128 6 0 0 caOut_Cellar_Alcarnus_Main', 'A 5 G 1 1270 1290 0 caOut_Cage', 'L 5 12',
+                'A 6 E 0 1262 1290 0 TriuneCultist_D')
+        self.assertEqual(Desert().decide(frame(*rows, at=(1283, 1291)))[2], 'use machine caOut_Cage')
+
     def test_goes_home_when_the_city_gate_is_across_the_desert(self):
         rows = ('V A2_caOut_Oasis', 'Q 57339 10 1 0 0 0 Belial', 'T 57339 6 0 0 a2dun_Cald_Uprising')
         self.assertEqual(Desert().decide(frame(*rows, at=(3500, 4000)))[2], 'town portal')

@@ -177,9 +177,10 @@ class Guide:
         if boss and abs(boss.pos - f.pos) < 45 and f.hp > .45:
             gap = boss.pos - f.pos
             return (gap, -1, 'approach Belial') if abs(gap) > 24 else (gap, ai.pulse('boss', 0, 450), 'fight Belial')
-        # Big machines stop the hero well short of their middle.
+        # Big machines stop the hero well short of their middle. A cage can also be all that keeps
+        # the enemies behind it away from us, so they needn't be dead first.
         big = next((a for a in f.actors if a.kind == 'G' and a.quest and 8 < abs(a.pos - f.pos) < 27), None)
-        if big and ai.fit(f) and (abs(big.pos - f.pos) < 24 or f.nav and f.nav[2] < 8):
+        if big and ai.fit(f, 14) and (abs(big.pos - f.pos) < 24 or f.nav and f.nav[2] < 8):
             return big.pos - f.pos, ai.pulse('operate', 0, 600), 'use machine ' + big.name
         active = {q for q, _ in steps}
         if f.zone == CAMP and ai.junk and ai.vendor is None and self.shopped != self.visited[CAMP]:
@@ -251,8 +252,8 @@ class Desert(Scout):
     def reachable(self, f, a):
         return a.name == 'Belial' or super().reachable(f, a)  # he stands beyond the edge of the floor
 
-    def fit(self, f):
-        return not any(a.kind == 'E' and abs(a.pos - f.pos) < 30 and 'reakable' not in a.name for a in f.actors)
+    def fit(self, f, clear=30):
+        return not any(a.kind == 'E' and abs(a.pos - f.pos) < clear and 'reakable' not in a.name for a in f.actors)
 
     def sell(self, f):
         """Sell what is marked as junk to the pedlar in the camp, and go back if we left for that."""
