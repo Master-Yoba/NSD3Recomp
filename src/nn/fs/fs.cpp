@@ -654,7 +654,9 @@ static void PreloadThread()
             host = g_preloadQueue.front();
             g_preloadQueue.pop_front();
             auto it = g_preloads.find(host);
-            if (it == g_preloads.end())
+            // A file let go of before it was begun, then asked for again, is in the queue twice:
+            // read once, or the bytes of one reading would never be freed.
+            if (it == g_preloads.end() || it->second.started)
             {
                 continue;
             }
