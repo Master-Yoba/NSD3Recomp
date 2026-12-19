@@ -271,6 +271,7 @@ struct Layout
     // A zone's only: monsters that take the place of some of the ordinary ones it borrows, as
     // (actor, percent of the ordinary groups). An Asset Studio monster, say (D3_SNO_DIR).
     std::vector<std::pair<std::string, float>> aMonsters;
+    int nBadLines = 0;       // that Parse could not read
 };
 
 typedef std::vector<uint8> Bytes;
@@ -283,6 +284,8 @@ std::map<uint64, std::string> gFiles;      // (group, number) -> path in the d3h
 std::map<uint32, SNO> gSource;             // one of our numbers -> the game's file it was made from
 Layout gLayout;
 bool gMine;                                // it is the player's own layout.txt
+std::string gMineText;                     // what that held when last read or written
+bool gLost;                                // it has things gLayout does not, which writing it would lose
 bool gReady;
 
 void SetSource(uint32 uSno, SNO snoSource)
@@ -508,6 +511,7 @@ bool Parse(std::istream & f, Layout & tLayout)
         }
         if (!bOk)
         {
+            tLayout.nBadLines++;
             fprintf(stderr, "hideout: cannot read the layout's line \"%s\"\n", sLine.c_str());
         }
     }
@@ -1159,8 +1163,10 @@ void Register()
         std::ofstream f(Folder() + "/layout-default.txt", std::ios::trunc);
         f << kDefaultLayout;
     }
-    std::ifstream fMine(Folder() + "/layout.txt");
-    gMine = fMine && Parse(fMine, tLayout);
+    D3HideoutSave::ReadText(Folder() + "/layout.txt", gMineText);
+    std::istringstream sMine(gMineText);
+    gMine = Parse(sMine, tLayout);
+    gLost = !gMine || tLayout.nBadLines;
     if (!gMine)
     {
         tLayout = Layout();
@@ -1377,6 +1383,7 @@ void Build()
         Scene & t = tLayout.aScenes[i];
         if (!ReadScene(t))
         {
+            gLost = true;
             tLayout.aScenes.erase(tLayout.aScenes.begin() + i);
             continue;
         }
@@ -4075,11 +4082,18 @@ void WriteLayout()
         WriteDraft();
         return;
     }
+    // A file with a mistake in it, or with tiles this game does not have, is still the player's work.
+    if (gLost && !D3HideoutSave::KeepCopy(Folder() + "/layout.txt", Folder() + "/layout-before.txt"))
+    {
+        Tell("Cannot keep a copy of layout.txt as it was: this change lasts until the game ends");
+        return;
+    }
+    gLost = false;
     std::stringstream sIn;
     if (gMine)
     {
-        std::ifstream f(Folder() + "/layout.txt");
-        sIn << f.rdbuf();
+        std::string sText;  // the file may have been deleted since, and its other lines are needed
+        sIn << (D3HideoutSave::ReadText(Folder() + "/layout.txt", sText) && !sText.empty() ? sText : gMineText);
     }
     else
     {
@@ -4139,6 +4153,7 @@ void WriteLayout()
         return;
     }
     gMine = true;
+    gMineText = sOut;
 }
 
 void KeepPreview()
