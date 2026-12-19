@@ -1163,9 +1163,9 @@ void Register()
         std::ofstream f(Folder() + "/layout-default.txt", std::ios::trunc);
         f << kDefaultLayout;
     }
-    D3HideoutSave::ReadText(Folder() + "/layout.txt", gMineText);
+    const bool bRead = D3HideoutSave::ReadText(Folder() + "/layout.txt", gMineText);
     std::istringstream sMine(gMineText);
-    gMine = Parse(sMine, tLayout);
+    gMine = bRead && Parse(sMine, tLayout);  // not the part before an error
     gLost = !gMine || tLayout.nBadLines;
     if (!gMine)
     {
@@ -4092,8 +4092,13 @@ void WriteLayout()
     std::stringstream sIn;
     if (gMine)
     {
-        std::string sText;  // the file may have been deleted since, and its other lines are needed
-        sIn << (D3HideoutSave::ReadText(Folder() + "/layout.txt", sText) && !sText.empty() ? sText : gMineText);
+        std::string sText;
+        if (!D3HideoutSave::ReadText(Folder() + "/layout.txt", sText) && errno != ENOENT)
+        {
+            Tell("Cannot read layout.txt: this change lasts until the game ends");
+            return;
+        }
+        sIn << (sText.empty() ? gMineText : sText);  // deleted since: its other lines are still needed
     }
     else
     {
