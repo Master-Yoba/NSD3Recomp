@@ -11,13 +11,16 @@ CAMP = 'caOUT_RefugeeCamp'
 
 # What the game does not say about a step. follow: the person to stay with. doors: portals that
 # count as the target, by a part of the place's name, each with the aim that ends it and where
-# it usually is.
+# it usually is, or all the places it has been.
 # at: places to walk to in turn. meet: where somebody waits who then comes along. use: a thing the quest wants pressed. home: the camp is next. leave: portal out of a
 # cave that is done with. walk: there is no waypoint. stay: the place not to leave once searched.
+# Where the cave mouths of the Boneyard are. Which cave is behind which changes from game to game.
+CAVES = (882+3932j, 589+3942j, 361+3920j, 191+3660j, 841+3680j, 1069+3702j, 1259+3942j)
 JEWELER = {'A2_dun_Aqd_Special_01': (None, 2791+4155j), 'Aqd_Oasis_Level00': (None, 0)}
 HINTS = {
     (80322, 102): {'follow': 'EnchantressNPC'},
-    (80322, 91): {'doors': {'CellarEast': ('CellarEast', 2357+1715j), 'CellarWest': ('CellarWest', 2288+969j)}},
+    (80322, 91): {'doors': {'CellarEast': ('CellarEast', (2357+1715j, 2028+1703j, 1910+1543j)),
+                            'CellarWest': ('CellarWest', (2288+969j, 2454+1042j))}},
     (80322, 58): {'at': [2178+1080j]},
     (80322, 117): {'at': [2178+1080j]},
     (93396, 76): {'at': [2160+1065j, 1990+1065j, 1800+1060j]},
@@ -27,13 +30,14 @@ HINTS = {
     (93396, 48): {'at': [1326+402j, 1320+600j]},
     (78264, 21): {'home': True},
     (78266, 2): {'doors': {'A2_Swr_FCauseWay_01': (None, 3568+1625j)}},
+    (78266, 4): {'doors': {'a2dun_Zolt_Head': (None, (3472+4367j, 3188+4202j, 2982+4262j, 3908+4167j))}},
     (78266, 31): {'doors': {'A2_Swr_FCauseWay_01': (None, 3568+1625j), 'Swr-to-Oasis': (None, 0), 'caOut_Oasis': (None, 0)}},
     (57335, 40): {'doors': {'Aqd_Special_A': ('WaterPuzzle_Left', 0), 'Aqd_Control_A': ('WaterPuzzle_Left', 0),
                             'Aqd_Special_B': ('WaterPuzzle_Right', 0), 'Aqd_Control_B': ('WaterPuzzle_Right', 0)}},
     **dict.fromkeys(((57335, n) for n in (52, 54, 56, 58)), {'doors': JEWELER}),
     **dict.fromkeys(((57335, n) for n in (60, 62, 64)), {'doors': {**JEWELER, 'Aqd_Oasis_Level01': (None, 0)}}),
     (57335, 44): {'doors': {'Aqd_Oasis_Level01': (None, 0), 'caOut_Oasis_Exit': (None, 0)}},
-    (57335, 24): {'doors': {'BloodVial': (0, 589+3942j), 'Zolt_Blood': (1, 361+3920j)}},
+    (57335, 24): {'doors': {'BloodVial': (0, CAVES), 'Zolt_Blood': (1, CAVES)}},
     (121792, 21): {'walk': True, 'stay': 'caOUT_Town', 'at': [3556+1600j]},  # wait for the refugees
     (121792, 34): {'walk': True, 'doors': {'caOUT_Town': (None, 0)}, 'at': [3568+1625j]},
     # Leah opens the palace gate, but only follows once the hero has come to Adria at the sewers.
@@ -149,10 +153,18 @@ class Guide:
                 return post.pos - f.pos, -1, 'approach Waypoint'
         door = next((a for a in f.actors if a.ident in self.doors and abs(a.pos - f.pos) < 13), None)
         if door and 'Stone' in door.name and abs(door.pos - f.pos) < 8:
-            return 0j, ai.pulse('stone', 0, 6500), 'use door ' + door.name  # it takes a while to open
+            if not getattr(self, 'stone', None) or self.stone[0] != door.ident:
+                self.stone = door.ident, f.tick
+            if f.tick - self.stone[1] < 20000:
+                ai.idle_since = f.tick  # closing menus would say no
+            return 0j, ai.pulse('stone', 0, 3000), 'use door ' + door.name  # asks first; the second press says yes
         if door:
             return door.pos - f.pos, ai.pulse('door', 0, 500), 'use door ' + door.name
         if hint.get('leave') and f.zone not in (CAMP, 'caOUT_Town') and not any(w in f.zone for w in self.worlds) and ai.fit(f):
+            return 0j, ai.pulse('town portal', 14, 7500), 'town portal'
+        # A side cave, while we know where to look outside.
+        if f.zone not in (CAMP, 'caOUT_Town') and any(at for _, at in hint.get('doors', {}).values()) and ai.fit(f) \
+                and not any(p in f.zone or p in f.area for p in hint['doors']):
             return 0j, ai.pulse('town portal', 14, 7500), 'town portal'
         boss = next((a for a in f.actors if a.name == 'Belial'), None)
         if boss and abs(boss.pos - f.pos) < 45 and f.hp > .45:
@@ -175,9 +187,10 @@ class Guide:
                 return way[0] != f.zone and not any(p in way[0] for p in finished) and (way[0] in self.worlds or way[1] in self.areas or
                                              any(p in way[0] or p in way[1] for p in wanted))
             spots = [p for way, p in self.places.get(f.zone, {}).items() if leads(way)]
-            spots = spots or [p for p in wanted.values() if p and f.zone == hint.get('zone', 'caOUT_Town')]
+            spots = spots or [p for at in wanted.values() if at for p in (at if isinstance(at, tuple) else (at,))
+                              if f.zone == 'caOUT_Town']
             # A door is not always where it was in another game. Standing there without seeing it is proof.
-            self.empty |= {p for p in spots if abs(p - f.pos) < 9 and not any(
+            self.empty |= {p for p in spots if abs(p - f.pos) < (25 if f.nav and f.nav[1] == 1 and f.nav[2] < 3 else 9) and not any(
                 abs(a.pos - p) < 20 and a.ident in self.ways and leads(self.ways[a.ident]) for a in f.actors)}
             spots = [p for p in spots if p not in self.empty]
             f.marker = min(spots, key=lambda p: abs(p - f.pos), default=None)

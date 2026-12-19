@@ -46,6 +46,13 @@ class DesertTests(unittest.TestCase):
         pilot.decide(f)
         self.assertEqual(f.marker, 1463+350j)
 
+    def test_leaves_a_cave_the_step_has_no_use_for(self):
+        rows = ('Q 57335 24 1 0 0 0 ZoltunKulleBlood', 'T 57335 1 0 0 -', 'T 57335 1 0 0 -')
+        wrong = frame('V A2_trDun_Boneyard_Spider_Cave_01', *rows, zone='a2trDun_Boneyard_Spider_Cave_01')
+        self.assertEqual(Desert().decide(wrong)[2], 'town portal')
+        right = frame('V A2_dun_Cave_BloodVial_01', *rows, zone='a2Dun_Cave_BloodVial_01')
+        self.assertNotEqual(Desert().decide(right)[2], 'town portal')
+
     def test_goes_home_when_the_city_gate_is_across_the_desert(self):
         rows = ('V A2_caOut_Oasis', 'Q 57339 10 1 0 0 0 Belial', 'T 57339 6 0 0 a2dun_Cald_Uprising')
         self.assertEqual(Desert().decide(frame(*rows, at=(3500, 4000)))[2], 'town portal')
