@@ -7,7 +7,19 @@ own computer from their Switch copy; iOS is sideload only and will never be on t
 as it is.
 
 
-## Latest release: v0.4.71
+## Latest release: v0.4.72
+
+Released on 2026-12-19. A hotfix for updating; the game itself is the same as in v0.4.71.
+
+- **Updating over an old folder** ([#523](https://github.com/loremipsum1077/NSD3Recomp/issues/523)): unpacking
+  a new release over an older one left behind source files the new one no longer has, and setup
+  then stopped with "subcommand failed". Setup now moves those files to `src/old-files` before it
+  builds. If v0.4.70 or v0.4.71 failed this way, unpack v0.4.72 over the same folder and press
+  **Set up** again.
+
+Unpacking next to the old folder and moving `recompdata` across still works as before.
+
+## v0.4.71
 
 Released on 2026-12-19. New since v0.4.70:
 
@@ -1940,7 +1952,7 @@ passes on a clean checkout, not before. Last reviewed 2026-12-05.
 | 5 | In game | Create a hero, enter the first area, move and fight | Done: campaign played into Act V, Adventure Mode and rifts work |
 | 6 | Sound | Music, effects and voice play | Done, with reverb and effects; no voice priorities |
 | 7 | Keeps progress | Saves and settings survive a restart | Done |
-| 8 | Release quality | A full act played without a crash; packaged for players | In progress: releases for every system, installable from RecompLauncher; v0.4.71 released |
+| 8 | Release quality | A full act played without a crash; packaged for players | In progress: releases for every system, installable from RecompLauncher; v0.4.72 released |
 | 9 | More platforms | Linux, then Windows, then phones and tablets | In progress: Windows plays; Linux and the Steam Deck draw in a container, not yet played on real hardware (the Linux setup in v0.4.2 and v0.4.3 was broken, [#27](https://github.com/loremipsum1077/NSD3Recomp/issues/27), fixed in v0.4.4); Android (beta) reaches hero creation in the emulator; iOS (beta, sideload only) runs on an iPhone 18 Pro |
 
 ## 0. Foundations
