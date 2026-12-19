@@ -32,9 +32,10 @@ HINTS = {
     (57335, 52): {'doors': {'A2_dun_Aqd_Special_01': (None, 0), 'Aqd_Oasis_Level00': (None, 0)}},
     (57335, 44): {'doors': {'Aqd_Oasis_Level01': (None, 0), 'caOut_Oasis_Exit': (None, 0)}},
     (57335, 24): {'doors': {'BloodVial': (0, 589+3942j), 'Zolt_Blood': (1, 361+3920j)}},
+    (121792, 21): {'walk': True, 'stay': 'caOUT_Town', 'at': [3556+1600j]},  # wait for the refugees
     (121792, 34): {'walk': True, 'doors': {'caOUT_Town': (None, 0)}, 'at': [3568+1625j]},
     # Leah opens the palace gate, but only follows once the hero has come to Adria at the sewers.
-    (57339, 10): {'walk': True, 'doors': {'caOUT_Town': (None, 0)}, 'meet': 3558+1612j, 'at': [3561+1415j, 3561+1345j]},
+    (57339, 10): {'walk': True, 'leave': True, 'doors': {'caOUT_Town': (None, 0)}, 'meet': 3558+1612j, 'at': [3561+1415j, 3561+1345j]},
     (57339, 12): {'walk': True, 'stay': 'Uprising', 'doors': {'caOUT_Town': (None, 0), 'a2dun_Cald_Uprising': (None, 3565+1331j), 'Belial': (None, 0)}},
     (57339, 13): {'use': 'Belial_BSS_soul'},
     (57337, 25): {'leave': True},
@@ -133,6 +134,8 @@ class Guide:
         # The step's waypoint is in another piece of the desert: to camp, and from there by the map.
         far = f.areas and not hint.get('walk') and f.areas[0] != HUB and not self.doors
         if far and f.zone == 'caOUT_Town' and region(f.area) != region(f.areas[0]) and ai.fit(f):
+            return 0j, ai.pulse('town portal', 14, 7500), 'town portal'
+        if hint.get('walk') and f.zone == 'caOUT_Town' and region(f.area) == 'oasis' and ai.fit(f):
             return 0j, ai.pulse('town portal', 14, 7500), 'town portal'
         if far and f.zone == CAMP:
             f.marker = 325+291j

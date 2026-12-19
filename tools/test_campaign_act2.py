@@ -29,6 +29,10 @@ class DesertTests(unittest.TestCase):
         pilot.decide(f)
         self.assertLess(f.marker.imag, 1420)
 
+    def test_goes_home_when_the_city_gate_is_across_the_desert(self):
+        rows = ('V A2_caOut_Oasis', 'Q 57339 10 1 0 0 0 Belial', 'T 57339 6 0 0 a2dun_Cald_Uprising')
+        self.assertEqual(Desert().decide(frame(*rows, at=(3500, 4000)))[2], 'town portal')
+
     def test_a_door_that_moved_is_crossed_off(self):
         quest = ('Q 80322 91 1 0 0 0 CanyonBridge', 'T 80322 12 0 0 CellarEast')
         pilot = Desert()
