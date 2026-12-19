@@ -100,6 +100,9 @@ A file that can't be read is named in red at the bottom of the page list, with t
 
 - `src/host/overlay.cpp`: the ImGui context, the queued input (the window's events arrive on the
   main thread, ImGui runs on the render thread) and the controller mapping.
+- `src/host/overlay_font.cpp`: the font: ImGui's own, and system fonts for the letters it lacks:
+  one for Cyrillic and Polish, and Chinese, Japanese and Korean ones, loaded when first needed.
+  The `d3_overlay_font_test` target checks them.
 - `src/host/overlay_menu.cpp`: the pages: the settings rows (`src/mods/mod_rows.h`), then the menu
   files, and a small JSON reader for them.
 - The renderers draw it last, over everything: `OverlayDraw` in `src/gfx/vulkan/nvn_vulkan.cpp`
