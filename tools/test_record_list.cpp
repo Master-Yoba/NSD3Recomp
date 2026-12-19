@@ -5,6 +5,7 @@
 #include "gfx/vulkan/record_list.h"
 
 #include <stdlib.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 namespace {
@@ -84,6 +85,20 @@ int main()
         Check(list.Add(path, {c}), "adding after the file was deleted");
     }
     Check(Load(path, 2) == Records({b, c}), "a deleted file comes back whole");
+
+    // A save that fails (here its folder is missing) is tried again without new records.
+    {
+        const std::string sub = folder + "/later", late = sub + "/pipelines.bin";
+        RecordList list(7, 2, 8);
+        list.Read(late);
+        Check(!list.Add(late, {a}), "a save that cannot work");
+        mkdir(sub.c_str(), 0700);
+        Check(list.Add(late, {}), "the save tried again");
+        Check(!list.Add(late, {}), "nothing left to save");
+        Check(Load(late, 2) == Records({a}), "the record saved late");
+        unlink(late.c_str());
+        rmdir(sub.c_str());
+    }
 
     unlink(path.c_str());
     Check(access((path + ".tmp").c_str(), F_OK) != 0, "no temporary file left");

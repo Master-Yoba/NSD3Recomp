@@ -50,7 +50,8 @@ public:
         return out;
     }
 
-    // Saves the records the file does not have yet. True if there were any and they are saved.
+    // Saves the records the file does not have yet, those of an earlier call that could not be
+    // saved included (so also with none given). True if there were any and they are saved.
     bool Add(const std::string & path, const std::vector<std::string> & records)
     {
         std::vector<const std::string *> fresh;
@@ -61,11 +62,12 @@ public:
                 fresh.push_back(m_order.back());
             }
         }
-        if (fresh.empty())
+        if (fresh.empty() && !m_unsaved)
         {
             return false;
         }
-        if (m_appendable)
+        m_unsaved = true;
+        if (m_appendable)       // (never with records left over: what fails below clears it)
         {
             FILE * there = fopen(path.c_str(), "rb");   // ("ab" would make a missing file)
             FILE * f = there ? fopen(path.c_str(), "ab") : nullptr;
@@ -80,6 +82,7 @@ public:
             }
             if (m_appendable)
             {
+                m_unsaved = false;
                 return true;
             }
         }
@@ -94,9 +97,10 @@ public:
         if (!ok || !d3_replace_file(temp.c_str(), path.c_str()))
         {
             remove(temp.c_str());
-            return false;       // (tried again, whole, with the next new records)
+            return false;       // (tried again, whole, at the next call)
         }
         m_appendable = true;
+        m_unsaved = false;
         return true;
     }
 
@@ -127,4 +131,5 @@ private:
     std::unordered_set<std::string> m_known;
     std::vector<const std::string *> m_order;   // m_known's, oldest first
     bool m_appendable = false;      // the file ends on a whole record of this layout
+    bool m_unsaved = false;         // records are known that the file may not have
 };
