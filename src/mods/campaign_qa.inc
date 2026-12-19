@@ -229,9 +229,11 @@ static void CampaignTick()
     long long seen;
     int world, button, mode = 0, dodge = 0;
     float dx,dy,gx=0,gy=0,gz=1e9f;
+    // Old commands are dropped. The pilot answers in real time, so the limit follows the clock's speed.
+    const long long stale = (long long)fmax(220, 100 * d3_clock_speed());
     int fields = fscanf(f,"%lld %d %f %f %d %d %f %f %d %f",&seen,&world,&dx,&dy,&button,&mode,&gx,&gy,&dodge,&gz);
     fclose(f);
-    if ((fields != 5 && fields != 10) || mode < 0 || mode > 3 || !isfinite(gx) || !isfinite(gy) || world != (int)here.idSWorld || seen > tick || tick-seen > 220 ||
+    if ((fields != 5 && fields != 10) || mode < 0 || mode > 3 || !isfinite(gx) || !isfinite(gy) || world != (int)here.idSWorld || seen > tick || tick-seen > stale ||
         !isfinite(dx) || !isfinite(dy) || fabsf(dx)>10000 || fabsf(dy)>10000 || button < -1 || button > 15) return;
     Vector2D from,to;
     int x=0,y=0;

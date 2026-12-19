@@ -28,6 +28,7 @@ HINTS = {
     (57335, 40): {'doors': {'Aqd_Special_A': ('WaterPuzzle_Left', 0), 'Aqd_Control_A': ('WaterPuzzle_Left', 0),
                             'Aqd_Special_B': ('WaterPuzzle_Right', 0), 'Aqd_Control_B': ('WaterPuzzle_Right', 0)}},
     (57335, 52): {'doors': {'A2_dun_Aqd_Special_01': (None, 0), 'Aqd_Oasis_Level00': (None, 0)}},
+    (57335, 44): {'doors': {'Aqd_Oasis_Level01': (None, 0), 'caOut_Oasis_Exit': (None, 0)}},
     (57335, 24): {'doors': {'BloodVial': (0, 589+3942j), 'Zolt_Blood': (1, 361+3920j)}},
     (121792, 34): {'walk': True, 'doors': {'caOUT_Town': (None, 0)}, 'at': [3568+1625j]},
     # Leah opens the palace gate, but only follows once the hero has come to Adria at the sewers.
@@ -35,6 +36,7 @@ HINTS = {
     (57339, 12): {'walk': True, 'stay': 'Uprising', 'doors': {'caOUT_Town': (None, 0), 'a2dun_Cald_Uprising': (None, 3565+1331j), 'Belial': (None, 0)}},
     (57339, 13): {'use': 'Belial_BSS_soul'},
     (57337, 25): {'leave': True},
+    (57337, 41): {'doors': {'Zolt_Lobby': (None, 0), 'ShadowRealm': (None, 0)}},
     (57337, 3): {'doors': {'Zolt_Lobby': (None, 0)}},
     (57337, 35): {'doors': {'Zolt_Level01': ('ShadowMachineNW', 0), 'Zolt_Level02': ('ShadowMachineSE', 0)}},
     (78266, 26): {'home': True},
@@ -61,6 +63,7 @@ class Guide:
         self.shopped = 0
         self.seen = {}
         self.places = {}  # zone: {where a door leads: where it is}
+        self.empty = set()
         self.ways = {}  # every door seen, since the client forgets the far ones
 
     def plan(self, ai, f):
@@ -166,16 +169,19 @@ class Guide:
                                              any(p in way[0] or p in way[1] for p in wanted))
             spots = [p for way, p in self.places.get(f.zone, {}).items() if leads(way)]
             spots = spots or [p for p in wanted.values() if p and f.zone == hint.get('zone', 'caOUT_Town')]
+            # A door is not always where it was in another game. Standing there without seeing it is proof.
+            self.empty |= {p for p in spots if abs(p - f.pos) < 9 and not any(a.ident in self.ways and abs(a.pos - p) < 20 for a in f.actors)}
+            spots = [p for p in spots if p not in self.empty]
             f.marker = min(spots, key=lambda p: abs(p - f.pos), default=None)
+        lead = next((a for a in f.actors if a.name == 'EnchantressNPC'), None)
+        if lead:
+            self.lead = f.world, lead.pos  # also before the step that follows her
         meet = hint.get('meet')
         if meet and f.zone == 'caOUT_Town' and abs(meet - f.pos) < 12:
             self.met = steps
         if meet and f.zone == 'caOUT_Town' and getattr(self, 'met', None) != steps:
             f.marker = meet
         elif hint.get('follow'):
-            lead = next((a for a in f.actors if a.name == hint['follow']), None)
-            if lead:
-                self.lead = f.world, lead.pos
             if getattr(self, 'lead', (0, 0))[0] == f.world:
                 f.marker = self.lead[1]
         elif hint.get('at') and not f.marker and f.zone == 'caOUT_Town':

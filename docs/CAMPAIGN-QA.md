@@ -160,7 +160,8 @@ before can still stall it.
   doors and first enemy sightings, then follows its own footsteps back to
   possible unexplored corridors.
 - The pilot atomically replaces `pad` with the observed tick, world, requested
-  direction, and button. A command expires after 220 ms and the host releases
+  direction, and button. A command expires after 220 ms of game time or 100 ms of
+  real time, whichever is longer, and the host releases
   each gamepad sample within 120 ms. The client checks offline solo state
   before reading it. The pilot also requests short right-stick dodges through
   the input file after extended periods without movement. On the way to
@@ -191,6 +192,33 @@ before can still stall it.
 
 Run `python3 -B tools/test_campaign_qa.py -v` and `test_campaign_scout.py` for
 synthetic decision tests.
+
+## Act II
+
+Start from a save that has just finished Act I, with the hero in the Act II camp:
+
+    python3 -B tools/campaign_qa.py <observation directory> --act-two --real-minutes 40
+
+The run ends with `Act III reached`. `tools/campaign_act2.py` holds no route through the act.
+The observer says what the current step waits for and where every portal leads, and the pilot
+searches for that. `HINTS` covers only what the game does not say, such as who to meet first or
+which cellar a lever belongs to. Places in it are starting points: a door that is not there is
+crossed off and searched for. Extra lines in `observe`:
+
+| Line | Meaning |
+| --- | --- |
+| `V <level area>` | where the hero is |
+| `Y <level area>` | where the waypoint map suggests going |
+| `T <quest> <type> <count> <done> <target>` | one aim of the current step |
+| `D <actor> <world> <level area>` | where a portal leads |
+| `C <actor> <sign> <quest actor>` | the sign over someone's head: 1 quest, 3 gossip, -1 none |
+
+The hero has to walk up to Adria at the sewer entrance after the evacuation. Only then do she and
+Leah follow to the palace gate, which Leah opens. Belial's last form stands beyond the edge of the
+floor, so no walking route to him exists.
+
+`echo floor >> act` in the observation directory writes the known floor to `floor` and everything
+that exists in the world to `monsters`.
 
 ## List the story quests
 

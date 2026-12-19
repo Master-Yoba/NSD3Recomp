@@ -1,0 +1,49 @@
+import unittest
+
+from campaign_act2 import Desert
+from campaign_qa import Frame
+
+
+def frame(*rows, at=(10, 10), zone='caOUT_Town', tick=100, sweeps=0):
+    x, y = at
+    return Frame('\n'.join([f'{tick} 7 {x} {y} 0 100 100 20 1 Barbarian', f'N 0 1 5.0 0 0 {sweeps}', f'W 100 {zone}', *rows]))
+
+
+class DesertTests(unittest.TestCase):
+    def test_portal_to_the_place_the_step_names(self):
+        rows = ('V A2_caOut_Oasis', 'Q 78266 4 1 0 0 0 ZoltunKulleHead', 'T 78266 6 0 0 a2dun_Zolt_Head_Random01',
+                'D 5 a2dun_Zolt_Head_Random01 A2_dun_Zolt_Head', 'D 6 elsewhere A2_elsewhere',
+                'A 6 G 0 25 10 0 g_Portal_Circle_Blue', 'A 5 G 0 50 10 0 g_portal_Ladder_Blue')
+        self.assertEqual(Desert().decide(frame(*rows))[2], 'approach g_Portal_Ladder_Blue')
+        reason = Desert().decide(frame(*rows, at=(42, 10)))[2]
+        self.assertEqual(reason, 'use door g_Portal_Ladder_Blue')
+
+    def test_meets_adria_before_the_palace_gate(self):
+        quest = ('V A2_caOut_CT_RefugeeCamp_Gates', 'Q 57339 10 1 0 0 0 Belial', 'T 57339 6 0 0 a2dun_Cald_Uprising')
+        pilot = Desert()
+        f = frame(*quest, at=(3561, 1420))
+        pilot.decide(f)
+        self.assertEqual(f.marker, 3558+1612j)
+        pilot.decide(frame(*quest, at=(3558, 1610), tick=2000))
+        f = frame(*quest, at=(3561, 1420), tick=4000)
+        pilot.decide(f)
+        self.assertLess(f.marker.imag, 1420)
+
+    def test_a_door_that_moved_is_crossed_off(self):
+        quest = ('Q 80322 91 1 0 0 0 CanyonBridge', 'T 80322 12 0 0 CellarEast')
+        pilot = Desert()
+        f = frame(*quest, at=(2340, 1700))
+        pilot.decide(f)
+        self.assertEqual(f.marker, 2357+1715j)
+        f = frame(*quest, at=(2357, 1714), tick=2000)
+        pilot.decide(f)
+        self.assertNotEqual(f.marker, 2357+1715j)
+
+    def test_hits_belial_from_the_edge(self):
+        rows = ('Q 57339 29 1 0 0 0 Belial', 'T 57339 13 0 0 BelialDead', 'A 9 E 0 772 785 0 Belial')
+        result = Desert().decide(frame(*rows, at=(790, 790), zone='A2_Belial_Room_01'))
+        self.assertEqual(result[2], 'fight Belial')
+
+
+if __name__ == '__main__':
+    unittest.main()
