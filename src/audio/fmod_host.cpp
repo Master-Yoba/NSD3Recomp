@@ -39,6 +39,7 @@
 #include <atomic>
 #include <condition_variable>
 #include <mutex>
+#include <new>
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -83,7 +84,7 @@ int g_channelLimit = kMaxChannels;
 
 struct Stream;
 
-struct Sound {
+struct Sound {                  // made with Sound(), which zeroes it
     int channels;
     int rate;
     int16_t * pcm;              // interleaved, owned; null for user streams and silence
@@ -749,7 +750,7 @@ void Dump(const char * kind, unsigned * counter, const Sound * s)
 
 Sound * NewChild(Sound * parent)
 {
-    Sound * child = static_cast<Sound *>(HostZero(sizeof(Sound)));
+    Sound * child = new (HostAlloc(sizeof(Sound))) Sound();
     child->parent = parent;
     child->mode = parent->mode;
     child->channels = 1;
@@ -1489,7 +1490,7 @@ void Queue(LoadJob * job)
 
 FMOD_RESULT Create(const char * nameOrData, FMOD_MODE mode, FMOD_CREATESOUNDEXINFO * info, FMOD_SOUND ** out)
 {
-    Sound * s = static_cast<Sound *>(HostZero(sizeof(Sound)));
+    Sound * s = new (HostAlloc(sizeof(Sound))) Sound();
     s->mode = mode;
     s->channels = info && info->numchannels ? info->numchannels : 1;
     s->rate = info && info->defaultfrequency ? info->defaultfrequency : 44100;
