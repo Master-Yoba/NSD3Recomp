@@ -38,6 +38,11 @@ namespace d3upnp {
 namespace {
 
 const int kTimeoutMs = 3000;
+#ifdef MSG_NOSIGNAL
+const int kSendFlags = MSG_NOSIGNAL;    // as SO_NOSIGPIPE in NonBlocking, where there is none
+#else
+const int kSendFlags = 0;
+#endif
 // Renewed every kRenewS while the server runs, so a server that dies without removing them
 // leaves them open for kLeaseS at most.
 const unsigned kLeaseS = 20 * 60;
@@ -130,6 +135,10 @@ void NonBlocking(RawSocket s, bool on)
 #else
     const int flags = fcntl(s, F_GETFL);
     fcntl(s, F_SETFL, on ? flags | O_NONBLOCK : flags & ~O_NONBLOCK);
+#ifdef SO_NOSIGPIPE
+    int quiet = 1;      // a router that hangs up must not end the program (SIGPIPE)
+    setsockopt(s, SOL_SOCKET, SO_NOSIGPIPE, &quiet, sizeof(quiet));
+#endif
 #endif
 }
 
@@ -174,7 +183,7 @@ bool Http(const Url & url, const std::string & request, std::string * reply)
             error = 1;
             break;
         }
-        const int n = send(s, request.data() + sent, static_cast<int>(request.size() - sent), 0);
+        const int n = send(s, request.data() + sent, static_cast<int>(request.size() - sent), kSendFlags);
         if (n <= 0)
         {
             error = 1;
