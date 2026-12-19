@@ -18,6 +18,7 @@
 #include <vector>
 #include "campaign_nav.inc"
 #include "campaign_gear.inc"
+#include "campaign_quests.inc"
 
 extern "C" void d3_campaign_qa_pad(int, int, int, int);
 extern "C" void d3_campaign_qa_dodge(int, int);  // the right stick, which the buttons file cannot push
@@ -110,6 +111,7 @@ static void CampaignTick()
             hero->AttributesGetInt(FastAttribKey(ATTRIBUTE_LEVEL)),(int)hero->IsAlive(),
             SNOToString(ACTOR_SNO,hero->GetActorSNO()).str());
     CampaignScenes(base, here.idSWorld);
+    CampaignQuests(base);
     IVector2D size;
     ACDInventorySlotGetSize(SLOT_PLAYER_BACKPACK, size);
     fprintf(f,"I %d %d\n", ACDInventoryGetNumFilledSlots(*hero,SLOT_PLAYER_BACKPACK), size.x*size.y);
