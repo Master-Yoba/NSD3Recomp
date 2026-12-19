@@ -1,7 +1,7 @@
 // Checks the mixer's effects (src/audio/sound_effects.cpp) on their own: the reverb's
 // level and decay time, and that every effect stays finite and quiet down after its input.
 //
-//   c++ -std=c++17 -O2 -I src tools/test_sound_effects.cpp src/audio/sound_effects.cpp -o build/test_sound_effects
+//   c++ -std=c++17 -O2 -fsanitize=address -I src tools/test_sound_effects.cpp src/audio/sound_effects.cpp -o build/test_sound_effects
 //   build/test_sound_effects
 #include "audio/sound_effects.h"
 
@@ -114,10 +114,49 @@ void TestEffect(const char * name, int type, const float * params, int count)
     free(buffer);
 }
 
+// A flange whose delay reaches back a hair past its buffer's start: with the sweep held still,
+// find a depth that makes the delay a whole number of frames and a little more. Built with
+// -fsanitize=address, a read past the buffer stops the test.
+void TestFlangeWrap()
+{
+    for (float depth = 0.2f; depth < 0.9f; depth = nextafterf(depth, 1.0f))
+    {
+        float delay = 0.0005f * kRate + depth * 0.010f * kRate * 0.5f;
+        float over = delay - floorf(delay);
+        if (over <= 0.0f || over > 0.00002f)
+        {
+            continue;
+        }
+        const float still[] = {100, depth, 0};
+        d3fx::Effect e;
+        e.Init(8);
+        for (int i = 0; i < 3; i++)
+        {
+            e.SetParameter(i, still[i]);
+        }
+        static float buffer[4096 * 2];
+        bool same = true;
+        for (float & v : buffer)
+        {
+            v = 0.5f;
+        }
+        e.Process(buffer, 4096, kRate);
+        for (int i = 1024 * 2; i < 4096 * 2; i++)
+        {
+            same = same && fabsf(buffer[i] - 0.5f) < 0.001f;
+        }
+        Check(same, "flange: a delay a hair past the buffer's start");
+        e.Free();
+        return;
+    }
+    Check(false, "flange: no depth to test with");
+}
+
 }  // namespace
 
 int main()
 {
+    TestFlangeWrap();
     // FMOD's presets (fmod.h): GENERIC, STONEROOM, CAVE, CONCERTHALL, and a short room.
     TestReverb("generic", {1500, 7, 11, 5000, 83, 100, 100, 250, 0, 14500, 96, -8});
     TestReverb("stone room", {2300, 12, 17, 5000, 64, 100, 100, 250, 0, 7800, 71, -8.5f});
