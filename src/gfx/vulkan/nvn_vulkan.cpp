@@ -783,6 +783,7 @@ Image * MakeImage(VkFormat format, int w, int h, int d, int levels, int layers, 
 std::vector<Image *> g_msaaHolders;     // images with a multisampled one (MSAA)
 Image * g_lastDepth;                    // the last depth target drawn with (the picture filters read it)
 Image * g_bounceScene;                  // the picture this frame's bounce light was gathered from
+Image * g_depthCopyOf;                  // the depth target g_depthCopy is a current copy of
 
 void DestroyImage(Image * im)
 {
@@ -802,6 +803,10 @@ void DestroyImage(Image * im)
     if (g_bounceScene == im)
     {
         g_bounceScene = nullptr;
+    }
+    if (g_depthCopyOf == im)
+    {
+        g_depthCopyOf = nullptr;        // a later image can have the same address
     }
     if (im->attachView) vkDestroyImageView(g_device, im->attachView, nullptr);
     if (im->arrayView) vkDestroyImageView(g_device, im->arrayView, nullptr);
@@ -1932,6 +1937,7 @@ void ClearDepthStencil(void * cb, float depth, uint8_t depthMask, int stencil, i
         return;
     }
     EndPass();
+    g_depthCopyOf = nullptr;
     if (depthMask)
     {
         g_depth->clearDepth = depth;
@@ -3939,8 +3945,7 @@ void MakeBlanks()
 // with the hdr setting, 8-bit window) keeps one of each instead of making both again every frame.
 Image * g_feedbackCopy[2];
 int g_feedbackLast;
-Image * g_depthCopy;
-Image * g_depthCopyOf;
+Image * g_depthCopy;                    // of g_depthCopyOf
 
 Image * CopyOf(Image * src, Image *& copy)
 {
@@ -3959,7 +3964,7 @@ Image * CopyOf(Image * src, Image *& copy)
         // The new image's layout change is in the upload buffer; make it happen first.
         SubmitAndWait();
     }
-    EndPass();
+    FlushClears();      // a clear still waiting for its pass belongs in the copy
     VkCommandBuffer cb = FrameCmd();
     VkImageCopy c = {};
     c.srcSubresource.aspectMask = src->isDepth ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT;
