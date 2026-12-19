@@ -41,6 +41,19 @@ constexpr uint32_t kVersion1 = 0x61bf3a01;
 constexpr size_t kFooter = 16 * 6 + 32 + 8 + 4 + 4;
 constexpr size_t kCacheBlocks = 256;   // 16 MiB of a .zar's blocks kept, the latest used
 
+// Check the start first so neither addition nor subtraction can wrap.
+constexpr bool SectionFits(uint64_t offset, uint64_t length, uint64_t size)
+{
+    return offset <= size && length <= size - offset;
+}
+
+static_assert(SectionFits(8, 2, 10), "a section may end at the archive size");
+static_assert(SectionFits(10, 0, 10), "an empty section may start at the archive end");
+static_assert(!SectionFits(11, 0, 10), "a section cannot start past the archive end");
+static_assert(!SectionFits(8, 3, 10), "a section cannot extend past the archive end");
+static_assert(!SectionFits(8, UINT64_MAX, 10), "a section length cannot wrap the endpoint");
+static_assert(!SectionFits(UINT64_MAX, 1, UINT64_MAX), "the largest offset cannot wrap the endpoint");
+
 uint64_t Big(const uint8_t * p, int n)
 {
     uint64_t v = 0;
@@ -244,7 +257,7 @@ Archive * Open(const std::string & path)
     bool fits = Big(tail, 8) == size;
     for (int i = 0; i < 6; i++)
     {
-        fits = fits && section[2 * i] + section[2 * i + 1] <= size;
+        fits = fits && SectionFits(section[2 * i], section[2 * i + 1], size);
     }
     if (Big(tail + 12, 4) != kMagic || Big(tail + 8, 4) != kVersion1 || !fits || section[3] % 40 || !section[3]
         || section[7] % 16 || !section[7] || section[5] > 0x7fffffff)
