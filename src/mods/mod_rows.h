@@ -457,8 +457,8 @@ static const char * const kD3ModAutoCastRows[][3] = {
 static const char * const kD3ModGameplayRows[][3] = {
     {"Run speed", "set run_speed 1|1.5|2|3",
      "Heroes walk and run at this multiple of the game's speed."},
-    {"Experience", "set xp_multiplier 1=normal|2=x2|5=x5|10=x10|100=x100",
-     "Multiplies all experience, so levels and paragon levels come faster."},
+    {"Experience", "set xp_multiplier 0=none|1=normal|2=x2|5=x5|10=x10|100=x100",
+     "Multiplies all experience. None stops it, so the hero stays at their level and paragon level."},
     {"Monster density", "set monster_density 1=normal|2=x2|3=x3|5=x5|10=x10",
      "Packs of ordinary monsters have this many times as many monsters. Applies to parts of the map you haven't reached yet."},
     {"One-hit kills", "on one_hit_kill",
