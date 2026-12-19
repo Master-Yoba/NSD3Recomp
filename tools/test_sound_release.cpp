@@ -23,6 +23,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <thread>
+#include <unistd.h>
 #include <vector>
 
 extern "C" {
@@ -176,6 +177,56 @@ void TestLoading(FMOD_SYSTEM * system)
     FMOD_Sound_Release(last);
 }
 
+// A bank of many samples, released while the loader is making a sound of each. Built with
+// -fsanitize=thread in place of address, any look at the half-made list is reported.
+void TestChildren(FMOD_SYSTEM * system)
+{
+    const unsigned count = 4000, data = 0x3c + count * 8;
+    g_file.assign(data + count * 32, 0);
+    memcpy(&g_file[0], "FSB5", 4);
+    Put(g_file, 4, 1);
+    Put(g_file, 8, count);
+    Put(g_file, 12, count * 8);
+    Put(g_file, 20, count * 32);
+    Put(g_file, 24, 2);                                     // 16-bit samples
+    for (unsigned i = 0; i < count; i++)
+    {
+        Put(g_file, 0x3c + i * 8, 9 << 1 | i << 7);         // 48000 Hz, one channel, where
+        Put(g_file, 0x3c + i * 8 + 4, 16 << 2);             // 16 frames
+    }
+    bool whole = true;
+    for (int i = 0; i < 20; i++)
+    {
+        g_hold = true;
+        g_opened = 0;
+        FMOD_SOUND * bank = nullptr, * last = nullptr, * child = nullptr;
+        FMOD_System_CreateSound(system, "bank", FMOD_2D | FMOD_NONBLOCKING, nullptr, &bank);
+        FMOD_System_PlaySound(system, bank, nullptr, 0, nullptr);
+        while (!g_opened)
+        {
+            Sleep(1);
+        }
+        g_hold = false;
+        std::this_thread::sleep_for(std::chrono::microseconds(50 * i));
+        FMOD_Sound_Release(bank);
+        FMOD_System_CreateSound(system, "bank", FMOD_2D | FMOD_NONBLOCKING, nullptr, &last);
+        FMOD_OPENSTATE state = FMOD_OPENSTATE_LOADING;
+        while (state != FMOD_OPENSTATE_READY)
+        {
+            Sleep(1);
+            FMOD_Sound_GetOpenState(last, &state, nullptr, nullptr, nullptr);
+        }
+        unsigned frames = 0;
+        FMOD_Sound_GetSubSound(last, count - 1, &child);
+        FMOD_Sound_GetLength(child, &frames, FMOD_TIMEUNIT_PCM);
+        whole = whole && frames == 16;
+        FMOD_Sound_Release(last);
+        float out[512 * 2];
+        g_mix(out, 512);            // nothing of the released bank is left on a channel
+    }
+    Check(whole, "a bank released while its samples are being made");
+}
+
 void TestSizes(FMOD_SYSTEM * system)
 {
     g_file = Wav(200);
@@ -201,13 +252,14 @@ void TestBank(FMOD_SYSTEM * system)
 
 int main(int argc, char ** argv)
 {
-    const char * only = argc > 1 ? argv[1] : "";     // callback, loading, sizes or bank: that one alone
+    const char * only = argc > 1 ? argv[1] : "";     // callback, loading, children, sizes or bank: that one alone
     FMOD_SYSTEM * system;
     FMOD_System_Create(&system);
     FMOD_System_Init(system, 128, 0, nullptr);
     FMOD_System_SetFileSystem(system, Open, Close, Read, Seek, nullptr, nullptr, 0);
     struct { const char * name; void (*run)(FMOD_SYSTEM *); } const tests[] = {
-        {"callback", TestCallback}, {"loading", TestLoading}, {"sizes", TestSizes}, {"bank", TestBank}};
+        {"callback", TestCallback}, {"loading", TestLoading}, {"children", TestChildren},
+        {"sizes", TestSizes}, {"bank", TestBank}};
     for (const auto & test : tests)
     {
         if (!*only || strcmp(only, test.name) == 0)
@@ -216,5 +268,6 @@ int main(int argc, char ** argv)
         }
     }
     printf("%d failed\n", g_failures);
-    return g_failures != 0;
+    fflush(stdout);
+    _exit(g_failures != 0);     // as the game closes: the sound threads are still running
 }
