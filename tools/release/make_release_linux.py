@@ -416,6 +416,7 @@ def main():
     recomp_commit, decomp_commit = head(ROOT), head(args.decomp)
     git_archive(ROOT, recomp_commit, stage / "src" / "recomp")
     git_archive(args.decomp, decomp_commit, stage / "src" / "decomp")
+    mr.list_source(stage / "src")
     (stage / "release.txt").write_text(f"NSD3Recomp {args.version}\nNSD3Recomp {recomp_commit}\n"
                                        f"NSDiablo3Decomp {decomp_commit}\n")
     shutil.copy2(ROOT / "recomplauncher.json", stage / "recomplauncher.json")
