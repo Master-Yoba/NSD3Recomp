@@ -118,3 +118,27 @@ Items of the quality-of-life setting `qol` (build option `D3_MOD_QOL`, described
   rescue her. Without it the game meets her once Cain is rescued in Act I and she
   stands in every town from then on, as since 2.x. An account that already has her
   keeps her levels. On the World and Events page.
+
+## Rift maps
+
+Mods > World and Events > **Nephalem Rift Maps** and **Greater Rift Maps** (issue #507,
+`src/mods/rift_maps.cpp`) list every map the game's rift tables have, one row per map with
+its small and large variants. Untick a map to keep rifts out of it; the change applies to the
+next rift opened. Both lists are also in the F10 overlay.
+
+- Nephalem Rifts (table `X1_DungeonFinderEngine`) already use all 65 of their maps. Five
+  (Pandemonium Fortress, Fortress Islands, Battlefields, Festering Woods, Desert) only come up
+  as a later floor. A developers' test map, `X1_LR_Tileset_Monster_Prototypes`, is in the table
+  but never reached and has no row.
+- Greater Rifts (table `X1_DungeonFinderEngine_GreaterRift`) use 32 of their 37 maps. The
+  other five, **Aqueducts, Catacombs, Ice Caves, Sewers and Spider Caves**, weigh nothing in
+  the table, so the game never picks them. They sit at the top of the list, unticked; tick one
+  to bring it back. It gets the table's middle weight, as a first floor and as a later floor.
+- A turned-off map is skipped as the first floor and as every later floor. If every map of a
+  list is off, rifts use the game's own list, so a rift can always open.
+- The settings in `<save>/mods.txt` are comma-separated map keys (the tileset's name without
+  `X1_LR_Tileset_`, its size and `Exterior_`): `rift_maps_off` and `grift_maps_off` name maps
+  turned off, `grift_maps_on` the left-out Greater Rift maps turned on. For example
+  `grift_maps_on = Aqueducts,Sewers`.
+- Map names in the menu are ours, read from the tileset names; the game shows rift floors as
+  "Rift Level N" and has no names for them.

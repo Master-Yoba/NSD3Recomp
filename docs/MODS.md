@@ -88,7 +88,7 @@ Every row explains itself in the box below the list while it is chosen (issue #5
 |---|---|
 | [Gameplay](mods/GAMEPLAY.md) | Run speed, experience, god mode and other cheats as switches, the camera, the mouse, the quality-of-life changes, loot rules (drops; pickup and salvage are on Loot Filter), Challenge Rifts, unlocks and rewards, PvP, Deckard Cain's gems, the cube corruption and the hideout |
 | [Looks](mods/LOOKS.md) | The picture filters, the Darkening of Tristram look, hiding buff transformations |
-| [World and Events](mods/WORLD-AND-EVENTS.md) | Seasons offline and their rotation, events, the world boss, season themes, the Mystic in story order |
+| [World and Events](mods/WORLD-AND-EVENTS.md) | Seasons offline and their rotation, events, the world boss, season themes, rift map choices, the Mystic in story order |
 | [Classes](mods/CLASSES.md) | One page per class with mods of its own: [Crusader](mods/classes/CRUSADER.md) |
 | [Controls](mods/CONTROLS.md) | Controller button layout for each player, controller input in the background |
 | [Keyboard and Mouse](mods/KEYBOARD-AND-MOUSE.md) | Keys and mouse buttons, hiding the mouse pointer |

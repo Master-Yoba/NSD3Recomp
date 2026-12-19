@@ -403,7 +403,10 @@ void QuickToggleListDataSource::Initialize()
 {
     for (size_t i = 0; i < sizeof(kD3ModWorldRows) / sizeof(kD3ModWorldRows[0]); i++)
     {
-        sAdd(m_consoleCommandOptionItems, kD3ModWorldRows[i][0], kD3ModWorldRows[i][1]);
+        if (strncmp(kD3ModWorldRows[i][1], "page", 4) != 0)  // rows that open an Options page
+        {
+            sAdd(m_consoleCommandOptionItems, kD3ModWorldRows[i][0], kD3ModWorldRows[i][1]);
+        }
     }
 }
 
