@@ -29,6 +29,13 @@ class DesertTests(unittest.TestCase):
         pilot.decide(f)
         self.assertLess(f.marker.imag, 1420)
 
+    def test_opens_a_shut_door_on_the_way_to_the_portal(self):
+        rows = ('V a2dun_Aqd_Oasis_Level00', 'Q 57335 60 1 0 0 0 ZoltunKulleBlood', 'T 57335 13 0 0 KillThief',
+                'D 5 a2dun_Aqd_Oasis_Level01 a2dun_Aqd_Oasis_Level01', 'A 5 G 0 170 138 0 g_Portal_Square_Blue',
+                'A 6 G 0 168 256 0 caOut_Oasis_aqd_door_Jeweler', 'L 6 6')
+        result = Desert().decide(frame(*rows, at=(168, 262), zone='a2dun_Aqd_Oasis_Level00'))
+        self.assertIn('caOut_Oasis_aqd_door_Jeweler', result[2])
+
     def test_goes_home_when_the_city_gate_is_across_the_desert(self):
         rows = ('V A2_caOut_Oasis', 'Q 57339 10 1 0 0 0 Belial', 'T 57339 6 0 0 a2dun_Cald_Uprising')
         self.assertEqual(Desert().decide(frame(*rows, at=(3500, 4000)))[2], 'town portal')

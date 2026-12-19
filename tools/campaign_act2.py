@@ -14,6 +14,7 @@ CAMP = 'caOUT_RefugeeCamp'
 # it usually is.
 # at: places to walk to in turn. meet: where somebody waits who then comes along. use: a thing the quest wants pressed. home: the camp is next. leave: portal out of a
 # cave that is done with. walk: there is no waypoint. stay: the place not to leave once searched.
+JEWELER = {'A2_dun_Aqd_Special_01': (None, 2791+4155j), 'Aqd_Oasis_Level00': (None, 0)}
 HINTS = {
     (80322, 102): {'follow': 'EnchantressNPC'},
     (80322, 91): {'doors': {'CellarEast': ('CellarEast', 2357+1715j), 'CellarWest': ('CellarWest', 2288+969j)}},
@@ -29,7 +30,8 @@ HINTS = {
     (78266, 31): {'doors': {'A2_Swr_FCauseWay_01': (None, 3568+1625j), 'Swr-to-Oasis': (None, 0), 'caOut_Oasis': (None, 0)}},
     (57335, 40): {'doors': {'Aqd_Special_A': ('WaterPuzzle_Left', 0), 'Aqd_Control_A': ('WaterPuzzle_Left', 0),
                             'Aqd_Special_B': ('WaterPuzzle_Right', 0), 'Aqd_Control_B': ('WaterPuzzle_Right', 0)}},
-    (57335, 52): {'doors': {'A2_dun_Aqd_Special_01': (None, 0), 'Aqd_Oasis_Level00': (None, 0)}},
+    **dict.fromkeys(((57335, n) for n in (52, 54, 56, 58)), {'doors': JEWELER}),
+    **dict.fromkeys(((57335, n) for n in (60, 62, 64)), {'doors': {**JEWELER, 'Aqd_Oasis_Level01': (None, 0)}}),
     (57335, 44): {'doors': {'Aqd_Oasis_Level01': (None, 0), 'caOut_Oasis_Exit': (None, 0)}},
     (57335, 24): {'doors': {'BloodVial': (0, 589+3942j), 'Zolt_Blood': (1, 361+3920j)}},
     (121792, 21): {'walk': True, 'stay': 'caOUT_Town', 'at': [3556+1600j]},  # wait for the refugees
@@ -200,6 +202,8 @@ class Guide:
     def priority(self, ai, f, a, d):
         if a.kind == 'E' and (d < 8 or a.name in self.names and d < 60):
             return d - 148
+        if a.kind == 'G' and '_door_' in a.name and d < 16:
+            return d - 147  # shut, and maybe on the way to the portal we know
         if a.ident in self.doors:
             return min(d, 60) - 145
         if a.kind != 'E' and (a.name in self.names or a.ident in self.people):

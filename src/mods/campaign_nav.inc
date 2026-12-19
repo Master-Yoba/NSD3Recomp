@@ -303,6 +303,10 @@ struct Plan {
     int sweeps = 0;  // times this area was searched with nothing left
     int was = 0;
 
+    // How much floor counts as searched by standing here. Some things only happen when the hero
+    // is close by, so a second search of the same place goes into every corner.
+    float Sight() const { return sweeps ? 14.f : 38.f; }
+
     // Walking distance to a place nearby, or -1 when its floor is not connected to ours.
     float Reach(Spot p, float z) const
     {
@@ -350,7 +354,7 @@ struct Plan {
         {
             next = tick + 600;
             map.Flood(start);
-            map.Look(start, 38);
+            map.Look(start, Sight());
             int end = -1;
             result = 0;
             if (mode != 2)
@@ -384,10 +388,10 @@ struct Plan {
                 {
                     // Seen it all. Start over, since a door or a lift may have opened the way.
                     std::fill(map.seen.begin(), map.seen.end(), 0);
-                    map.Look(start, 38);
+                    ++sweeps;
+                    map.Look(start, Sight());
                     result = 4;
                     map.gates.clear();
-                    ++sweeps;
                 }
             }
             if (end < 0) { end = beside; if (result == 1) result = 2; }
