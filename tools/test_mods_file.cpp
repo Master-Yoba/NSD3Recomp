@@ -3,9 +3,12 @@
 // Run by tools/run_mod_cpp_fixtures.sh in a folder of its own, given as the argument.
 #include "compat/d3_mod_settings.h"
 
+#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <sys/stat.h>
+#include <sys/time.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 #include <string>
@@ -51,6 +54,44 @@ static void Write(const std::string & path, const std::string & text)
 
 static bool Has(const std::string & text, const std::string & line) { return text.find(line + "\n") != std::string::npos; }
 
+extern "C" void d3_mods_started_ok(void);
+
+// A start of the game (in a process of its own) after one that never got to the title screen.
+// `good` is mods-lastgood.txt, or null for none; `closed` makes it one that cannot be read.
+static void Start(const std::string & dir, const char * good, bool closed, const std::string & want, const std::string & wantGood)
+{
+    fflush(stdout);
+    const pid_t child = fork();
+    if (child == 0)
+    {
+        g_failed = 0;
+        g_dir = dir;
+        mkdir(dir.c_str(), 0755);
+        const std::string mods = dir + "/mods.txt", lastGood = dir + "/mods-lastgood.txt";
+        Write(mods, "alpha = 1\n");
+        Write(dir + "/mods-starting.txt", "x\n");
+        if (good)
+        {
+            Write(lastGood, good);
+            chmod(lastGood.c_str(), closed ? 0 : 0644);
+        }
+        if (!closed || access(lastGood.c_str(), R_OK) != 0)
+        {
+            d3_mod_str("alpha");
+            chmod(lastGood.c_str(), 0644);
+            Check(Read(mods) == want, (dir + ": mods.txt after the failed start").c_str());
+            Check(Read(lastGood) == (good ? good : ""), (dir + ": the last good settings are left alone").c_str());
+            d3_mods_started_ok();
+            Check(Read(lastGood) == wantGood, (dir + ": what is kept as the last good settings").c_str());
+        }
+        fflush(stdout);
+        _exit(g_failed);
+    }
+    int status = 1;
+    waitpid(child, &status, 0);
+    g_failed |= status != 0;
+}
+
 int main(int argc, char ** argv)
 {
     if (argc != 2)
@@ -58,6 +99,9 @@ int main(int argc, char ** argv)
         return 2;
     }
     g_dir = argv[1];
+    Start(g_dir + "/restored", "beta = 2\n", false, "beta = 2\n", "beta = 2\n");
+    Start(g_dir + "/defaults", nullptr, false, "", "");
+    Start(g_dir + "/closed", "beta = 2\n", true, "alpha = 1\n", "alpha = 1\n");
     const std::string file = g_dir + "/mods.txt";
     std::string list = "first.lua";
     for (int i = 0; i < 300; i++)
@@ -76,6 +120,21 @@ int main(int argc, char ** argv)
     d3_mod_set("alpha", "6");
     Check(Has(Read(file), "launcher = 5") && Has(Read(file), "alpha = 6"), "a change from outside is kept");
     Check(d3_mod_int("launcher", 0) == 5, "and used");
+
+    // The same, of the same length and with the same time (Windows keeps whole seconds).
+    struct stat st;
+    stat(file.c_str(), &st);
+    std::string same = Read(file);
+    same.replace(same.find("launcher = 5"), 12, "launcher = 9");
+    Write(file, same);
+#ifdef __APPLE__
+    const struct timespec times[2] = {st.st_atimespec, st.st_mtimespec};
+#else
+    const struct timespec times[2] = {st.st_atim, st.st_mtim};
+#endif
+    utimensat(AT_FDCWD, file.c_str(), times, 0);
+    d3_mod_set("beta", "7");
+    Check(Has(Read(file), "launcher = 9") && Has(Read(file), "beta = 7"), "a change that the file's time does not show is kept");
 
     // The file is there but cannot be opened (another program has it, on Windows).
     const std::string before = Read(file);
