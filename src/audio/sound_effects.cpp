@@ -572,6 +572,7 @@ void Effect::Process(float * lr, int frames, float rate)
                 float d = base + sweep * 0.5f * (1.0f + sinf(phase + ch * kPi * 0.5f));
                 float back = delayAt - d;
                 back += back < 0 ? delaySize : 0;
+                back = back >= delaySize ? 0 : back;    // (a hair below 0 rounds up to the size)
                 int k0 = static_cast<int>(back), k1 = k0 + 1 == delaySize ? 0 : k0 + 1;
                 float t = back - k0;
                 float v = delay[k0 * 2 + ch] * (1 - t) + delay[k1 * 2 + ch] * t;
