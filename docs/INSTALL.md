@@ -521,6 +521,9 @@ On NVIDIA cards older than the RTX 20 / GTX 16 series (GTX 10-series and before)
 are off by default, because they made those cards reset (issue 169). The first time each new
 effect or area is drawn may hitch briefly while its pipeline is built; this fades as the shader
 cache fills. `--set vulkan_gpl=1` turns them back on.
+They are also off by default on AMD's RX 9000 cards (RX 9070, 9060 and others of that series),
+which drew coloured dots, red speckles and black heroes with them on (issue 542), with the same
+brief hitches and the same `--set vulkan_gpl=1` to turn them back on.
 To help find what those cards get wrong, we may ask for a run with libraries back on and one of
 `gpl_optimize=1` (pipelines joined with full optimisation) or `gpl_whole=<hash>` (pipelines using
 that shader are built whole), for example

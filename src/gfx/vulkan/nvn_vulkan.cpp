@@ -322,6 +322,7 @@ bool g_frameOpen, g_uploadOpen;
 bool g_fillNonSolid;
 bool g_gpl;     // VK_EXT_graphics_pipeline_library: shaders compiled on their own, ahead (below)
 static bool g_gplOldNvidia;   // pre-Turing NVIDIA: libraries off unless vulkan_gpl 1 (issue 169)
+static bool g_gplRdna4;       // AMD RX 9000 (RDNA 4): libraries off unless vulkan_gpl 1 (issue 542)
 
 struct Image {
     VkImage image = VK_NULL_HANDLE;
@@ -3892,6 +3893,7 @@ void StartPipelineCache()
                   : Troubleshooting("D3_VULKAN_GPL", "vulkan_gpl") == "0"
                       ? "off (D3_VULKAN_GPL=0 or vulkan_gpl 0)"
                   : g_gplOldNvidia ? "off (NVIDIA card older than Turing; vulkan_gpl 1 turns them on)"
+                  : g_gplRdna4     ? "off (AMD RX 9000 card; vulkan_gpl 1 turns them on)"
                                    : "off (the driver has no VK_EXT_graphics_pipeline_library)");
     if (g_gpl && GplOptimize())
     {
@@ -5974,7 +5976,11 @@ bool Start()
     const std::string gplSetting = Troubleshooting("D3_VULKAN_GPL", "vulkan_gpl");
     g_gplOldNvidia = g_gpuProps.vendorID == 0x10DE && !HasExtension(deviceList, VK_NV_MESH_SHADER_EXTENSION_NAME) &&
                      !HasExtension(deviceList, VK_EXT_MESH_SHADER_EXTENSION_NAME);
-    const bool gplOff = gplSetting == "0" || (g_gplOldNvidia && gplSetting != "1");
+    // AMD's RX 9000 cards (RDNA 4: Navi 48 is 0x7550-0x7551, Navi 44 0x7590; the 0x75xx range
+    // is theirs) draw coloured dots, red speckles and black heroes from the title screen on
+    // with libraries on, and draw correctly with them off (issue 542, Adrenalin 26.12.1).
+    g_gplRdna4 = g_gpuProps.vendorID == 0x1002 && g_gpuProps.deviceID >= 0x7550 && g_gpuProps.deviceID <= 0x75FF;
+    const bool gplOff = gplSetting == "0" || ((g_gplOldNvidia || g_gplRdna4) && gplSetting != "1");
     g_gpl = gplListed && hasGpl.graphicsPipelineLibrary && !gplOff;
     want.shaderInt16 = have.shaderInt16;
     want.shaderInt64 = have.shaderInt64;
