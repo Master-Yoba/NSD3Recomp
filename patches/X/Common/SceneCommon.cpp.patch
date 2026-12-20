@@ -45,3 +45,20 @@
 
     sGetFrustum(ptPlayer, flMultiplier, wpCorners, vCenterPos);
 @@ end
+
+# Issue 496: the far plane of that view (the world's cap plus twice the added distance, at most
+# 950) is for the game's camera. With Camera distance or the zoom it grows with the camera's
+# distance, or actors near the top of the screen are never sent (src/mods/far_detail.cpp).
+@@ patch mod
+@@ find
+    float flDefaultFarPlane = 950.0f;
+@@ replace
+    float D3ModFarDetail(); float flDefaultFarPlane = 950.0f * D3ModFarDetail();
+@@ end
+
+@@ patch mod
+@@ find
+                float flAdjustedFarPlaneCap = flFarPlaneCap + flAddedDistance * 2.0f;
+@@ replace
+                float flAdjustedFarPlaneCap = (flFarPlaneCap + flAddedDistance * 2.0f) * D3ModFarDetail();
+@@ end

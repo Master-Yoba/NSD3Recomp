@@ -13,3 +13,14 @@ csThis.transform.Set(csThis.wvLookFrom, csThis.wvLookAt, cgwvZAxis)
 @@ replace
     csThis.transform.q *= csThis.qPostTransformRotation; { void D3ModChaseCamera(CameraState &); D3ModChaseCamera(csThis); }
 @@ end
+
+# Issue 496: the world's far plane cap is for the game's camera distance. With Camera distance
+# or the zoom it grows with the camera's distance, as the far plane itself does
+# (CameraSettingsComponent.cpp.patch, src/mods/far_detail.cpp), so props are not cut off at the
+# top of the screen.
+@@ patch mod
+@@ find
+            csState.flFarPlane = Math::Min(csState.flFarPlane, pdefWorld->tEnvironment.flFarPlaneCap);
+@@ replace
+            float D3ModFarDetail(); csState.flFarPlane = Math::Min(csState.flFarPlane, pdefWorld->tEnvironment.flFarPlaneCap * D3ModFarDetail());
+@@ end
