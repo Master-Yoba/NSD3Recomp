@@ -37,7 +37,7 @@ static bool sD3FixIsFortressChest(const ConductorInstance & tConductor)
     {
         return false;
     }
-    SWorld * ptSWorld = SWorldTryToGet(ptACD->idSWorld);
+    SWorld * ptSWorld = SWorldTryToGet(ptACD->GetPlace().idSWorld);
     return ptSWorld != NULL && ptSWorld->tWCD.snoWorld == kD3FixFortressLevel2World;
 }
 
