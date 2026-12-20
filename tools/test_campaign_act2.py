@@ -71,6 +71,14 @@ class DesertTests(unittest.TestCase):
         self.assertIn('approach', at(3340, 411)[2])
         self.assertIn('creepMob', at(3315.7, 406.2, 'A 6 E 0 3318 408 0 creepMob_A', 'L 6 3')[2])
 
+    def test_strikes_the_siegebreaker_that_pins_us_in_a_corner(self):
+        rows = ('V A3_Battlefield_C', 'Q 101750 10 1 0 0 0 KillSiegebreaker', 'T 101750 13 0 0 SiegebreakerDead',
+                'A 5 E 0 533.02 348.81 0 SiegebreakerDemon')
+        for more in (), ('L 5 14.2',):
+            f = frame(*rows, *more, at=(540.1, 339), zone='A3_Battlefields_03')
+            f.act = 200
+            self.assertEqual(Desert().decide(f)[1:3], (0, 'fight SiegebreakerDemon'))
+
     def test_smashes_a_wide_barricade_once_it_stops_us(self):
         rows = ('V A2_caOUT_StingingWinds_PreAlcarnus', 'Q 74128 54 1 0 0 0 Alcarnus',
                 'T 74128 6 0 0 caOut_Cellar_Alcarnus_Main', 'A 5 E 0 1018 1528 0 caOut_StingingWinds_Barricade_A')
