@@ -66,6 +66,12 @@ How settings are saved, restarts and `mods.txt`: [How mods work](SETTINGS.md).
   shards, a novelty orb or the Sword of Mediocrity; pets and wings you already have are
   skipped). The gift and its table are still in the PS4 and Switch data; only the drop, which
   the servers switched on, is added (`src/mods/holiday_gifts.inc`).
+  `UdderCowlamity` (issue #536) opens Blizzard's March event all year, in adventure mode. Walk up to
+  the Immortal Throne in the Elder Sanctum (Act III, past the Ruins of Sescheron): Kanai wakes and
+  opens a red portal to Kanai's Stomping Grounds, and the Mysterious Chest, which the game shows
+  only from March 24 to 31, stands near the throne. The throne's script asks for the date; the
+  mod makes those checks pass in that script only, as it loads, so the PC's clock doesn't matter.
+  It isn't the same as `CowLevel`, which the throne doesn't look at. A change applies from the next game.
   `WorldBoss` is our own event (`src/mods/worldboss.cpp`): every
   `D3_MOD_WORLD_BOSS_MINUTES` minutes (10 by default), while a hero is out of town and not
   in a rift, the game announces on screen and in chat that a world boss, one of the rift

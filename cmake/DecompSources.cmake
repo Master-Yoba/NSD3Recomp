@@ -467,13 +467,14 @@ list(APPEND D3_DECOMP_SOURCES "${PROJECT_SOURCE_DIR}/src/mods/season_cache.cpp")
 # main menu acts on the request for the hero it shows (src/mods/season_convert.inc). With one
 # stash for both sides (setting stash_shared, issue #462) the main menu also moves seasonal
 # stash items into the non-seasonal stash (src/mods/shared_stash.cpp); out of a game, so no
-# hero has the stash loaded.
+# hero has the stash loaded. It also turns the chosen season themes on, so that it lists them
+# before the first game (src/mods/theme.cpp, issue #537).
 # Kind: mod.
 d3_patch_source("X/Client/UserInterface/Console/UIConsoleMainMenu.cpp"
     --replace "} }@D3_PATCH_NEWLINE@namespace UIMainMenu { namespace Console {@D3_PATCH_NEWLINE@"
-              "} }@D3_PATCH_NEWLINE@#include \"${PROJECT_SOURCE_DIR}/src/mods/season_convert.inc\"@D3_PATCH_NEWLINE@void D3ModSharedStashMerge()$<SEMICOLON>@D3_PATCH_NEWLINE@namespace UIMainMenu { namespace Console {@D3_PATCH_NEWLINE@"
+              "} }@D3_PATCH_NEWLINE@#include \"${PROJECT_SOURCE_DIR}/src/mods/season_convert.inc\"@D3_PATCH_NEWLINE@void D3ModSharedStashMerge()$<SEMICOLON>@D3_PATCH_NEWLINE@void D3ModThemeMenu()$<SEMICOLON>@D3_PATCH_NEWLINE@namespace UIMainMenu { namespace Console {@D3_PATCH_NEWLINE@"
     --replace "    UpdateLogoText()$<SEMICOLON>@D3_PATCH_NEWLINE@"
-              "    UpdateLogoText()$<SEMICOLON> ::D3ModSeasonConvertUpdate()$<SEMICOLON> if (!::Console::Screens::IsModalDialogVisible() && !::Console::Screens::IsScreenTransitioning()) ::D3ModSharedStashMerge()$<SEMICOLON>@D3_PATCH_NEWLINE@")
+              "    UpdateLogoText()$<SEMICOLON> ::D3ModThemeMenu()$<SEMICOLON> ::D3ModSeasonConvertUpdate()$<SEMICOLON> if (!::Console::Screens::IsModalDialogVisible() && !::Console::Screens::IsScreenTransitioning()) ::D3ModSharedStashMerge()$<SEMICOLON>@D3_PATCH_NEWLINE@")
 list(APPEND D3_DECOMP_SOURCES "${PROJECT_SOURCE_DIR}/src/mods/shared_stash.cpp")
 # The conversion carries the hero's Kanai's Cube powers to its new side of the account.
 list(APPEND D3_DECOMP_SOURCES "${PROJECT_SOURCE_DIR}/src/mods/season_convert.cpp")
@@ -1393,15 +1394,16 @@ list(APPEND D3_DECOMP_SOURCES "${PROJECT_SOURCE_DIR}/src/mods/corrupt.cpp")
 # set), the DoubleBloodShards and DoubleRiftKeystones community buffs (through the season
 # theme mod), SecretAreas (Development Hell and the Quality Well, two developer joke areas the
 # data never spawns), HolidayGifts (the 2022 holiday event's gifts from treasure goblins and
-# Greater Rift Guardians, src/mods/holiday_gifts.inc), and WorldBoss, our own event (src/mods/worldboss.cpp): every
+# Greater Rift Guardians, src/mods/holiday_gifts.inc), UdderCowlamity (Kanai's Stomping Grounds
+# and the Mysterious Chest all year instead of in March, issue #536), and WorldBoss, our own event (src/mods/worldboss.cpp): every
 # D3_MOD_WORLD_BOSS_MINUTES (setting world_boss_minutes) a rift guardian is announced and its
 # spot in the hero's area marked on the minimap; it appears when the hero gets there.
-set(D3_MOD_EVENTS "" CACHE STRING "Mod: events (Anniversary, CowLevel, DoubleBloodShards, DoubleRiftKeystones, HolidayGifts, SecretAreas, WorldBoss; comma-separated); empty for off")
+set(D3_MOD_EVENTS "" CACHE STRING "Mod: events (Anniversary, CowLevel, DoubleBloodShards, DoubleRiftKeystones, HolidayGifts, SecretAreas, UdderCowlamity, WorldBoss; comma-separated); empty for off")
 set(D3_MOD_WORLD_BOSS_MINUTES "10" CACHE STRING "Mod: minutes between world bosses (with D3_MOD_EVENTS=WorldBoss)")
 string(REPLACE "," ";" _events "${D3_MOD_EVENTS}")
 foreach(_event IN LISTS _events)
-    if(NOT _event MATCHES "^(Anniversary|CowLevel|DoubleBloodShards|DoubleRiftKeystones|HolidayGifts|SecretAreas|WorldBoss)$")
-        message(FATAL_ERROR "D3_MOD_EVENTS: unknown event '${_event}' (Anniversary, CowLevel, DoubleBloodShards, DoubleRiftKeystones, HolidayGifts, SecretAreas, WorldBoss)")
+    if(NOT _event MATCHES "^(Anniversary|CowLevel|DoubleBloodShards|DoubleRiftKeystones|HolidayGifts|SecretAreas|UdderCowlamity|WorldBoss)$")
+        message(FATAL_ERROR "D3_MOD_EVENTS: unknown event '${_event}' (Anniversary, CowLevel, DoubleBloodShards, DoubleRiftKeystones, HolidayGifts, SecretAreas, UdderCowlamity, WorldBoss)")
     endif()
 endforeach()
 if(D3_MOD_WORLD_BOSS_MINUTES AND NOT D3_MOD_WORLD_BOSS_MINUTES MATCHES "^[1-9][0-9]*$")

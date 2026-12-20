@@ -639,6 +639,8 @@ static const char * const kD3ModWorldRows[][3] = {
      "Opens the Darkening of Tristram all year."},
     {"Cow level", "item* events CowLevel",
      "The game's not-a-cow-level easter egg."},
+    {"Udder Cowlamity", "item events UdderCowlamity",
+     "The March event all year, in adventure mode: go to the Immortal Throne in the Elder Sanctum."},
     {"Holiday gifts", "item events HolidayGifts",
      "The 2022 holiday event: goblins and Greater Rift Guardians drop Holiday Gifts."},
     {"Nephalem Rift Maps", "page Nephalem",
