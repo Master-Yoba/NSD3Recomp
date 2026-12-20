@@ -784,7 +784,30 @@ Image * MakeImage(VkFormat format, int w, int h, int d, int levels, int layers, 
         vi.subresourceRange.layerCount = 1;
         vkCreateImageView(g_device, &vi, nullptr, &im->attachView);
     }
-    ImageToGeneral(UploadCmd(), *im);
+    VkCommandBuffer cb = UploadCmd();
+    ImageToGeneral(cb, *im);
+    if (renderable)
+    {
+        // A render target starts as zeros, as the game's memory did on the console (issue 542).
+        // Vulkan leaves new memory as it was: NVIDIA cards and built-in GPUs seem to hand it out
+        // zeroed, but a Radeon card's can hold old pictures. If the game reads or blends into a
+        // target before drawing all of it, those show as coloured dots, and in the HDR picture's
+        // float targets as NaNs that blending keeps, spreading into speckles and black models.
+        VkImageSubresourceRange all = {0, 0, VK_REMAINING_MIP_LEVELS, 0, VK_REMAINING_ARRAY_LAYERS};
+        if (isDepth)
+        {
+            all.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT | (hasStencil ? VK_IMAGE_ASPECT_STENCIL_BIT : 0);
+            VkClearDepthStencilValue zero = {};
+            vkCmdClearDepthStencilImage(cb, im->image, VK_IMAGE_LAYOUT_GENERAL, &zero, 1, &all);
+        }
+        else
+        {
+            all.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+            VkClearColorValue zero = {};
+            vkCmdClearColorImage(cb, im->image, VK_IMAGE_LAYOUT_GENERAL, &zero, 1, &all);
+        }
+        FullBarrier(cb);    // before an upload or copy into it later in this command buffer
+    }
     return im;
 }
 
