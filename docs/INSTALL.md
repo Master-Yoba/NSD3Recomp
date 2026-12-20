@@ -373,6 +373,12 @@ given in the order they join. Options > Multiplayer > **Local co-op saves** set 
 makes players 2-4 the game's guests instead, whose heroes aren't kept. Earlier versions signed
 every player in as player 1, so player 2 played player 1's heroes; those stay in the main save.
 
+**Your player name** (the account name, "Player" unless you change it, which other players
+see in co-op) is profile 1's line of the same `profiles.txt`, in `recompdata/saves/`: with the
+game closed, change `1 - -` to `1 - ` and your name, such as `1 - Wanderer`, and start the game
+again. The game makes the file when it first starts. A name longer than 32 letters is cut
+short, and `D3_PLAYER_NAME`, if set, wins over the file.
+
 | Keyboard | Switch controller |
 |---|---|
 | W A S D | Left stick |

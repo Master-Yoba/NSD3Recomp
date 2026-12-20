@@ -1,8 +1,8 @@
 // Checks local co-op's per-controller profiles (src/nn/account/account.cpp): which profile each
 // player's controller signs in with, that a controller keeps its profile on the next start and
 // in another player slot, that profile 1 stays player 1's, that two pads of one model with no
-// serial number get a profile each, the guest setting, and names from profiles.txt. No game
-// files are needed:
+// serial number get a profile each, the guest setting, and names from profiles.txt
+// (player 1's too). No game files are needed:
 //
 //   c++ -std=c++17 -g -fsanitize=address,undefined -I src -I src/compat tools/test_profiles.cpp \
 //       src/nn/account/account.cpp -pthread -o build/test_profiles && build/test_profiles
@@ -79,8 +79,47 @@ static std::string Name(int profile)
     return name.name;
 }
 
-int main()
+static std::string ReadFile(const std::string & path)
 {
+    std::string text;
+    if (FILE * f = fopen(path.c_str(), "r"))
+    {
+        char line[256];
+        while (fgets(line, sizeof line, f))
+        {
+            text += line;
+        }
+        fclose(f);
+    }
+    return text;
+}
+
+// The first line a command prints.
+static std::string FirstLine(const std::string & command)
+{
+    char line[64] = "";
+    if (FILE * p = popen(command.c_str(), "r"))
+    {
+        if (!fgets(line, sizeof line, p))
+        {
+            line[0] = 0;
+        }
+        pclose(p);
+    }
+    return line;
+}
+
+int main(int argc, char ** argv)
+{
+    // Run again by the checks below as "<this> name <save folder>": prints profile 1's name, as a
+    // new start (profiles.txt is read once a run).
+    if (argc == 3 && strcmp(argv[1], "name") == 0)
+    {
+        g_saveDir = argv[2];
+        printf("%s\n", Name(1).c_str());
+        return 0;
+    }
+
     char dir[] = "/tmp/d3-profiles-XXXXXX";
     if (!mkdtemp(dir))
     {
@@ -88,6 +127,12 @@ int main()
         return 1;
     }
     g_saveDir = dir;
+    std::string path = g_saveDir + "/profiles.txt";
+
+    // Player 1 is "Player" until named, and the first read makes profiles.txt with an unnamed line
+    // for profile 1, so there is a file to name them in.
+    CHECK(Name(1) == "Player");
+    CHECK(ReadFile(path).find("\n1 - -\n") != std::string::npos);
 
     // Player 1 is always profile 1 (the save folder earlier versions used).
     g_keys[0] = "model:xbox";
@@ -165,23 +210,25 @@ int main()
 
     // Names: "Player N", or the name written in profiles.txt.
     CHECK(Name(2) == "Player 2");
-    std::string path = g_saveDir + "/profiles.txt";
-    FILE * f = fopen(path.c_str(), "r");
-    CHECK(f != nullptr);
-    std::string text;
-    if (f)
-    {
-        char line[256];
-        while (fgets(line, sizeof line, f))
-        {
-            text += line;
-        }
-        fclose(f);
-    }
+    std::string text = ReadFile(path);
+    CHECK(text.find("\n1 - -\n") != std::string::npos);
     CHECK(text.find("2 serial:aa -\n") != std::string::npos);
     CHECK(text.find("3 serial:bb -\n") != std::string::npos);
     CHECK(text.find("5 model:pro -\n") != std::string::npos);
     CHECK(text.find("6 ") == std::string::npos);
+
+    // A name written on profile 1's line names player 1 on the next start, unless D3_PLAYER_NAME
+    // is set; a controller written on that line is ignored.
+    if (FILE * f = fopen(path.c_str(), "w"))
+    {
+        fputs("1 serial:zz Wanderer of Sanctuary\n2 serial:aa -\n", f);
+        fclose(f);
+    }
+    const std::string command = std::string("'") + argv[0] + "' name '" + g_saveDir + "'";
+    CHECK(FirstLine(command) == "Wanderer of Sanctuary\n");
+    setenv("D3_PLAYER_NAME", "Nephalem", 1);
+    CHECK(FirstLine(command) == "Nephalem\n");
+    unsetenv("D3_PLAYER_NAME");
 
     unlink(path.c_str());
     rmdir(dir);
