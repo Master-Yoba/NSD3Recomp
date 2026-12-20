@@ -9,6 +9,9 @@
 //   - the world around a hero is loaded, and its actors sent by the server, for a view from
 //     twice the camera's distance, cut off by a far plane (X/Common/SceneCommon.cpp,
 //     SceneGetPlayerFrustumCorners and sGetFarPlane);
+//   - monsters and what else markers place, props like the blacksmith's anvil among them, are
+//     switched on within 120 units of the hero (X/Common/InactiveMarker.cpp), and monsters are
+//     sent to the player within the same range (X/Server/Actors/Actors.cpp);
 //   - the camera's own far plane (X/Client/Camera/Components/CameraSettingsComponent.cpp), which
 //     the console camera then caps at the world's far plane cap
 //     (X/Client/Camera/ConsoleViewController.cpp, ClampFarClip).
@@ -17,8 +20,9 @@
 // and props near the top of the screen are never sent. Each grows with the camera's distance.
 //
 // The cameras keep their height of view on any screen, so a screen wider than 16:9 sees more
-// to the sides (src/mods/settings_game.cpp). The shadow square and the clutter range, which
-// reach the same distance all round the hero, grow with the screen's width too.
+// to the sides (src/mods/settings_game.cpp). The shadow square, the clutter range and the
+// monsters' range, which reach the same distance all round the hero, grow with the screen's
+// width too.
 //
 // A bigger shadow square spreads the same shadow map over more ground, so shadows get softer;
 // Options > Video > Shadow detail (shadow_size 2048 or 4096) keeps them sharp.
@@ -33,8 +37,8 @@ float D3ModFarDetail()
     return fl > 1.0f ? fl : 1.0f;
 }
 
-// For ranges that reach the same distance all round the hero (the shadow square, clutter):
-// D3ModFarDetail(), times as much again as the screen is wider than 16:9.
+// For ranges that reach the same distance all round the hero (the shadow square, clutter,
+// monsters): D3ModFarDetail(), times as much again as the screen is wider than 16:9.
 float D3ModFarDetailRound()
 {
     const float flWide = D3ModRenderAspect() / (16.0f / 9.0f);

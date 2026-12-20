@@ -1,0 +1,14 @@
+# Patches to the decomp's src/X/Common/InactiveMarker.cpp (docs/PATCHES.md).
+
+# Issue 496: what markers place (monsters, gizmos, decoration) is switched on once it is within
+# 120 units of the hero, sized for the game's camera. With Camera distance or the zoom, or on a
+# screen wider than 16:9, it is in the picture before that, so the range grows as the shadows'
+# does (src/mods/far_detail.cpp). Monsters further off wake earlier for it. At the game's own
+# distance on a 16:9 screen the range is the game's 120.
+@@ patch mod
+@@ find
+static const float MAX_MARKER_VIEW_DISTANCE_SQR = 14400.0f;
+@@ replace
+float D3ModFarDetailRound();
+#define MAX_MARKER_VIEW_DISTANCE_SQR (14400.0f * D3ModFarDetailRound() * D3ModFarDetailRound())
+@@ end
