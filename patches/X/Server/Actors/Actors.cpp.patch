@@ -11,3 +11,28 @@
     if (ptPlayerGoing && D3ModHideoutClosedTo(tPlace.idSWorld, *ptPlayerGoing))
         return;
 @@ end
+
+# Issue 496: the server sends a player the monsters within 120 units of the hero only, and the
+# blacksmith's anvil and mats count as monsters, so they went missing near the top of the
+# screen. The range grows as the one monsters are switched on at does
+# (patches/X/Common/InactiveMarker.cpp.patch, src/mods/far_detail.cpp).
+@@ patch mod
+@@ find
+                    Vector3D::DistanceSquared(vCenterPos, tACD.GetWorldLocation().transform.wp) > 120.0f * 120.0f)
+@@ replace
+                    Vector3D::DistanceSquared(vCenterPos, tACD.GetWorldLocation().transform.wp) > 120.0f * 120.0f * flD3Far * flD3Far)
+@@ end
+
+@@ patch mod
+@@ find
+    BOOL bInEditMode = GameModeIsAnEditMode(GameGetActiveGameCommonData().GameModeGet());
+
+    XPooledDataIDList listACDs(MemoryPoolsGetDATAIDListPool());
+    XBitArray<11776> tActorBitArray;
+@@ replace
+    BOOL bInEditMode = GameModeIsAnEditMode(GameGetActiveGameCommonData().GameModeGet());
+    float D3ModFarDetailRound(); const float flD3Far = D3ModFarDetailRound();
+
+    XPooledDataIDList listACDs(MemoryPoolsGetDATAIDListPool());
+    XBitArray<11776> tActorBitArray;
+@@ end

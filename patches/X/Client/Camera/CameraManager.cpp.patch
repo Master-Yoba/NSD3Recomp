@@ -8,11 +8,11 @@
 @@ end
 
 # Issue 496: the sun's shadow map covers a square 128 units wide around the hero, sized for the
-# game's camera. With Camera distance or the zoom it grows with the camera's distance, so
-# shadows reach the screen's edges (src/mods/far_detail.cpp).
+# game's camera. With Camera distance or the zoom it grows with the camera's distance, and on a
+# screen wider than 16:9 with its width, so shadows reach the screen's edges (src/mods/far_detail.cpp).
 @@ patch mod
 @@ find
     float flMaxDist = flLargestAllowedShadowDist;
 @@ replace
-    float D3ModFarDetail(); float flMaxDist = flLargestAllowedShadowDist * D3ModFarDetail();
+    float D3ModFarDetailRound(); float flMaxDist = flLargestAllowedShadowDist * D3ModFarDetailRound();
 @@ end

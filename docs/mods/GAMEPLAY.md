@@ -91,7 +91,11 @@ corruption and the developer keys.
 - With the camera further back than the game's own (Camera distance or the zoom), what the
   game only draws near the hero reaches the screen's edges again (issue #496,
   `src/mods/far_detail.cpp`): the sun's shadows, grass and other ground clutter, the world
-  loaded around the hero, and the camera's far plane all grow with the camera's distance.
+  loaded around the hero (and the props the game sends for it), and the camera's far plane all
+  grow with the camera's distance. On a screen wider than 16:9 the shadows and clutter also
+  grow with its width, at any camera distance. So does the range at which the game wakes
+  monsters and places props such as the blacksmith's anvil (120 units from the hero at the
+  game's own distance): with the camera pulled back, monsters further away wake earlier.
   Shadows spread over more ground get softer; Options > Video > Shadow detail at 2048 or
   4096 keeps them sharp. Zoomed out while standing still, the extra scenes load once the
   hero moves a few steps. In online games the host's camera decides what the server loads.
