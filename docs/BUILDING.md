@@ -185,9 +185,9 @@ lists them and their licences), never game files or a built game.
 ## Useful switches
 
 Environment variables: `D3_HEADLESS=1` (no window), `D3_LANGUAGE=fr` (a Switch
-language code), `D3_PLAYER_NAME=...` (account nickname), `D3_HERO_NAME=...` (the
-answer to the game's name prompt, with no dialog; `D3_HEADLESS`, `D3_INPUT_SCRIPT` and
-`D3_MOUSE_SCRIPT` skip the dialog too), `D3_NAME_ENTRY_TRACE=1` (what the name dialog
+language code), `D3_PLAYER_NAME=...` (account nickname, over `profiles.txt`'s line 1),
+`D3_HERO_NAME=...` (the answer to the game's name prompt, with no dialog; `D3_HEADLESS`,
+`D3_INPUT_SCRIPT` and `D3_MOUSE_SCRIPT` skip the dialog too), `D3_NAME_ENTRY_TRACE=1` (what the name dialog
 asked and got), `D3_GAME_DIR`, `D3_SAVE_DIR` and
 `D3_SHADER_CACHE` (other folders than `game/2.7.7/`, `save/2.7.7/` and
 `cache/shaders-2.7.7/`),

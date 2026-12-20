@@ -110,7 +110,7 @@ The game prints what it does in lines starting with `ldn:` (on the terminal; a r
 | `D3_LDN_PEERS` | none | hosts to ask directly, `host[:port],...`, as well as Network Settings' LAN addresses |
 | `D3_LDN_PORT` | 41750 | the first of the 8 ports for finding and joining |
 | `D3_LDN_DATA_PORT` | any free port | the UDP port for this player's game traffic |
-| `D3_PLAYER_NAME` | the account's | the name others see in the list |
+| `D3_PLAYER_NAME` | `profiles.txt`'s line 1, else "Player" | the name others see in the list |
 
 Several copies on one computer work too, each with its own save folder
 (`D3_SAVE_DIR`): each host takes the next free port of the 8.
