@@ -59,6 +59,18 @@ class DesertTests(unittest.TestCase):
                 'A 6 E 0 1262 1290 0 TriuneCultist_D')
         self.assertEqual(Desert().decide(frame(*rows, at=(1283, 1291)))[2], 'use machine caOut_Cage')
 
+    def test_strikes_a_ballista_from_the_edge_of_its_base(self):
+        rows = ('V A3_Battlefield_B', 'Q 101756 1 1 2 1 0 DestroyBallistas', 'T 101756 2 2 0 A3_Battlefield_Demonic_Ballista',
+                'A 5 E 0 3294.93 411.19 0 A3_Battlefield_Demonic_Ballista', 'L 5 14.2')
+        def at(x, y, *more):
+            f = frame(*rows, *more, at=(x, y), zone='A3_Battlefields_02')
+            f.act = 200
+            return Desert().decide(f)
+        result = at(3315.7, 406.2)
+        self.assertEqual(result[1:3], (0, 'fight A3_Battlefield_Demonic_Ballista'))
+        self.assertIn('approach', at(3340, 411)[2])
+        self.assertIn('creepMob', at(3315.7, 406.2, 'A 6 E 0 3318 408 0 creepMob_A', 'L 6 3')[2])
+
     def test_smashes_a_wide_barricade_once_it_stops_us(self):
         rows = ('V A2_caOUT_StingingWinds_PreAlcarnus', 'Q 74128 54 1 0 0 0 Alcarnus',
                 'T 74128 6 0 0 caOut_Cellar_Alcarnus_Main', 'A 5 E 0 1018 1528 0 caOut_StingingWinds_Barricade_A')

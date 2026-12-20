@@ -4,7 +4,7 @@ The client lists the step's targets (a person, a monster, a lever, a world to en
 quest markers and where every portal leads. Only what those leave open is written down here.
 """
 from campaign_qa import BARRED
-from campaign_scout import Scout
+from campaign_scout import ANY, Scout
 
 TALK, OWN, KILL, USE, AREA, SCENE, WORLD, PLACE, GROUP = 0, 1, 2, 3, 4, 5, 6, 7, 11
 
@@ -60,6 +60,8 @@ HINTS = {
 }
 
 BREEDERS = {'MistressofPain': 'a3dun_Crater_ST_Level04B'}  # and where they are
+
+SIEGE = 'Ballista', 'Trebuchet'  # enemies we can't get closer to than some 21
 
 # Doors that are always in the same place. zone: {where it leads: where it is}
 PLACES = {}
@@ -200,6 +202,12 @@ class Guide:
             'DemonHeart' in a.name or a.name == 'Azmodan')), None)
         if huge and (f.tick - ai.idle_since > 400 or abs(huge.pos - f.pos) < 20):  # we never get to the middle of it
             return huge.pos - f.pos, ai.pulse('boss', 0, 450), 'fight ' + huge.name
+        # A siege weapon is an enemy with a base so wide that we stop some 21 short of its middle.
+        # Whoever stands next to us comes first.
+        siege = next((a for a in f.actors if a.kind == 'E' and a.name in self.names and abs(a.pos - f.pos) < 24
+                      and any(n in a.name for n in SIEGE)), None)
+        if siege and not any(a.kind == 'E' and a is not siege and abs(a.pos - f.pos) < 8 for a in f.actors):
+            return siege.pos - f.pos, ai.pulse('siege', 0, 450), 'fight ' + siege.name
         # Big machines stop the hero well short of their middle. A cage can also be all that keeps
         # the enemies behind it away from us, so they needn't be dead first.
         big = next((a for a in f.actors if a.kind == 'G' and 8 < abs(a.pos - f.pos) < (
@@ -289,6 +297,9 @@ class Desert(Scout):
         return super().decide(f)
 
     def reachable(self, f, a):
+        if a.kind == 'E' and any(n in a.name for n in SIEGE):
+            d = abs(a.pos - f.pos)
+            return d < 24 or f.walk.get(a.ident, ANY) < 1.8 * d + 16
         return a.name == 'Belial' or super().reachable(f, a)  # he stands beyond the edge of the floor
 
     def fit(self, f, clear=30):
