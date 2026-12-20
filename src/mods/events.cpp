@@ -16,6 +16,11 @@
 //                changes that 0.0 to 2.0 as the script loads, so the entrance always stays
 //                (still in adventure mode only, as the script asks).
 //
+//   UdderCowlamity  Blizzard's March event (issue 536): Kanai on the Immortal Throne opens a
+//                portal to Kanai's Stomping Grounds in March, and the Mysterious Chest is there
+//                from the 24th. The throne's conductor script asks for the date;
+//                sCowlamityScript makes its checks always pass. CowLevel has no part in it.
+//
 //   HolidayGifts Blizzard's 2022 holiday event: goblins and Greater Rift Guardians drop the
 //                Holiday Gift the data still holds (src/mods/holiday_gifts.inc, issue 366).
 //
@@ -50,10 +55,60 @@ void D3ModEventsUpdate()
             (int)GameFlagIsSet("TotallyNotACowLevel"));
 }
 
+// The Immortal Throne's conductor (436287) compares the date in three places: the fire lake and
+// Kanai need month == 3, and the chest needs month == 3 and day >= 24 (its other checks, day 1 to
+// 31, always pass). Each comparison is a Lua 5.1 instruction followed by the jump taken when it
+// fails. The mod makes it compare the register with itself, which always passes, and puts the
+// game's own instruction back when the event is off. Found by the pair of words, which are unique
+// in the script; unless all four are there, the script is left alone.
+static void sCowlamityScript(const ScriptDefinition * ptScriptDef)
+{
+    static const struct { uint32 dwGame, dwOpen, dwJump; } sarChecks[] = {
+        {0x02414017, 0x02010017, 0x8004c016},   // fire lake: month == 3
+        {0x02414017, 0x02010017, 0x80024016},   // chest: month == 3
+        {0x87010019, 0x02010019, 0x80018016},   // chest: 24 <= day
+        {0x02484017, 0x02010017, 0x80028016},   // Kanai: month == 3
+    };
+    const int nChecks = sizeof(sarChecks) / sizeof(sarChecks[0]);
+    unsigned char * pData = (unsigned char *)ptScriptDef->pCompiledData;
+    const uint32 dwSize = ptScriptDef->serCompiledData.dwSize;
+    unsigned char * apFound[nChecks] = {};
+    for (int n = 0; n < nChecks; n++)
+    {
+        int nFound = 0;
+        for (uint32 i = 0; i + 8 <= dwSize; i++)
+        {
+            uint32 adw[2];
+            memcpy(adw, pData + i, sizeof(adw));
+            if (adw[1] == sarChecks[n].dwJump && (adw[0] == sarChecks[n].dwGame || adw[0] == sarChecks[n].dwOpen))
+            {
+                apFound[n] = pData + i;
+                nFound++;
+            }
+        }
+        if (nFound != 1)
+        {
+            fprintf(stderr, "events: the Immortal Throne's script has date check %d %d times, not once; left alone\n", n, nFound);
+            return;
+        }
+    }
+    const bool bOn = d3_mod_has("events", "UdderCowlamity") != 0;
+    for (int n = 0; n < nChecks; n++)
+    {
+        memcpy(apFound[n], bOn ? &sarChecks[n].dwOpen : &sarChecks[n].dwGame, sizeof(uint32));
+    }
+    fprintf(stderr, "events: Udder Cowlamity %s\n", bOn ? "open whatever the date" : "follows the date (March)");
+}
+
 // Called from CustomLuaLoader (X/Server/LuaScript/LuaScript.cpp) before a script is loaded.
 // A script changed stays changed until the game is started again.
 void D3ModEventsScript(const ScriptDefinition * ptScriptDef)
 {
+    if (ptScriptDef->snoNameDynamic.snoGroup == CONDUCTOR_SNO && ptScriptDef->snoNameDynamic.snoHandle == 436287)
+    {
+        sCowlamityScript(ptScriptDef);
+        return;
+    }
     if (!d3_mod_has("events", "SecretAreas"))
     {
         return;

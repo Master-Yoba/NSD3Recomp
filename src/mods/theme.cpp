@@ -351,19 +351,25 @@ void sStripTheme(Player & tPlayer, ActorCommonData & tACD)
     SGameSetCommunityBuffDoubleGoblins(FALSE);
 }
 
-void sApply(const std::string & sKeys)
-{
-    for (Player * ptPlayer = PlayerGetFirstInGame(); ptPlayer != NULL; ptPlayer = PlayerGetNextInGame(ptPlayer))
-    {
-        if (ActorCommonData * ptACD = ACDTryToGet(ptPlayer->idPlayerACD))
-        {
-            sStripTheme(*ptPlayer, *ptACD);
-        }
-    }
+// The theme and event buffs last stored by sStore, as sWanted gives them. The server's thread and the
+// main menu's both store, so both hold the lock.
+std::mutex sgtStoreLock;
+std::string sgsStored = "\x01";
 
+// What the settings ask for now.
+std::string sWanted()
+{
+    return std::string(d3_mod_str("theme")) + "|" + sEventKeys();
+}
+
+// Puts the buffs in the lobby's table and the Perk cvars, without touching any hero: a hero
+// gets them from there when it joins a game, and the main menu lists them from there.
+BOOL sStore(const std::string & sKeys, const std::string & sEvents, const std::string & sFor)
+{
+    std::lock_guard<std::mutex> tLock(sgtStoreLock);
+    sgsStored = sFor;
     // The text Config.txt would hold: one 'key "value"' line per buff.
     std::string sConfig;
-    const std::string sEvents = sEventKeys();
     std::string sAll = sKeys + "," + sEvents;
     size_t nAt = 0;
     while (nAt < sAll.size())
@@ -397,6 +403,21 @@ void sApply(const std::string & sKeys)
     // The anniversary buff only repeats the community buffs (issue 152): off while they are on.
     s_varAnniversaryPerkEnabled.Set(!bEvent && bAnniversary, XVarBase::DIRTY_DEFAULT);
     tBuffs.StoreToCvars();
+    return bEvent;
+}
+
+void sApply(const std::string & sKeys)
+{
+    for (Player * ptPlayer = PlayerGetFirstInGame(); ptPlayer != NULL; ptPlayer = PlayerGetNextInGame(ptPlayer))
+    {
+        if (ActorCommonData * ptACD = ACDTryToGet(ptPlayer->idPlayerACD))
+        {
+            sStripTheme(*ptPlayer, *ptACD);
+        }
+    }
+
+    const std::string sEvents = sEventKeys();
+    const BOOL bEvent = sStore(sKeys, sEvents, sWanted());
 
     for (Player * ptPlayer = PlayerGetFirstInGame(); ptPlayer != NULL; ptPlayer = PlayerGetNextInGame(ptPlayer))
     {
@@ -501,6 +522,25 @@ bool D3ModThemeHas(const char * szKeys)
     return !arTheme.empty();
 }
 
+// Every update of the main menu (patched into UIConsoleMainMenu.cpp's OnUpdate by
+// cmake/DecompSources.cmake). D3ModThemeUpdate only runs once a hero is in a game, so without this
+// the menu's list of community events stayed empty until the first game (issue 537).
+void D3ModThemeMenu()
+{
+    const std::string sNow = sWanted();
+    {
+        std::lock_guard<std::mutex> tLock(sgtStoreLock);
+        if (sNow == sgsStored)
+        {
+            return;
+        }
+    }
+    const std::string sKeys = sCurrentKeys();
+    const BOOL bEvent = sStore(sKeys, sEventKeys(), sNow);
+    fprintf(stderr, "theme: main menu: %s (event %s)\n", sKeys.empty() ? "none" : sKeys.c_str(),
+            bEvent ? "active" : "inactive");
+}
+
 // Once per server player update (src/mods/hooks.cpp).
 void D3ModThemeUpdate()
 {
@@ -534,10 +574,10 @@ void D3ModThemeUpdate()
     {
         D3ModThemeRequest(sRequest.c_str());
     }
-    const std::string sWanted = std::string(d3_mod_str("theme")) + "|" + sEventKeys();
-    if (sWanted != sApplied)
+    const std::string sNow = sWanted();
+    if (sNow != sApplied)
     {
-        sApplied = sWanted;
+        sApplied = sNow;
         sSwitch(d3_mod_str("theme"));
         nLogIn = 2;
     }
