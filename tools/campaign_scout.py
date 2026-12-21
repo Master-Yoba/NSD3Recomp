@@ -79,6 +79,7 @@ class Scout(Pilot):
         unknown = next((i for i in f.items if i.unknown and i.wear), None)
         if unknown and quiet:
             self.gear_at = f.tick + 5000
+            self.reading = f.tick + 3500  # identifying takes a moment, and walking breaks it off
             return self.send(f'identify {unknown.ident}')
         known = [i for i in f.items if not i.unknown and i.junk != 2]
         best = max((i for i in known if i.wear), key=worth, default=None)
@@ -118,8 +119,8 @@ class Scout(Pilot):
         return button
 
     def reachable(self, f, a):
-        if a.name.startswith(('PT_Mystic', 'PT_Jeweler')):
-            return False  # they have something to say, but no quest of ours needs it
+        if a.name.startswith(('PT_Mystic', 'PT_Jeweler')) and not a.quest:
+            return False  # they have something to say, but no quest of ours needs it (in Act V one does)
         d = abs(a.pos - f.pos)
         if any(n in a.name for n in ('WoodDoor', 'Barricade')):
             return d < 16
@@ -146,6 +147,8 @@ class Scout(Pilot):
     def think(self, f):
         self.now = f.tick
         self.outfit(f)
+        if f.tick < getattr(self, 'reading', 0) and f.alive and not any(a.kind == 'E' and abs(a.pos - f.pos) < 25 for a in f.actors):
+            return 0j, -1, 'identify', 0, 0j, 0, ANY
         f.actors = [a for a in f.actors if self.reachable(f, a)]
         # An exit seen from a balcony or in the middle of a fight is still there later.
         outside = f.zone == 'trOUT_Town'
@@ -233,6 +236,6 @@ class Scout(Pilot):
                 self.holding = leap, f.tick + 130
             return (30 * cmath.exp(2.4j * (wedged // 1600)), self.holding[0] if f.tick < self.holding[1] else -1,
                     'break out', 0, 0j, roll, ANY)
-        if f.skills and not f.dialog and f.alive:
+        if f.skills and not f.dialog and f.alive and not self.vendor:  # in a shop the face buttons work its menus
             button = self.cast(f, vector, button, reason, f.nav[2])
         return vector, button, reason, mode, goal, roll, level

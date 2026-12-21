@@ -2,6 +2,7 @@ import unittest
 
 from campaign_act2 import Desert
 import campaign_act4  # noqa: F401  the town of Act IV
+import campaign_act5  # noqa: F401
 from campaign_qa import Frame
 
 
@@ -158,6 +159,287 @@ class DesertTests(unittest.TestCase):
         f.act = 300
         pilot.decide(f)
         self.assertEqual(f.marker, 696+733j)
+
+    def test_takes_the_portal_to_gideons_court_for_the_death_orbs(self):
+        rows = ('V X1_WESTM_ZONE_01_A', 'Y X1_WESTM_ZONE_01', 'Q 284683 62 1 0 0 0 X1_WestmHub_Survivor_Rescue',
+                'T 284683 7 0 0 Event_DeathOrbB_Proximity_Start', 'D 5 X1_WestM_DeathOrb_GideonsCourt X1_WestM_DeathOrb_GideonsCourt',
+                'D 6 X1_Westm_Cellar_Ruffians X1_Westm_Cellar_Ruffians',
+                'A 5 G 0 1089 660 0 g_Portal_ArchTall_Blue', 'A 6 G 0 1060 650 0 g_Portal_RandomWestm')
+        f = frame(*rows, at=(1085, 655), zone='X1_WESTM_ZONE_01')
+        f.act = 400
+        self.assertEqual(Desert().decide(f)[2], 'use door g_Portal_ArchTall_Blue')
+
+    def test_goes_from_the_town_to_the_streets_for_the_death_orbs(self):
+        rows = ('V x1_Westm_Hub', 'Y x1_Westm_Hub', 'Q 284683 62 1 0 0 0 X1_WestmHub_Survivor_Rescue',
+                'T 284683 7 0 0 Event_DeathOrbB_Proximity_Start', 'D 5 X1_WESTM_ZONE_01 X1_WESTM_ZONE_01',
+                'D 6 X1_Westmarch_Cath_Int X1_Westmarch_Cath_Int', 'D 7 X1_WestmHub_ScoundrelEvent X1_WestmHub_ScoundrelEvent',
+                'A 5 G 0 558 632 0 g_Portal_ArchTall_Orange', 'A 6 G 0 500 700 0 g_Portal_Cathedral',
+                'A 7 G 0 520 760 0 x1_WestmHub_ScoundrelEventPortal')
+        f = frame(*rows, at=(516, 764), zone='X1_Westmarch_Hub')
+        f.act = 400
+        self.assertIn('g_Portal_ArchTall_Orange', Desert().decide(f)[2])
+
+    def test_goes_on_from_the_graveyard_to_kerwins_row_for_the_next_orb(self):
+        rows = ('V X1_Westm_Graveyard_DeathOrb', 'Y X1_Westm_Graveyard_DeathOrb', 'Q 284683 55 1 0 0 0 X1_WestmHub_Survivor_Rescue',
+                'T 284683 7 0 0 Event_DeathOrbC_Proximity_Start',
+                'D 5 X1_WestM_DeathOrb_GideonsCourt X1_WestM_DeathOrb_GideonsCourt', 'D 6 X1_WestM_DeathOrb_KerwinsRow X1_WestM_DeathOrb_KerwinsRow',
+                'A 5 G 0 512 680 0 g_Portal_ArchTall_Blue', 'A 6 G 0 1140 210 0 g_Portal_ArchTall_Blue')
+        f = frame(*rows, at=(1100, 300), zone='x1_westm_Graveyard_DeathOrb')
+        f.act = 400
+        self.assertEqual(Desert().decide(f)[4], 1140+210j)
+
+    def test_goes_back_to_kerwins_row_for_the_last_orb(self):
+        rows = ('V X1_Westm_Graveyard_DeathOrb', 'Y X1_Westm_Graveyard_DeathOrb', 'Q 284683 34 1 0 0 0 X1_WestmHub_Survivor_Rescue',
+                'T 284683 13 0 0 Quest_DeathOrb_C_LastOrbKilled',
+                'D 5 X1_WestM_DeathOrb_GideonsCourt X1_WestM_DeathOrb_GideonsCourt', 'D 6 X1_WestM_DeathOrb_KerwinsRow X1_WestM_DeathOrb_KerwinsRow',
+                'A 5 G 0 1352 800 0 g_Portal_ArchTall_Blue', 'A 6 G 0 681 406 0 g_Portal_ArchTall_Blue')
+        f = frame(*rows, at=(590, 579), zone='x1_westm_Graveyard_DeathOrb')
+        f.act = 400
+        self.assertEqual(Desert().decide(f)[4], 681+406j)
+
+    def test_opens_the_westmarch_gate_in_front_of_the_court_portal(self):
+        rows = ('V X1_WESTM_ZONE_01', 'Y X1_WESTM_ZONE_01', 'Q 284683 55 1 0 0 0 X1_WestmHub_Survivor_Rescue',
+                'T 284683 7 0 0 Event_DeathOrbC_Proximity_Start', 'D 5 X1_WestM_DeathOrb_GideonsCourt X1_WestM_DeathOrb_GideonsCourt',
+                'A 5 G 0 368.6 1140.1 10.2 g_Portal_ArchTall_Blue', 'L 5 123.6',
+                'A 6 G 0 489.2 1140.4 0 X1_Westm_Door_Giant_Lowering_Wolf', 'L 6 152.5')
+        f = frame(*rows, at=(494, 1138), zone='X1_WESTM_ZONE_01')
+        f.act = 400
+        self.assertIn('X1_Westm_Door_Giant_Lowering_Wolf', Desert().decide(f)[2])
+
+    def test_opens_a_giant_gate_down_the_street_while_searching(self):
+        rows = ('V X1_WESTM_ZONE_01', 'Y X1_WESTM_ZONE_01', 'Q 284683 55 1 0 0 0 X1_WestmHub_Survivor_Rescue',
+                'T 284683 7 0 0 Event_DeathOrbC_Proximity_Start',
+                'A 6 G 0 1180 450 0 X1_Westm_Door_Giant_Lowering_Wolf', 'L 6 50')
+        f = frame(*rows, at=(1130, 470), zone='X1_WESTM_ZONE_01')
+        f.act = 400
+        self.assertIn('X1_Westm_Door_Giant_Lowering_Wolf', Desert().decide(f)[2])
+
+    def test_goes_home_by_portal_after_the_last_orb(self):
+        rows = ('V X1_Westm_Graveyard_DeathOrb', 'Y x1_Westm_Hub', 'Q 284683 42 1 0 0 0 X1_WestmHub_Survivor_Rescue',
+                'T 284683 6 0 0 X1_Westmarch_Hub', 'D 5 X1_WestM_DeathOrb_GideonsCourt X1_WestM_DeathOrb_GideonsCourt',
+                'A 5 G 0 800 405 0 g_Portal_ArchTall_Blue')
+        f = frame(*rows, at=(240, 382), zone='x1_westm_Graveyard_DeathOrb')
+        f.act = 400
+        self.assertIn('portal', Desert().decide(f)[2].lower())
+
+    def test_does_not_portal_again_once_home_in_westmarch(self):
+        rows = ('V x1_Westm_Hub', 'Y x1_Westm_Hub', 'Q 284683 42 1 0 0 0 X1_WestmHub_Survivor_Rescue',
+                'T 284683 6 0 0 X1_Westmarch_Hub', 'A 5 G 0 545 753 0 hearthPortal')
+        f = frame(*rows, at=(545, 760), zone='X1_Westmarch_Hub')
+        f.act = 400
+        self.assertNotIn('portal', Desert().decide(f)[2].lower())
+
+    def test_hits_urzael_from_where_his_size_stops_the_hero(self):
+        rows = ('V x1_Urzael_Arena', 'Q 285098 12 1 0 0 0 X1_Westm_KillUrzael', 'T 285098 13 0 0 UrzaelDead',
+                'A 5 E 0 402 340 0 x1_Urzael_Boss')
+        f = frame(*rows, at=(388, 331), zone='x1_Urzael_Arena')
+        f.act = 400
+        self.assertEqual(Desert().decide(f)[2], 'fight x1_Urzael_Boss')
+
+    def test_goes_back_from_the_town_to_urzael(self):
+        rows = ('V x1_Westm_Hub', 'Y X1_WESTM_ZONE_03', 'Q 285098 12 1 0 0 0 X1_Westm_KillUrzael', 'T 285098 13 0 0 UrzaelDead',
+                'D 5 X1_WESTM_ZONE_03 X1_WESTM_ZONE_03', 'A 5 G 0 520 1000 0 g_Portal_ArchTall_Orange',
+                'D 6 X1_WESTM_ZONE_01 X1_WESTM_ZONE_01', 'A 6 G 0 558 632 0 g_Portal_ArchTall_Orange')
+        f = frame(*rows, at=(542, 723), zone='X1_Westmarch_Hub')
+        f.act = 400
+        self.assertEqual(Desert().decide(f)[4], 520+1000j)
+
+    def test_sells_to_the_westmarch_innkeeper_not_the_smith(self):
+        rows = ('V x1_Westm_Hub', 'Q 285098 12 1 0 0 0 X1_Westm_KillUrzael',
+                'A 5 N 0 542 716 0 PT_Blacksmith', 'A 6 N 0 542 777 0 X1_A5_UniqueVendor_InnKeeper')
+        f = frame(*rows, at=(545, 745), zone='X1_Westmarch_Hub')
+        f.act = 400
+        d = Desert()
+        d.decide(f)
+        d.vendor = 'shop'
+        self.assertEqual(d.sell(f)[0], 542+777j - f.pos)
+
+    def test_mends_the_gear_at_the_smith_after_selling(self):
+        rows = ('V x1_Westm_Hub', 'Q 285098 12 1 0 0 0 X1_Westm_KillUrzael', 'A 5 N 0 542 716 0 PT_Blacksmith')
+        d = Desert()
+        presses = []
+        d.vendor, d.back, d.sale_at = 'sold', False, 0
+        for tick in range(1000, 60000, 6500):
+            f = frame(*rows, at=(541, 719), zone='X1_Westmarch_Hub')
+            f.act, f.tick = 400, tick
+            d.chapter.camp = 'X1_Westmarch_Hub'
+            vector, button, reason = d.sell(f)
+            if button >= 0:
+                presses.append(button)
+        # close the shop, then: talk, the anvil, right three tabs to Repair, Repair All, close
+        self.assertEqual(presses, [1, 0, 2, 7, 7, 7, 2, 1])
+        self.assertIsNone(d.vendor)
+
+    def test_opens_the_anvil_with_its_own_button_not_a_skill(self):
+        rows = ('V x1_Westm_Hub', 'Q 285098 12 1 0 0 0 X1_Westm_KillUrzael', 'A 5 N 0 542 716 0 PT_Blacksmith',
+                'K 0 3 1 0 Barbarian_Rend', 'K 1 9 1 0 Barbarian_HammerOfTheAncients', 'F 60 6', 'N 0 0 0 0 0 0')
+        d = Desert()
+        f = frame(*rows, at=(541, 719), zone='X1_Westmarch_Hub')
+        f.act, f.tick = 400, 50000
+        d.chapter.camp = 'X1_Westmarch_Hub'
+        d.vendor, d.back, d.sale_at = 'anvil', False, 0
+        self.assertEqual(d.think(f)[1], 2)
+
+    def test_gives_up_the_portal_in_a_boss_arena_and_does_not_retry_there(self):
+        rows = ('V x1_Urzael_Arena', 'Q 285098 12 1 0 0 0 X1_Westm_KillUrzael')
+        d = Desert()
+        d.dead, d.vendor, d.back, d.sale_at = True, 'outbound', True, 0
+        for tick in (100000, 120000, 150000):
+            f = frame(*rows, at=(470, 394), zone='x1_Urzael_Arena')
+            f.act, f.tick = 400, tick
+            d.chapter.camp, d.now = 'X1_Westmarch_Hub', tick
+            reason = d.sell(f)[2]
+        self.assertEqual((reason, d.vendor), ('no portal here', None))
+        f = frame(*rows, at=(470, 394), zone='x1_Urzael_Arena')
+        f.act, f.tick = 400, 160000
+        d.decide(f)
+        self.assertIsNone(d.vendor)
+        f = frame(*rows, at=(470, 394), zone='x1_Urzael_Arena')
+        f.act, f.tick = 400, 400000
+        d.decide(f)
+        self.assertEqual(d.vendor, 'outbound')  # a fight may have broken the cast off: later, try again
+
+    def test_stands_still_while_a_legendary_is_identified(self):
+        rows = ('V X1_WESTM_ZONE_03', 'Q 285098 12 1 0 0 0 X1_Westm_KillUrzael',
+                'B 77 6 1 1 0 0.000 0.000 0.000 Belt_norm_unique_01', 'N 3 3 40 0 0 0')
+        d = Desert()
+        for tick in (10000, 11000):
+            f = frame(*rows, at=(595, 318), zone='X1_WESTM_ZONE_03')
+            f.act, f.tick = 400, tick
+            result = d.think(f)
+        self.assertEqual(result[:3], (0j, -1, 'identify'))
+
+    def test_talks_to_malthael_from_where_his_size_stops_the_hero(self):
+        rows = ('V x1_Urzael_Arena', 'Q 285098 14 1 0 0 0 X1_Westm_KillUrzael', 'T 285098 0 0 0 X1_WestmarchBoss_Malthael',
+                'C 2223374524 1 0', 'A 2223374524 N 1 331.84 348.13 0.00 x1_Malthael_NPC')
+        f = frame(*rows, at=(338, 356), zone='x1_Urzael_Arena')
+        f.act, f.tick = 400, 50000
+        self.assertEqual(Desert().decide(f)[2], 'use x1_Malthael_NPC')
+
+    def test_goes_back_into_urzaels_arena_to_talk_to_malthael(self):
+        rows = ('V X1_WESTM_ZONE_03', 'Y X1_WESTM_ZONE_03', 'Q 285098 14 1 0 0 0 X1_Westm_KillUrzael',
+                'T 285098 0 0 0 X1_WestmarchBoss_Malthael',
+                'D 7 x1_Urzael_Arena x1_Urzael_Arena', 'A 7 G 0 593 312 0 x1_Urzael_BossPortal',
+                'D 8 X1_WestM_Alley_Rats X1_WestM_Alley_Rats', 'A 8 G 0 500 700 0 g_Portal_ArchTall_Orange')
+        f = frame(*rows, at=(520, 650), zone='X1_WESTM_ZONE_03')
+        f.act = 400
+        self.assertEqual(Desert().decide(f)[4], 593+312j)
+
+    def test_goes_on_down_the_catacombs_not_back_up_the_ladder(self):
+        rows = ('V x1_Catacombs_Level01', 'Y x1_Bog_01_Part2', 'Y x1_Bog_01', 'Q 257120 108 1 0 0 0 x1_Adria', 'T 257120 6 0 0 x1_Catacombs_Level02',
+                'D 9 x1_Bog_01 x1_Bog_01_Part2', 'A 9 G 0 610 378 0 g_Portal_Ladder_VeryShort_Blue')
+        f = frame(*rows, at=(610, 387), zone='x1_Catacombs_Level01')
+        f.act = 400
+        self.assertNotIn('Ladder', Desert().decide(f)[2])
+
+    def test_leaves_an_enemy_it_cannot_hurt_and_goes_on(self):
+        rows = ('V x1_Catacombs_Level01', 'Q 257120 108 1 0 0 0 x1_Adria', 'T 257120 6 0 0 x1_Catacombs_Level02',
+                'A 460587056 E 0 346.20 869.33 0.17 x1_Monstrosity_ScorpionBug_A', 'L 460587056 16.3')  # behind a wall
+        d = Desert()
+        for i, tick in enumerate(range(1000, 90000, 2000)):
+            f = frame(*rows, at=(346 + 8 * (i % 2), 878), zone='x1_Catacombs_Level01')  # in, swing, step back
+            f.act, f.tick, f.z = 400, tick, .17
+            reason = d.think(f)[2]
+        self.assertNotIn('ScorpionBug', reason)
+
+    def test_keeps_at_a_boss_however_long_it_takes(self):
+        rows = ('V x1_Urzael_Arena', 'Q 285098 12 1 0 0 0 X1_Westm_KillUrzael', 'A 9 E 0 340 350 0 x1_Urzael_Boss', 'N 3 3 40 0 0 0')
+        d = Desert()
+        for i, tick in enumerate(range(1000, 90000, 2000)):
+            f = frame(*rows, at=(346 + 2 * (i % 2), 356), zone='x1_Urzael_Arena')
+            f.act, f.tick = 400, tick
+            reason = d.think(f)[2]
+        self.assertIn('Urzael', reason)
+
+    def test_goes_home_to_tyrael_after_adria(self):
+        rows = ('V x1_Adria_Boss_Arena_02', 'Y x1_Westm_Hub', 'Q 257120 115 1 0 0 0 x1_Adria',
+                'T 257120 0 0 0 X1_WestmHub_TyraelAfterBossDeath')
+        f = frame(*rows, at=(299, 299), zone='x1_Adria_Boss_Arena_02')
+        f.act = 400
+        self.assertIn('portal', Desert().decide(f)[2].lower())
+
+    def test_goes_back_down_to_lorath_in_adrias_arena(self):
+        rows = ('V x1_Bog_01', 'Y x1_Catacombs_Level02', 'Q 257120 78 1 0 0 0 x1_Adria', 'T 257120 0 0 0 x1_Catacombs_AdriaDead',
+                'D 5 x1_Catacombs_Level01 x1_Catacombs_Level01', 'A 5 G 0 1373 899 0 x1_Bog_CatacombsPortal_Correct',
+                'D 6 x1_Catacombs_FakeEntrance_04 x1_Catacombs_FakeEntrance_04', 'A 6 G 0 700 500 0 x1_Bog_CatacombsPortal_Fake')
+        f = frame(*rows, at=(646, 495), zone='x1_Bog_01')
+        f.act = 400
+        self.assertEqual(Desert().decide(f)[4], 1373+899j)
+
+    def test_goes_out_to_the_battlefields_for_the_siege_runes(self):
+        rows = ('V X1_PandExt_RamOverlookAtGate', 'Y X1_PandExt_RamOverlookAtGate', 'Q 273790 43 1 0 0 0 X1_PandExt_ExteriorFull',
+                'T 273790 13 0 0 PowerStoneCollected',
+                'D 5 X1_Pand_Ext_2_Battlefields X1_Pand_Ext_2_Battlefields', 'A 5 G 0 452 56 0 x1_Heaven_PandemoniumPortal',
+                'D 6 x1_Heaven_Pandemonium_Portal x1_Heaven_Pandemonium_Portal', 'A 6 G 0 470 160 0 g_Portal_TownPortal_Gold')
+        f = frame(*rows, at=(432, 138), zone='X1_Pand_Ext_GateOverlook')
+        f.act = 400
+        self.assertEqual(Desert().decide(f)[4], 452+56j)
+
+    def test_takes_the_pandemonium_portal_from_westmarch(self):
+        rows = ('V x1_Westm_Hub', 'Y x1_Westm_Hub', 'Q 273790 35 1 0 0 0 X1_PandExt_ExteriorFull', 'T 273790 6 0 0 X1_Pand_Ext_GateOverlook',
+                'D 5 x1_Heaven_Pandemonium_Portal x1_Heaven_Pandemonium_Portal', 'A 5 G 0 374 755 0 x1_Heaven_PandemoniumPortal',
+                'D 6 x1_Bog_AdriaRitual x1_Bog_AdriaRitual', 'A 6 G 0 436 906 0 g_Portal_ArchTall_Orange')
+        f = frame(*rows, at=(430, 869), zone='X1_Westmarch_Hub')
+        f.act = 400
+        self.assertEqual(Desert().decide(f)[4], 374+755j)
+
+    def test_looks_for_the_ram_out_on_the_battlefields(self):
+        rows = ('V X1_Pand_Ext_2_Battlefields', 'Y X1_PandExt_RamOverlookAtGate', 'Q 273790 45 1 0 0 0 X1_PandExt_ExteriorFull',
+                'T 273790 7 0 0 Trigger - Start PreRam Fight',
+                'D 5 X1_Pand_Ext_GateOverlook X1_PandExt_RamOverlookAtGate', 'A 5 G 0 239 367 0 x1_Heaven_PandemoniumPortal',
+                'D 6 X1_Pand_Ext_Cellar_B X1_Pand_Ext_Cellar_B', 'A 6 G 0 300 380 0 g_Portal_ArchTall_Blue')
+        f = frame(*rows, at=(290, 390), zone='X1_Pand_Ext_2_Battlefields')
+        f.act = 400
+        self.assertNotIn('PandemoniumPortal', Desert().decide(f)[2])  # the ram is out here, whatever the map says
+        rows = ('V X1_Pand_Ext_2_Battlefields', 'Y X1_PandExt_RamOverlookAtGate', 'Q 273790 45 1 0 0 0 X1_PandExt_ExteriorFull',
+                'T 273790 7 0 0 Trigger - Start PreRam Fight',
+                'D 7 X1_Pand_Ext_BatteringRam_Entrance_A X1_Pand_Ext_BatteringRam_Entrance_A', 'A 7 G 0 158 780 0 x1_Heaven_PandemoniumPortal',
+                'D 6 X1_Pand_Ext_Cellar_A X1_Pand_Ext_Cellar_A', 'A 6 G 0 200 760 0 g_Portal_ArchTall_Blue')
+        f = frame(*rows, at=(190, 770), zone='X1_Pand_Ext_2_Battlefields')
+        f.act = 400
+        self.assertEqual(Desert().decide(f)[4], 158+780j)
+        rows = ('V X1_PandExt_RamOverlookAtGate', 'Y X1_PandExt_RamOverlookAtGate', 'Q 273790 45 1 0 0 0 X1_PandExt_ExteriorFull',
+                'T 273790 7 0 0 Trigger - Start PreRam Fight',
+                'D 5 X1_Pand_Ext_2_Battlefields X1_Pand_Ext_2_Battlefields', 'A 5 G 0 452 56 0 x1_Heaven_PandemoniumPortal')
+        f = frame(*rows, at=(432, 138), zone='X1_Pand_Ext_GateOverlook')
+        f.act = 400
+        self.assertEqual(Desert().decide(f)[4], 452+56j)
+        rows = ('V x1_Westm_Hub', 'Y X1_PandExt_RamOverlookAtGate', 'Q 273790 45 1 0 0 0 X1_PandExt_ExteriorFull',
+                'T 273790 7 0 0 Trigger - Start PreRam Fight',
+                'D 5 x1_Heaven_Pandemonium_Portal x1_Heaven_Pandemonium_Portal', 'A 5 G 0 374 755 0 x1_Heaven_PandemoniumPortal',
+                'D 6 x1_Bog_AdriaRitual x1_Bog_AdriaRitual', 'A 6 G 0 436 906 0 g_Portal_ArchTall_Orange')
+        f = frame(*rows, at=(430, 869), zone='X1_Westmarch_Hub')
+        f.act = 400
+        self.assertEqual(Desert().decide(f)[4], 374+755j)
+
+    def test_takes_the_waypoint_to_pandemonium_when_its_portal_is_gone(self):
+        rows = ('V x1_Westm_Hub', 'Y X1_PandExt_RamOverlookAtGate', 'Q 273790 45 1 0 0 0 X1_PandExt_ExteriorFull',
+                'T 273790 7 0 0 Trigger - Start PreRam Fight', 'A 7 G 0 557.55 765.34 2.70 Waypoint',
+                'D 6 x1_westm_ScoundrelEvent x1_westm_ScoundrelEvent', 'A 6 G 0 588 800 0 x1_WestmHub_ScoundrelEventPortal')
+        f = frame(*rows, at=(520, 764), zone='X1_Westmarch_Hub')
+        f.act = 400
+        self.assertLess(abs(Desert().decide(f)[0] - (38+1j)), 1)  # to where the waypoint is
+        f = frame(*rows, at=(556, 765), zone='X1_Westmarch_Hub')
+        f.act = 400
+        self.assertEqual(Desert().decide(f)[2], 'use Waypoint')
+
+    def test_goes_to_town_to_mend_after_a_death(self):
+        rows = ('V X1_WESTM_ZONE_03', 'Q 285098 12 1 0 0 0 X1_Westm_KillUrzael')
+        d = Desert()
+        f = frame(*rows, at=(595, 318), zone='X1_WESTM_ZONE_03')
+        f.act, f.alive = 400, False
+        d.decide(f)
+        f = frame(*rows, at=(595, 318), zone='X1_WESTM_ZONE_03')
+        f.act = 400
+        d.decide(f)
+        self.assertEqual((d.vendor, d.back), ('outbound', True))
+
+    def test_talks_to_the_mystic_when_the_quest_wants_her(self):
+        rows = ('V X1_WestM_DeathOrb_GideonsCourt', 'Q 284683 30 1 0 0 0 X1_WestmHub_Survivor_Rescue',
+                'T 284683 0 0 0 X1_Westm_Orb_MysticIntro', 'C 5 1 0', 'A 5 N 1 385.6 289.3 0 PT_Mystic_NoVendor_NonGlobalFollower')
+        f = frame(*rows, at=(370, 280), zone='X1_WestM_DeathOrb_GideonsCourt')
+        f.act = 400
+        self.assertIn('PT_Mystic_NoVendor_NonGlobalFollower', Desert().decide(f)[2])
 
     def test_smashes_a_wide_barricade_once_it_stops_us(self):
         rows = ('V A2_caOUT_StingingWinds_PreAlcarnus', 'Q 74128 54 1 0 0 0 Alcarnus',

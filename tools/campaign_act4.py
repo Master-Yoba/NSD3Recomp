@@ -19,4 +19,6 @@ HINTS.update({
     # A reload starts at the Spire's entrance, so the whole climb.
     **dict.fromkeys(((114901, 7), (114901, 20)), {'doors': dict.fromkeys(
         ('Spire_Level_00', 'Spire_Level_01', 'spire_exterior', 'Spire_Level_02', 'DiabloEntrance'), (None, 0))}),
+    # After a reload the end of the act is back in the arena, where the others wait by Diablo's body.
+    (114901, 17): {'stay': 'Diablo_Arena', 'doors': {'Diablo_Arena': (None, 0)}},
 })

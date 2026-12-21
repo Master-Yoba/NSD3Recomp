@@ -41,6 +41,7 @@ class Frame:
         self.tick, self.world = int(tick), int(world)
         self.pos, self.z = complex(float(x), float(y)), float(z)
         self.hp = float(hp) / max(1, float(maximum))
+        self.most = float(maximum)  # falls as gear breaks
         self.hero, self.level, self.alive = hero, int(level), bool(int(alive))
         self.act, self.zone, self.pins = None, "", []
         self.marker = None
@@ -149,6 +150,7 @@ class Pilot:
         self.pending = 0
         self.compare_at = 0
         self.skips = 0
+        self.fought = {}  # enemy -> when we began on it, when we last swung
         self.choice = None
         self.junk = 0
         self.vendor = None
@@ -909,6 +911,12 @@ class Pilot:
             elif f.level >= 2 and abs(delta) < 8 and (
                     f.tick - self.last_press.get('hammer', -10000) < 420 or self.pulse('hammer', 9, 2600) == 9):
                 attack = 9
+            # One that never dies is out of reach (behind bars, under the floor): leave it for now.
+            first, last = self.fought.get(actor.ident, (f.tick, f.tick))
+            first = f.tick if f.tick - last > 12000 else first  # stepping back between swings is still the one fight
+            self.fought[actor.ident] = first, f.tick
+            if f.tick - first > 60000 and not actor.quest and not any(n in actor.name for n in ('Boss', 'Unique', *WIDE_NAMES)):
+                self.avoid[actor.ident] = f.tick + 200000
             return delta if abs(delta) > 3 else 0j, attack, 'fight ' + actor.name
         if self.drop and f.tick - self.drop[1] < 1200 and not any(a.ident == self.drop[0] for a in f.actors):
             self.drop = None
@@ -996,7 +1004,7 @@ class Pilot:
             self.detour_until = f.tick + 850 + 250*(self.stalls[stuck]%4)
             self.last_move = f.tick
             return self.direction * 6, -1, 'unstick'
-        if actor and abs(delta) < (3 if 'Waypoint' in actor.name else 9 if actor.kind == 'G' else 6):
+        if actor and abs(delta) < (3 if 'Waypoint' in actor.name else REACH.get(actor.name, 9 if actor.kind == 'G' else 6)):
             if 'WoodDoor' in actor.name and abs(delta) > 2:
                 normal = max((1,-1,1j,-1j), key=lambda r: (r*delta.conjugate()).real)
                 self.crossing = actor.pos, actor.pos + normal*26, f.tick + 4200
@@ -1120,7 +1128,11 @@ def real_time_left(folder, minutes):
     return float(started.read_text()) + minutes * 60 - time.time()
 
 
-def run(folder, seconds, act_one=False, fast=True, real_minutes=0, act_two=False, act_three=False, act_four=False):
+WIDE_NAMES = ()  # the acts' big ones, which take long by right
+REACH = {'x1_Malthael_NPC': 13}  # a figure this big keeps the hero about 10 off
+
+
+def run(folder, seconds, act_one=False, fast=True, real_minutes=0, act_two=False, act_three=False, act_four=False, act_five=False):
     if fast:
         from campaign_scout import Scout
         pilot = Scout(folder)
@@ -1129,10 +1141,11 @@ def run(folder, seconds, act_one=False, fast=True, real_minutes=0, act_two=False
     if act_one:
         from campaign_act1 import Chapter
         pilot.chapter = Chapter()
-    if act_two or act_three or act_four:
+    if act_two or act_three or act_four or act_five:
         from campaign_act2 import Desert
         import campaign_act3  # adds what it knows to the same pilot
         import campaign_act4
+        import campaign_act5
         pilot = Desert(folder)
     last = report = 0
     previous = None
@@ -1167,10 +1180,13 @@ def run(folder, seconds, act_one=False, fast=True, real_minutes=0, act_two=False
         if act_four and any(q[0] == 114901 and (q[2] == 2 or q[1] in (17, 5)) for q in f.quests):
             print('Act IV done', f.zone, f.level, flush=True)
             return 0
+        if act_five and any(q[0] == 273408 and (q[2] == 2 or q[1] in (21, 7)) for q in f.quests):
+            print('Act V done', f.zone, f.level, flush=True)
+            return 0
         if act_four and f.act is not None and f.act >= 0 and f.act != 300:
             print('Left Act IV', f.act, f.zone, f.level, f.quests, flush=True)
             return 0
-        if not act_one and not act_two and not act_three and not act_four and (folder / 'kill').exists():
+        if not act_one and not act_two and not act_three and not act_four and not act_five and (folder / 'kill').exists():
             record = (folder / 'kill').read_text().split()
             if any(q[:3] == (72061, 48, 1) for q in f.quests):
                 print('Skeleton King death confirmed', record, f.level, f.quests, flush=True)
@@ -1202,9 +1218,10 @@ if __name__ == '__main__':
     parser.add_argument('--act-two', action='store_true')
     parser.add_argument('--act-three', action='store_true')
     parser.add_argument('--act-four', action='store_true', help='runs until Diablo is dead or the act changes')
+    parser.add_argument('--act-five', action='store_true', help='runs until Malthael is dead')
     parser.add_argument('--classic', action='store_true', help='the first pilot, for comparison')
     parser.add_argument('--real-minutes', type=float, default=0,
                         help='give up once the whole run, both halves, has taken this long')
     args = parser.parse_args()
     raise SystemExit(run(args.folder, args.seconds, args.act_one, not args.classic, args.real_minutes,
-                         args.act_two, args.act_three, args.act_four))
+                         args.act_two, args.act_three, args.act_four, args.act_five))

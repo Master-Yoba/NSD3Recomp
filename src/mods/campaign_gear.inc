@@ -5,6 +5,7 @@
 #include "X/Common/Definitions/SkillKitDefinition.h"
 #include "X/Common/Items.h"
 #include "X/Common/Networking/GameMessage.h"
+#include "X/Client/UserInterface/Console/UIConsoleInventoryView.h"
 
 namespace UIInventory {
 BOOL GetComparisonValues(ActorCommonData *, ACDID, const BOOL, const BOOL, float &, float &, float &);
@@ -159,7 +160,7 @@ static bool Requests(const std::string &base, Player *player, ActorCommonData *h
         auto *item = ACDTryToGet((ACDID)id);
         if (!item || !item->IsItem() || item->GetInventoryLocation().idACDContainer != hero->id || item->GetInventoryLocation().eSlot != SLOT_PLAYER_BACKPACK) continue;
         if (!strncmp(line, "junk ", 5) && ItemCanBeMarkedAsJunk(*item)) UIUtils::Console::SetJunkFlag(*item, TRUE, player);
-        else if (!strncmp(line, "identify ", 9) && ItemIsUnidentified(*item)) CACDInventoryRequestUse(*item, ACDID_INVALID, TRUE, player);
+        else if (!strncmp(line, "identify ", 9) && ItemIsUnidentified(*item)) UIInventory::Console::SendIdentifyRequest(player, item->id);  // the console's cast, as its inventory starts it
         else if (!strncmp(line, "equip ", 6) && !ItemIsUnidentified(*item) && ItemIsEquippable(*item) &&
                  UIInventory::Console::ItemCanBeWornByThisPlayer(*hero, *item) && ItemOwnerMeetsRequirements(*item, *hero, nullptr))
         {

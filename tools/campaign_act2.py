@@ -3,6 +3,7 @@
 The client lists the step's targets (a person, a monster, a lever, a world to enter), the
 quest markers and where every portal leads. Only what those leave open is written down here.
 """
+import campaign_qa
 from campaign_qa import BARRED
 from campaign_scout import ANY, Scout
 
@@ -65,6 +66,7 @@ BREEDERS = {'MistressofPain': 'a3dun_Crater_ST_Level04B'}  # and where they are
 # Enemies so wide that we are stopped well short of their middle, and from how far to strike them.
 # The Siegebreaker can pin us in a corner from 12.
 WIDE = {'Ballista': 24, 'Trebuchet': 24, 'SiegebreakerDemon': 14, 'Corruption_HellRift_Monster': 24}
+campaign_qa.WIDE_NAMES = WIDE  # these take long by right: never set aside as out of reach
 
 
 # Enemies nothing needs killed, that only cost a long walk round them: the growths in the Gardens of Hope,
@@ -151,7 +153,7 @@ class Guide:
             if sign[1] and sign not in self.signs:
                 self.signs.add(sign)
                 print('SIGN', f.tick, *sign, f'{a.pos:.0f}', flush=True)
-        self.people -= {a.ident for a in f.actors if a.name.startswith(('PT_', 'PVP_'))}
+        self.people -= {a.ident for a in f.actors if a.name.startswith(('PT_', 'PVP_')) and not a.quest}  # Act V's Mystic is ours
         self.doors = {i for i, (w, a) in self.ways.items() if w in self.worlds or a in self.areas}
         open_aims = {a[4] for a in f.aims if not any(b[4] == a[4] and (b[3] or b[2]) for b in f.aims)}
         def over(aim):  # by its name, or by its number for the items to be brought
@@ -184,7 +186,8 @@ class Guide:
             to = portal.pos - f.pos
             return (0j, ai.pulse('return', 0, 850), 'take return portal') if abs(to) < 7 else (to, -1, 'return to portal')
         # The step's waypoint is in another piece of the desert: to camp, and from there by the map.
-        far = (f.act == 100 or f.act == 300 and f.zone == self.camp) and f.areas and not hint.get('walk') and f.areas[0] != self.hub and not self.doors
+        # Westmarch too: its Pandemonium portal is gone after a reload, but the waypoint goes there.
+        far = (f.act == 100 or f.act in (300, 400) and f.zone == self.camp) and f.areas and not hint.get('walk') and f.areas[0] != self.hub and not self.doors
         if far and f.zone == self.out and region(f.area) != region(f.areas[0]) and ai.fit(f):
             return 0j, ai.pulse('town portal', 14, 7500), 'town portal'
         if hint.get('walk') and f.zone == self.out and region(f.area) == 'oasis' and ai.fit(f):
@@ -289,7 +292,8 @@ class Guide:
             return d - 60
         if a.kind == 'E' and (d < 8 or a.name in self.names and d < 60):
             return d - 148
-        if a.kind == 'G' and ('_door_' in a.name or 'TowerDoor' in a.name) and d < 16:
+        if a.kind == 'G' and ('_door_' in a.name.lower() or 'TowerDoor' in a.name) and d < (60 if 'Door_Giant' in a.name else 16):
+            # Westmarch spells it _Door_, and its giant gates shut off whole streets, where the way on may be.
             return d - 147  # shut, and maybe on the way to the portal we know
         if self.smash and any(n in a.name for n in BARRED) and abs(a.pos - self.smash) < 12 and d < 60:
             return d - 146
@@ -309,10 +313,20 @@ class Desert(Scout):
     def __init__(self, folder=None):
         super().__init__(folder)
         self.chapter = Guide()
+        self.dead = False  # since the gear was last mended: every death wears it, and broken gear gives nothing
+        self.leaving = self.portless = None  # when a portal trip began; where none would open
+        self.retry = 0
 
     def decide(self, f):
         c = self.chapter
         c.camp, c.hub, c.out, c.post, c.pedlar, c.back = LAND.get(f.act, LAND[100])
+        if not f.alive:
+            self.dead = True
+        elif self.dead and self.vendor is None and not any(a.kind == 'E' and abs(a.pos - f.pos) < 32 for a in f.actors):
+            # Back on our feet: to the smith, then back through the portal.
+            if f.zone == c.camp or not self.portless or self.portless != f.zone or f.tick > self.retry:
+                self.vendor, self.back = ('smith', False) if f.zone == c.camp else ('outbound', True)
+                self.sale_at, self.leaving = f.tick, None
         for a in f.actors:
             if a.ident in f.ways:
                 a.name = a.name.replace('portal', 'Portal')  # some ladders are spelled that way
@@ -336,8 +350,14 @@ class Desert(Scout):
         def then(state, vector, button, reason):
             self.vendor, self.sale_at = state, f.tick
             return vector, button, reason
+        if self.vendor != 'outbound':
+            self.leaving = None
         if self.vendor == 'outbound':
             if f.zone != self.chapter.camp:
+                self.leaving = self.leaving or f.tick
+                if f.tick - self.leaving > 40000:  # no portal opens in a boss's arena: mend later, when one can
+                    self.portless, self.retry = f.zone, f.tick + 150000  # or a fight broke the cast off: try again later
+                    return then(None, 0j, -1, 'no portal here')
                 return 0j, self.pulse('vendor portal', 14, 7500), 'town portal'
             self.vendor, self.back = 'shop', True
         if f.zone != self.chapter.camp:
@@ -353,7 +373,27 @@ class Desert(Scout):
         if self.vendor == 'sell' and since > 900:
             return then('sold', 0j, 5, 'sell marked junk')
         if self.vendor == 'sold' and since > 900:
-            return then('return' if self.back else None, 0j, 1, 'close shop')
+            return then('smith', 0j, 1, 'close shop')
+        # The smith mends everything at once: talk, the anvil, three tabs right to Repair, Repair All, close.
+        # Menus open in real time, not the quickened game's, so each press waits its own while.
+        wait = 6000  # about three quarters of a second at the 8x clock
+        if self.vendor == 'smith' and since > wait:
+            smith = next((a for a in f.actors if a.name == 'PT_Blacksmith'), None)
+            if not smith:
+                return then('return' if self.back else None, 0j, -1, 'no smith')
+            if abs(smith.pos - f.pos) > 5:
+                return smith.pos - f.pos, -1, 'approach smith'
+            self.most = f.most
+            return then('anvil', 0j, 0, 'talk to smith')
+        steps = {'anvil': ('tab1', 2, 'open anvil'), 'tab1': ('tab2', 7, 'next tab'), 'tab2': ('tab3', 7, 'next tab'),
+                 'tab3': ('mend', 7, 'repair tab'), 'mend': ('mended', 2, 'repair all')}
+        if self.vendor in steps and since > wait:
+            state, button, reason = steps[self.vendor]
+            return then(state, 0j, button, reason)
+        if self.vendor == 'mended' and since > wait:
+            self.dead = False
+            print('MEND', f.tick, getattr(self, 'most', 0), f.most, flush=True)  # the most life before and after
+            return then('return' if self.back else None, 0j, 1, 'close anvil')
         if self.vendor == 'return' and since > 900:
             portal = next((a for a in f.actors if a.name == 'hearthPortal'), None)
             if not portal:
