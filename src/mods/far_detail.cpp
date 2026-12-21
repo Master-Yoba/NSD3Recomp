@@ -24,6 +24,16 @@
 // monsters' range, which reach the same distance all round the hero, grow with the screen's
 // width too.
 //
+// That alone keeps the ranges as they are on the game's own camera, where the far corners of the
+// view already end past them: the sun's square reaches about 1.5 times, clutter about 1.35
+// times less far than the ground in the top corners. Pulled back, the bare scaling would just
+// move that line further out, still on the screen (issue #496 at Camera distance 1.25: shadows
+// and grass gone near the top, there at 2 only because the same spot is then further down the
+// screen). So with the camera pulled back the shadow square and the clutter range also take in
+// all the ground the camera sees, measured each frame from the camera's view
+// (CameraManager.cpp.patch, D3ModViewReach): in full from Camera distance 1.25, eased in between
+// 1 and 1.25 so the zoom changes them smoothly, and the game's camera at distance 1 is untouched.
+//
 // A bigger shadow square spreads the same shadow map over more ground, so shadows get softer;
 // Options > Video > Shadow detail (shadow_size 2048 or 4096) keeps them sharp.
 
@@ -43,6 +53,45 @@ float D3ModFarDetailRound()
 {
     const float flWide = D3ModRenderAspect() / (16.0f / 9.0f);
     return D3ModFarDetail() * (flWide > 1.0f ? flWide : 1.0f);
+}
+
+namespace {
+
+float sgflClutter;  // the clutter range for this frame, or 0 before the first is measured
+
+// flScaled (the game's range times D3ModFarDetailRound()) grown towards flNeeded, all of the way
+// from distance 1.25, but at most twice flScaled.
+float sFitToView(float flScaled, float flNeeded)
+{
+    float flWeight = (D3ModFarDetail() - 1.0f) / 0.25f;
+    flWeight = flWeight < 0.0f ? 0.0f : flWeight > 1.0f ? 1.0f : flWeight;
+    if (flNeeded > 2.0f * flScaled)
+    {
+        flNeeded = 2.0f * flScaled;
+    }
+    return flNeeded > flScaled ? flScaled + (flNeeded - flScaled) * flWeight : flScaled;
+}
+
+}  // namespace
+
+// The width of the sun's shadow square, from the game's (128) and how far across the sun's
+// direction the ground the camera sees reaches from the hero (half a square's width), with a
+// little to spare for what casts shadows there.
+float D3ModFarDetailShadowWidth(float flGame, float flReach)
+{
+    return sFitToView(flGame * D3ModFarDetailRound(), 2.0f * flReach * 1.05f);
+}
+
+// Once a frame (CGame.cpp.patch): how far from the hero the ground the camera sees reaches.
+void D3ModFarDetailSetClutterReach(float flReach)
+{
+    sgflClutter = sFitToView(85.0f * D3ModFarDetailRound(), flReach * 1.05f);
+}
+
+// The clutter range, from the game's (85).
+float D3ModFarDetailClutter(float flGame)
+{
+    return sgflClutter > 0.0f ? sgflClutter * (flGame / 85.0f) : flGame * D3ModFarDetailRound();
 }
 
 // The offset multiplier for the view the world is loaded for: the game's 2, or more once the

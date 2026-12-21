@@ -92,7 +92,9 @@ corruption and the developer keys.
   game only draws near the hero reaches the screen's edges again (issue #496,
   `src/mods/far_detail.cpp`): the sun's shadows, grass and other ground clutter, the world
   loaded around the hero (and the props the game sends for it), and the camera's far plane all
-  grow with the camera's distance. On a screen wider than 16:9 the shadows and clutter also
+  grow with the camera's distance. From Camera distance 1.25 the shadows and clutter reach all
+  the ground the camera sees, up to the top corners, where at the game's own distance they
+  stop short of them. On a screen wider than 16:9 the shadows and clutter also
   grow with its width, at any camera distance. So does the range at which the game wakes
   monsters and places props such as the blacksmith's anvil (120 units from the hero at the
   game's own distance): with the camera pulled back, monsters further away wake earlier.
