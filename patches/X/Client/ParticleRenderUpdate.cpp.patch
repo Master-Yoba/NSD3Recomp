@@ -12,18 +12,19 @@
 
 # Issue 496: clutter (grass, small debris and other ground details) is drawn within 85 units of
 # the hero, sized for the game's camera. With Camera distance or the zoom the range grows with
-# the camera's distance, and on a screen wider than 16:9 with its width (src/mods/far_detail.cpp). ParticleGetClutterDistance() is what
+# the camera's distance, on a screen wider than 16:9 with its width, and with the camera pulled
+# back on to the ground the camera sees (src/mods/far_detail.cpp). ParticleGetClutterDistance() is what
 # X/Client/Scene.cpp and X/Client/Particle.cpp ask; the fade below reads the constant itself.
 @@ patch mod
 @@ find
     return CLUTTER_DISTANCE_MAX;
 @@ replace
-    float D3ModFarDetailRound(); return CLUTTER_DISTANCE_MAX * D3ModFarDetailRound();
+    float D3ModFarDetailClutter(float); return D3ModFarDetailClutter(CLUTTER_DISTANCE_MAX);
 @@ end
 
 @@ patch mod
 @@ find
     const float flClutterDistanceMax = CLUTTER_DISTANCE_MAX;
 @@ replace
-    float D3ModFarDetailRound(); const float flClutterDistanceMax = CLUTTER_DISTANCE_MAX * D3ModFarDetailRound();
+    float D3ModFarDetailClutter(float); const float flClutterDistanceMax = D3ModFarDetailClutter(CLUTTER_DISTANCE_MAX);
 @@ end
