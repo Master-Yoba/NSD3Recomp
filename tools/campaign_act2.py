@@ -15,6 +15,7 @@ TALK, OWN, KILL, USE, AREA, SCENE, WORLD, PLACE, GROUP = 0, 1, 2, 3, 4, 5, 6, 7,
 # at: places to walk to in turn. meet: where somebody waits who then comes along. use: a thing
 # the quest wants pressed. smash: where a barricade has to go. round: go around the places again until it is done. home: the camp is next. leave: portal out of a cave that is done with.
 # walk: there is no waypoint. stay: the place not to leave once searched.
+# kill: who must die for the step, when its objective does not say. post: what he guards and goes back to.
 # Where the cave mouths of the Boneyard are. Which cave is behind which changes from game to game.
 CAVES = (882+3932j, 589+3942j, 361+3920j, 191+3660j, 841+3680j, 1069+3702j, 1259+3942j)
 JEWELER = {'A2_dun_Aqd_Special_01': (None, 2791+4155j), 'Aqd_Oasis_Level00': (None, 0)}
@@ -63,7 +64,12 @@ BREEDERS = {'MistressofPain': 'a3dun_Crater_ST_Level04B'}  # and where they are
 
 # Enemies so wide that we are stopped well short of their middle, and from how far to strike them.
 # The Siegebreaker can pin us in a corner from 12.
-WIDE = {'Ballista': 24, 'Trebuchet': 24, 'SiegebreakerDemon': 14}
+WIDE = {'Ballista': 24, 'Trebuchet': 24, 'SiegebreakerDemon': 14, 'Corruption_HellRift_Monster': 24}
+
+
+# Enemies nothing needs killed, that only cost a long walk round them: the growths in the Gardens of Hope,
+# and the pillar in a hell rift, which kept us from the rift's guard beside it.
+SPARE = ('Garden_Corruption_Monster', 'Hellportal_Pillar')
 
 
 def wide(f, a):
@@ -97,6 +103,7 @@ class Guide:
         self.places = {zone: dict(ways) for zone, ways in PLACES.items()}  # zone: {where a door leads: where it is}
         self.empty = set()
         self.ways = {}  # every door seen, since the client forgets the far ones
+        self.posts = {}  # zone: where the one we must kill keeps going back to
 
     camp, hub, out, post, pedlar, back = LAND[100]
 
@@ -128,6 +135,7 @@ class Guide:
         self.names = {a[4] for a in left if a[1] in (KILL, USE)}
         if 'use' in hint:
             self.names.add(hint['use'])
+        self.names |= set(hint.get('kill', ()))
         self.worlds = {a[4] for a in left if a[1] == WORLD} | {w for _, w in f.afar}
         if hint.get('home') and f.zone != self.camp:
             self.worlds.add(self.camp)
@@ -170,8 +178,13 @@ class Guide:
             ways = {a.ident: self.ways[a.ident][0] for a in f.actors if a.ident in self.ways}
             least = min((self.visited.get(w, 0) for w in ways.values()), default=0)
             self.doors = {i for i, w in ways.items() if self.visited.get(w, 0) == least}
+        # A town with no door out (Act IV): back the way we came, by the portal we left by, or else by the waypoint.
+        portal = next((a for a in f.actors if a.name == 'hearthPortal'), None)
+        if f.act == 300 and f.zone == self.camp and portal and ai.vendor is None and self.worlds - {self.camp}:
+            to = portal.pos - f.pos
+            return (0j, ai.pulse('return', 0, 850), 'take return portal') if abs(to) < 7 else (to, -1, 'return to portal')
         # The step's waypoint is in another piece of the desert: to camp, and from there by the map.
-        far = f.act == 100 and f.areas and not hint.get('walk') and f.areas[0] != self.hub and not self.doors
+        far = (f.act == 100 or f.act == 300 and f.zone == self.camp) and f.areas and not hint.get('walk') and f.areas[0] != self.hub and not self.doors
         if far and f.zone == self.out and region(f.area) != region(f.areas[0]) and ai.fit(f):
             return 0j, ai.pulse('town portal', 14, 7500), 'town portal'
         if hint.get('walk') and f.zone == self.out and region(f.area) == 'oasis' and ai.fit(f):
@@ -256,6 +269,10 @@ class Guide:
             if not f.marker and hint.get('round'):
                 ai.waypoints[steps, f.zone] = 0  # something was missed
             f.marker = f.marker or route[-1]
+        post = hint.get('post')
+        at = self.posts.get(f.zone)
+        if post and at is not None and not f.marker and abs(at - f.pos) > 25 and not any(a.name in self.names for a in f.actors):
+            f.marker = at  # out of sight, so back where he stands guard
         if f.marker or any(a.ident in self.doors or a.ident in self.people or a.name in self.names for a in f.actors):
             return
         if self.camp in self.worlds and f.zone != self.camp and ai.fit(f):
@@ -299,9 +316,13 @@ class Desert(Scout):
         for a in f.actors:
             if a.ident in f.ways:
                 a.name = a.name.replace('portal', 'Portal')  # some ladders are spelled that way
+            if any(h['post'] in a.name for h in HINTS.values() if 'post' in h):
+                c.posts[f.zone] = a.pos  # before it is left out as not worth fighting
         return super().decide(f)
 
     def reachable(self, f, a):
+        if any(n in a.name for n in SPARE):
+            return False
         if wide(f, a) or a.kind == 'E' and any(n in a.name for n in WIDE) and f.walk.get(a.ident, ANY) < 1.8 * abs(a.pos - f.pos) + 16:
             return True
         return a.name == 'Belial' or super().reachable(f, a)  # he stands beyond the edge of the floor

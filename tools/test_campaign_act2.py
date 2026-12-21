@@ -1,6 +1,7 @@
 import unittest
 
 from campaign_act2 import Desert
+import campaign_act4  # noqa: F401  the town of Act IV
 from campaign_qa import Frame
 
 
@@ -78,6 +79,85 @@ class DesertTests(unittest.TestCase):
             f = frame(*rows, *more, at=(540.1, 339), zone='A3_Battlefields_03')
             f.act = 200
             self.assertEqual(Desert().decide(f)[1:3], (0, 'fight SiegebreakerDemon'))
+
+    def test_leaves_the_act_four_town_by_the_portal_back(self):
+        rows = ('V A4_Dun_Keep_Hub', 'Q 113910 38 1 0 0 0 Heaven_RestorationOfHope', 'T 113910 6 0 0 a4dun_Garden_of_Hope_01',
+                'A 7 G 0 379.46 411.6 0 hearthPortal', 'A 8 G 0 402.5 414.3 0 Waypoint')
+        for at, reason in ((340, 440), 'return to portal'), ((380, 412), 'take return portal'):
+            f = frame(*rows, at=at, zone='a4dun_heaven_hub_keep')
+            f.act = 300
+            self.assertEqual(Desert().decide(f)[2], reason)
+
+    def test_leaves_the_act_four_town_by_the_waypoint_after_a_reload(self):
+        rows = ('V A4_Dun_Keep_Hub', 'Y A4_dun_Garden_of_Hope_01', 'Q 113910 13 1 0 0 0 Heaven_RestorationOfHope',
+                'T 113910 3 0 0 a4dunSpire_Interactives_Hope_Bound', 'A 8 G 0 402.5 414.3 0 Waypoint')
+        for at, reason in ((395, 414), 'approach Waypoint'), ((401, 414), 'use Waypoint'):
+            f = frame(*rows, at=at, zone='a4dun_heaven_hub_keep')
+            f.act = 300
+            self.assertEqual(Desert().decide(f)[2], reason)
+
+    def test_takes_the_portal_to_the_library_where_auriel_is_bound(self):
+        rows = ('V A4_dun_Garden_of_Hope_01', 'Y A4_dun_Garden_of_Hope_01', 'Q 113910 13 1 0 0 0 Heaven_RestorationOfHope',
+                'T 113910 3 0 0 a4dunSpire_Interactives_Hope_Bound', 'D 5 a4Dun_LibraryOfFate A4_dun_LibraryOfFate',
+                'A 5 G 0 994 261 0 Boss_Portal_Despair')
+        f = frame(*rows, at=(990, 265), zone='a4dun_Garden_of_Hope_01')
+        f.act = 300
+        self.assertEqual(Desert().decide(f)[2], 'use door Boss_Portal_Despair')
+
+    def test_steps_into_the_hell_rift_to_close_it(self):
+        rows = ('V A4_dun_Garden_of_Hope_01', 'Y A4_dun_Garden_of_Hope_01', 'Q 113910 44 1 0 0 0 Heaven_RestorationOfHope',
+                'T 113910 13 0 0 HellPortalClosed', 'D 5 a4dun_Hell_Portal_01 A4_dun_Hell_Portal_01',
+                'A 5 G 0 292 1150 0 a4_Heaven_Gardens_HellPortal')
+        f = frame(*rows, at=(300, 1155), zone='a4dun_Garden_of_Hope_01')
+        f.act = 300
+        self.assertEqual(Desert().decide(f)[2], 'use door a4_Heaven_Gardens_HellPortal')
+
+    def test_goes_on_into_spire_level_two_after_izual(self):
+        rows = ('V a4dun_spire_exterior', 'Y a4dun_spire_exterior', 'Q 114901 7 1 0 0 0 Heaven_CorruptedArch',
+                'T 114901 13 0 0 ImperiusEventFinished', 'D 5 a4dun_Spire_Level_02 A4_dun_Spire_02',
+                'D 6 a4dun_Spire_Level_01 A4_dun_Spire_01', 'A 5 G 0 61 585 0 g_Portal_Spire', 'A 6 G 0 585 59 0 a4dun_spire_Elevator_Portal')
+        f = frame(*rows, at=(66, 588), zone='a4dun_spire_exterior')
+        f.act = 300
+        self.assertEqual(Desert().decide(f)[2], 'use door g_Portal_Spire')
+
+    def test_climbs_the_spire_again_after_a_reload(self):
+        rows = ('V A4_dun_Garden3_SpireEntrance', 'Y a4dun_spire_exterior', 'Y A4_dun_Garden3_SpireEntrance',
+                'Q 114901 7 1 0 0 0 Heaven_CorruptedArch', 'T 114901 13 0 0 ImperiusEventFinished',
+                'D 5 a4dun_Spire_Level_00 A4_dun_Spire_00', 'D 6 a4dun_Garden_of_Hope_Random A4_dun_Garden_of_Hope_02',
+                'A 5 G 0 365 368 0 g_Portal_Spire', 'A 6 G 0 300 300 0 g_Portal_Garden')
+        f = frame(*rows, at=(368, 370), zone='a4dun_Garden3_SpireEntrance', sweeps=5)
+        f.act = 300
+        self.assertEqual(Desert().decide(f)[2], 'use door g_Portal_Spire')
+
+    def test_walks_past_the_gardens_growths_but_breaks_the_rift_one(self):
+        rows = ('V A4_dun_Garden_of_Hope_01', 'Y A4_dun_Garden_of_Hope_01', 'Q 113910 42 1 0 0 0 Heaven_RestorationOfHope',
+                'T 113910 13 0 0 HellPortalActivated')
+        for name, reason in (('a4dun_Garden_Corruption_Monster', None), ('a4dun_Garden_Corruption_HellRift_Monster', 'fight ')):
+            f = frame(*rows, f'A 5 E 0 628 867 0 {name}', 'L 5 25', at=(631, 887), zone='a4dun_Garden_of_Hope_01')
+            f.act = 300
+            got = Desert().decide(f)[2]
+            if reason:
+                self.assertEqual(got, reason + name)
+            else:
+                self.assertNotIn(name, got)
+
+    def test_goes_for_the_rift_guard_not_its_pillar(self):
+        rows = ('V A4_dun_Hell_Portal_01', 'Q 113910 44 1 0 0 0 Heaven_RestorationOfHope', 'T 113910 13 0 0 HellPortalClosed',
+                'A 5 E 0 669 822 0 a4dun_Garden_Hellportal_Pillar', 'L 5 28', 'A 6 E 0 640 870 0 MalletDemon_A_Unique_01', 'L 6 40')
+        f = frame(*rows, at=(680, 845), zone='a4dun_Hell_Portal_01', sweeps=3)
+        f.act = 300
+        self.assertIn('MalletDemon_A_Unique_01', Desert().decide(f)[2])
+
+    def test_goes_back_to_the_pillar_when_the_rift_guard_is_out_of_sight(self):
+        rows = ('V A4_dun_Hell_Portal_01', 'Q 113910 44 1 0 0 0 Heaven_RestorationOfHope', 'T 113910 13 0 0 HellPortalClosed')
+        pilot = Desert()
+        f = frame(*rows, 'A 5 E 0 696 733 0 a4dun_Garden_Hellportal_Pillar', 'L 5 28', at=(720, 760), zone='a4dun_Hell_Portal_01', sweeps=3)
+        f.act = 300
+        pilot.decide(f)
+        f = frame(*rows, at=(1020, 700), zone='a4dun_Hell_Portal_01', sweeps=3, tick=3000)
+        f.act = 300
+        pilot.decide(f)
+        self.assertEqual(f.marker, 696+733j)
 
     def test_smashes_a_wide_barricade_once_it_stops_us(self):
         rows = ('V A2_caOUT_StingingWinds_PreAlcarnus', 'Q 74128 54 1 0 0 0 Alcarnus',
