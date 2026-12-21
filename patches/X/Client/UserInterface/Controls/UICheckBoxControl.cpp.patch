@@ -1,0 +1,20 @@
+# Patches to the decomp's src/X/Client/UserInterface/Controls/UICheckBoxControl.cpp (docs/PATCHES.md).
+
+# Issue 553: a bug in the original game. A checkbox takes the confirm button from every
+# controller, while the lists and buttons around it only listen to the one that opened the menu.
+# A pad that Windows shows twice (a DualShock 4 and DS4Windows' virtual Xbox pad) is players 1
+# and 2 here, so each press switched the box on and straight off again. In local co-op another
+# player's confirm button changed the boxes too.
+@@ patch fix
+@@ find
+BOOL InputShiftKeyIsDown( InputContext eContext );  // Input.cpp
+@@ replace
+BOOL InputShiftKeyIsDown( InputContext eContext );  BOOL UI_ValidateController( int32 nController );  // Input.cpp, UI.cpp
+@@ end
+
+@@ patch fix
+@@ find
+        if ( tInput.tBufControllerData.eInputButton == 0 )
+@@ replace
+        if ( tInput.tBufControllerData.eInputButton == 0 && UI_ValidateController( tInput.tBufControllerData.nControllerIndex ) )
+@@ end
