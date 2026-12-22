@@ -703,6 +703,15 @@ if(D3_NO_SWITCH OR TARGET d3_extracted)
         # libc++, libunwind and winpthreads linked in, so the .exe needs only SDL2.dll
         # beside it. A Windows program exports nothing unless asked.
         target_link_options(d3 PRIVATE -static)
+        # The manifest that makes UTF-8 the program's code page (src/host/d3.rc, issue 557).
+        # Compiled by hand: as a source of d3, windres would be given the C++ options too.
+        find_program(D3_WINDRES NAMES x86_64-w64-mingw32-windres llvm-windres windres REQUIRED)
+        add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/d3_manifest.o"
+            COMMAND "${D3_WINDRES}" -I "${PROJECT_SOURCE_DIR}/src/host"
+                "${PROJECT_SOURCE_DIR}/src/host/d3.rc" -O coff -o "${CMAKE_BINARY_DIR}/d3_manifest.o"
+            DEPENDS src/host/d3.rc src/host/d3.manifest VERBATIM)
+        target_sources(d3 PRIVATE "${CMAKE_BINARY_DIR}/d3_manifest.o")
+        set_source_files_properties("${CMAKE_BINARY_DIR}/d3_manifest.o" PROPERTIES EXTERNAL_OBJECT ON GENERATED ON)
         add_dependencies(d3 d3_sound_archive)
         target_link_libraries(d3 PRIVATE "${D3_SOUND_ARCHIVE}" SDL2::SDL2 pthread ws2_32 bcrypt)
         target_link_options(d3 PRIVATE -Wl,--error-limit=0)
