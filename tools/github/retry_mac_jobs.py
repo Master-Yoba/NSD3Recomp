@@ -3,8 +3,8 @@
 """Reruns workflow runs whose only problem is a Mac job that GitHub never started.
 
 GitHub cancels a Mac job after about 15 minutes when it has no machine free. Such a job has
-no runner and carries the notice below. .github/workflows/retry-mac-jobs.yml runs this on a
-timer, so the attempts are spaced out. It leaves alone runs where anything else failed, runs
+no runner and carries the notice below. .github/workflows/retry-mac-jobs.yml runs this when one
+of the workflows below ends badly, and on a timer. It leaves alone runs where anything else failed, runs
 that a newer push replaced, and pull requests that are closed or have moved on.
 
 GITHUB_REPOSITORY and GITHUB_TOKEN (actions: write, checks: read) are needed. With --dry-run it
