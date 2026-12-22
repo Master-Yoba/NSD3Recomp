@@ -7,8 +7,11 @@ LAND[400] = 'X1_Westmarch_Hub', 'x1_Westm_Hub', 'X1_WESTM_ZONE_01', 558+765j, 54
 
 STREETS, COURT, GRAVES, ROW = 'X1_WESTM_ZONE_01', 'DeathOrb_GideonsCourt', 'Graveyard_DeathOrb', 'DeathOrb_KerwinsRow'
 
+# The Timeless Prison out on the battlefields holds a siege rune until it is smashed. No floor leads to its middle.
+TRAP = 'X1_PandExt_TimeTrap'
 # Urzael is a big one: the hero stops well short of his middle, and stood in his fire trying to get closer.
 WIDE['x1_Urzael_Boss'] = 20
+WIDE[TRAP] = 21
 
 ARENA = 'Urzael_Arena'
 
@@ -38,11 +41,14 @@ HINTS.update({
                      'doors': {'X1_Westmarch_Hub': (None, 0), 'x1_Heaven_Pandemonium_Portal': (None, 0), 'X1_Pand_Ext_GateOverlook': (None, 0)}}),
     # Imperius sends the hero for two more siege runes, out on the battlefields past the gate.
     # Then the entrance to the ram, in the Siege Outpost out there too (the map still shows the gate).
-    (273790, 43): {'stay': 'X1_Pand_Ext_2_Battlefields',
+    (273790, 43): {'stay': 'X1_Pand_Ext_2_Battlefields', 'kill': (TRAP,),
                    'doors': {'X1_Westmarch_Hub': (None, 0), 'x1_Heaven_Pandemonium_Portal': (None, 0),
                              'X1_Pand_Ext_GateOverlook': (None, 0), 'X1_Pand_Ext_2_Battlefields': (None, 0)}},
     (273790, 45): {'stay': 'X1_Pand_Ext_BatteringRam_Entrance',
                    'doors': {'X1_Westmarch_Hub': (None, 0), 'x1_Heaven_Pandemonium_Portal': (None, 0),
                              'X1_Pand_Ext_GateOverlook': (None, 0), 'X1_Pand_Ext_2_Battlefields': (None, 0),
                              'X1_Pand_Ext_BatteringRam_Entrance': (None, 0)}},
+    # Malthael's arena is behind a small hall that the step does not name, at the top of the fortress.
+    **dict.fromkeys(((273408, n) for n in (3, 8)), {'stay': 'x1_fortress_level_02', 'doors': {'x1_fortress_level_01': (None, 0), 'x1_fortress_level_02': (None, 0),
+        'X1_fortress_malthael_entrance': (None, 0), 'X1_Malthael_Boss_Arena': (None, 0)}}),
 })

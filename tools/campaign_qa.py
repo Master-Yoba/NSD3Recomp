@@ -42,6 +42,7 @@ class Frame:
         self.pos, self.z = complex(float(x), float(y)), float(z)
         self.hp = float(hp) / max(1, float(maximum))
         self.most = float(maximum)  # falls as gear breaks
+        self.boss = None  # what is left of one, of 1
         self.hero, self.level, self.alive = hero, int(level), bool(int(alive))
         self.act, self.zone, self.pins = None, "", []
         self.marker = None
@@ -92,6 +93,8 @@ class Frame:
                                        *map(float, v[5:8]), ' '.join(v[8:])))
             elif tag == 'I':
                 self.free = int(v[1]) - int(v[0])
+            elif tag == 'H':
+                self.boss = float(v[1]) / max(1, float(v[2]))
             elif tag == 'M':
                 self.marker = complex(float(v[0]), float(v[1]))
             elif tag == 'R':
@@ -1201,7 +1204,7 @@ def run(folder, seconds, act_one=False, fast=True, real_minutes=0, act_two=False
         temp.write_text(f'{last} {f.world} {vector.real:.3f} {vector.imag:.3f} {button}{extra}\n')
         temp.replace(folder / 'pad')
         if previous != reason or last - report >= 2000:
-            print(last, f.world, f.level, round(f.hp, 2), round(f.pos.real), round(f.pos.imag), f.quests, reason, *(f.nav or ()), flush=True)
+            print(last, f.world, f.level, round(f.hp, 2), round(f.pos.real), round(f.pos.imag), f.quests, reason, *(f.nav or ()), *(('boss', round(f.boss, 3)) if f.boss is not None else ()), flush=True)
             previous, report = reason, last
     if left < seconds and not (folder / 'stop').exists():
         active = [q[:2] for q in f.quests if q[2] == 1] if f else []

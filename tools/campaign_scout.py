@@ -105,7 +105,7 @@ class Scout(Pilot):
         if f.tick < self.holding[1]:
             return self.holding[0]
         if reason.startswith('fight') and near or button in (2, 3, 9):
-            tough = any('Butcher' in a.name or 'SkeletonKing' in a.name or 'Unique' in a.name for a in near)
+            tough = any('Butcher' in a.name or 'SkeletonKing' in a.name or 'Unique' in a.name or 'Boss' in a.name for a in near)
             if (use('GroundStomp', 1500) or use('Overpower', 1500) or use('Leap', 1500)
                     or f.fury >= 20 and use('BattleRage', 60000)
                     or f.fury >= 20 and (len(near) > 1 or tough or f.fury >= 60) and use('Rend', 3200)

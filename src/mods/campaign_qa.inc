@@ -218,6 +218,9 @@ static void CampaignTick()
         const bool usable = a->IsGizmo() && a->IsOperatableGizmo(hero->id,FALSE);
         const bool quest = sIsQuestActor(a) || sHasConversation(a,player->nPlayerIndex);
         if (!enemy && !usable && !quest && !a->IsNPC() && !a->IsItem()) continue;
+        if (enemy && strstr(what.str(), "Boss"))  // how far a boss fight has come
+            fprintf(f, "H %u %.0f %.0f\n", (unsigned)a->id, a->AttributesGetFloat(FastAttribKey(ATTRIBUTE_HITPOINTS_CUR)),
+                    a->AttributesGetFloat(FastAttribKey(ATTRIBUTE_HITPOINTS_MAX_TOTAL)));
         const float reach = plan.Reach({place.wp.x,place.wp.y}, place.wp.z);
         if (reach >= 0) fprintf(f,"L %u %.1f\n",(unsigned)a->id,reach);
         if (way) fprintf(f, "D %u %s %s\n", (unsigned)a->id, SNOToString(WORLD_SNO, way->snoWorld).str(),

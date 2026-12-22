@@ -423,6 +423,137 @@ class DesertTests(unittest.TestCase):
         f.act = 400
         self.assertEqual(Desert().decide(f)[2], 'use Waypoint')
 
+    def fortress(self, pilot, *rows, at, sweeps=0, nav='0 1 5.0', tick=100):
+        x, y = at
+        f = Frame('\n'.join([f'{tick} 7 {x} {y} 20 100 100 45 1 Barbarian', f'N {nav} 0 0 {sweeps}',
+                             'W 400 x1_fortress_level_01', 'V x1_fortress_level_01', 'Y x1_fortress_level_02_Intro',
+                             'Q 273408 36 1 0 0 0 x1_Fortress_KillMalthael', 'T 273408 7 0 0 FindSoulGrinder', *rows]))
+        return pilot.decide(f)[2]
+
+    def test_crosses_the_fortress_by_its_death_gates(self):
+        ram = 'D 5 X1_Pand_BatteringRam X1_Pand_BatteringRam', 'A 5 G 0 1170 1170 20 g_Portal_Square_Blue'
+        first, second = 'A 50 G 0 810 915 20 x1_Fortress_Portal_Switch', 'A 51 G 0 700 915 20 x1_Fortress_Portal_Switch'
+        third = 'A 52 G 0 640 800 20 x1_Fortress_Portal_Switch'
+        d = Desert()
+        # Passed while still searching: the search comes first.
+        self.assertNotIn('Switch', self.fortress(d, *ram, first, 'L 50 40', at=(850, 915)))
+        # Searched, and the gate long out of sight: back to it, not out by the ram's portal.
+        self.assertEqual(self.fortress(d, *ram, at=(880, 920), sweeps=1), 'approach x1_Fortress_Portal_Switch')
+        self.fortress(d, *ram, at=(845, 920), sweeps=1, tick=4000)
+        self.assertEqual(self.fortress(d, *ram, first, 'L 50 1', at=(811, 915), sweeps=1, tick=5000), 'use x1_Fortress_Portal_Switch')
+        # On the next island: search it, then take the other gate rather than the one we came by.
+        self.assertNotIn('Switch', self.fortress(d, *ram, second, 'L 51 3', at=(702, 915), sweeps=1, tick=7000))
+        self.fortress(d, *ram, third, 'L 52 20', at=(665, 890), sweeps=1, tick=8000)
+        again = second.replace('A 51', 'A 61')  # the same gate, numbered anew
+        self.fortress(d, *ram, again, 'L 61 4', at=(690, 910), sweeps=2, tick=9000)
+        self.assertEqual(d.chapter.gate[0][1], 640+800j)
+
+    def test_counts_a_crossing_between_gates_close_together(self):
+        here, there = 'A 50 G 0 579 884 20 x1_Fortress_Portal_Switch', 'A 51 G 0 579 919 20 x1_Fortress_Portal_Switch'
+        d = Desert()
+        self.fortress(d, here, 'L 50 9', at=(588, 884))
+        self.assertIn('use', self.fortress(d, here, 'L 50 1', at=(580, 884), sweeps=1, tick=1000))
+        self.assertNotIn('Switch', self.fortress(d, there, 'L 51 1', at=(580, 918), sweeps=1, tick=1400))
+        self.assertEqual(set(d.chapter.used.values()), {1})
+        self.assertEqual(len(d.chapter.used), 2)
+
+    def test_counts_the_gate_it_came_out_by_once_that_is_listed(self):
+        here, there = 'A 50 G 0 1052 802 20 x1_Fortress_Portal_Switch', 'A 51 G 0 1105 822 20 x1_Fortress_Portal_Switch'
+        on = 'A 52 G 0 1049 611 20 x1_Fortress_Portal_Switch'
+        d = Desert()
+        self.fortress(d, here, 'L 50 9', at=(1046, 809))
+        self.assertIn('use', self.fortress(d, here, 'L 50 1', at=(1051, 804), sweeps=1, tick=1000))
+        self.fortress(d, at=(1106, 829), sweeps=1, tick=1300)  # nothing is listed in the first moment
+        self.fortress(d, there, 'L 51 7', at=(1106, 829), sweeps=1, tick=30000)
+        self.fortress(d, there, 'L 51 9', at=(1107, 830), sweeps=1, tick=30300)
+        self.assertEqual(d.chapter.used, {(d.chapter.last[0], 1052+802j): 1, (d.chapter.last[0], 1105+822j): 1})
+        for i, y in enumerate(range(800, 620, -30)):
+            self.fortress(d, at=(1120, y), sweeps=1, tick=31000 + 1000 * i)
+        self.fortress(d, on, 'L 52 174', at=(1090, 657), sweeps=1, tick=38000)
+        for i, y in enumerate(range(687, 790, 30)):
+            self.fortress(d, at=(1110, y), sweeps=1, tick=39000 + 1000 * i)
+        # Searched, and nearer the gate we came by: on by the other.
+        self.fortress(d, at=(1140, 785), sweeps=2, tick=50000)
+        self.assertEqual(d.chapter.gate[0][1], 1049+611j)
+        self.fortress(d, at=(1130, 760), sweeps=2, tick=130000)  # a long walk is no reason to give up
+        self.fortress(d, at=(1130, 759), sweeps=2, tick=130300)
+        self.assertEqual(d.chapter.gate[0][1], 1049+611j)
+
+    def test_takes_a_gate_when_the_portal_is_on_another_island(self):
+        down = 'D 9 x1_fortress_level_02_Intro x1_fortress_level_02_Intro', 'A 9 G 0 740 915 20 g_Portal_Square_Blue'
+        gate = 'A 50 G 0 810 915 20 x1_Fortress_Portal_Switch', 'L 50 5'
+        d = Desert()
+        self.assertEqual(self.fortress(d, *down, *gate, at=(840, 915)), 'approach g_Portal_Square_Blue')
+        self.fortress(d, *down, *gate, at=(815, 915), nav='3 1 0.0', tick=2000)
+        self.assertEqual(self.fortress(d, *down, *gate, at=(815, 915), tick=2500), 'search')
+        self.assertIn('Switch', self.fortress(d, *down, *gate, at=(815, 915), sweeps=1, tick=3000))
+        self.assertEqual(self.fortress(Desert(), *down, at=(757, 915)), 'use door g_Portal_Square_Blue')
+        # Too far off to walk up to: the search of the island says so.
+        d, down = Desert(), [r.replace('740 915', '740 300') for r in down]
+        self.assertIn('Portal_Square', self.fortress(d, *down, *gate, at=(840, 915), nav='3 3 200.0'))
+        self.assertIn('Switch', self.fortress(d, *down, *gate, at=(815, 915), nav='3 3 200.0', sweeps=1, tick=2000))
+
+    def test_knows_the_way_down_the_fortress_by_its_first_room(self):
+        down = 'D 9 x1_fortress_level_02 x1_fortress_level_02', 'A 9 G 0 808 1514 20 g_Portal_Square_Blue', 'L 9 60'
+        ram = 'D 5 X1_Pand_BatteringRam X1_Pand_BatteringRam', 'A 5 G 0 1410 1170 20 g_Portal_Square_Blue'
+        d = Desert()
+        self.fortress(d, *down, *ram, at=(874, 1492))
+        self.assertEqual(d.chapter.doors, {9})
+
+    def test_goes_through_the_hall_to_malthael(self):
+        quest = 'Q 273408 3 1 0 0 0 x1_Fortress_KillMalthael', 'T 273408 6 0 0 X1_Malthael_Boss_Arena', 'Y x1_fortress_level_02_Intro'
+        hall = 'D 9 X1_fortress_malthael_entrance X1_fortress_malthael_entrance', 'A 9 G 0 1097 368 0 g_Portal_ArchTall_Blue', 'L 9 90'
+        back = 'D 5 x1_fortress_level_01 x1_fortress_level_01', 'A 5 G 0 1110 480 0 g_Portal_ArchTall_Blue_IconBlue', 'L 5 20'
+        d = Desert()
+        f = frame('V x1_fortress_level_02_islands', *quest, *hall, *back, at=(1106, 460), zone='x1_fortress_level_02')
+        f.act = 400
+        d.decide(f)
+        self.assertEqual(d.chapter.doors, {9})
+
+    def test_runs_for_a_healing_well_in_a_boss_fight(self):
+        rows = ('V X1_Malthael_Boss_Arena', 'Q 273408 8 1 0 0 0 x1_Fortress_KillMalthael', 'T 273408 13 0 0 MalthaelDead',
+                'A 5 E 0 97 96 0 x1_Malthael_Boss', 'L 5 9', 'H 5 600 1000', 'A 6 G 0 77 162 0 HealthWell_Global', 'L 6 73')
+        d = Desert()
+        def at(hp, *spot, tick):
+            f = frame(*rows, at=spot, zone='X1_Malthael_Boss_Arena', tick=tick)
+            f.act, f.hp = 400, hp
+            return d.decide(f)
+        self.assertIn('Malthael', at(.8, 104, 103, tick=100)[2])
+        self.assertEqual(at(.3, 104, 103, tick=2000)[2:5], ('approach healing well', 3, 77+162j))
+        self.assertEqual(at(.6, 78, 158, tick=4000)[1:3], (0, 'approach healing well'))
+        self.assertIn('Malthael', at(.95, 104, 103, tick=6000)[2])
+        rows = rows[:-2]  # too far off to be listed, but seen before
+        self.assertEqual(at(.3, 150, 90, tick=9000)[2:5], ('approach healing well', 3, 77+162j))
+
+    def test_smashes_the_timeless_prison_for_its_rune(self):
+        rows = ('V X1_Pand_Ext_2_Battlefields', 'Y X1_PandExt_RamOverlookAtGate', 'Q 273790 43 1 1 0 0 X1_PandExt_ExteriorFull',
+                'T 273790 13 1 0 PowerStoneCollected', 'A 5 E 0 540 540 0 X1_PandExt_TimeTrap')
+        d = Desert()
+        def at(*spot, tick):
+            f = frame(*rows, at=spot, zone='X1_Pand_Ext_2_Battlefields', tick=tick)
+            f.act = 400
+            return d.decide(f)
+        at(480, 540, tick=100)
+        self.assertEqual(at(500, 540, tick=300)[2], 'approach X1_PandExt_TimeTrap')
+        self.assertEqual(at(528, 527, tick=900)[1:3], (0, 'fight X1_PandExt_TimeTrap'))
+
+    def test_goes_back_to_the_boss_who_beat_us(self):
+        quest = 'Q 257120 14 1 0 0 0 x1_Adria', 'T 257120 13 0 0 AdriaDead', 'Y x1_Catacombs_Level02'
+        door = 'D 9 x1_Adria_Boss_Arena_02 x1_Adria_Boss_Arena', 'A 9 G 0 608 437 0 x1_Boss_Portal_Adria', 'L 9 60'
+        def catacombs(d):
+            f = frame('V x1_Catacombs_Level02', *quest, *door, at=(611, 490), zone='x1_Catacombs_Level02', tick=9000)
+            f.act = 400
+            d.decide(f)
+            return d.chapter.doors
+        self.assertEqual(catacombs(Desert()), set())
+        d = Desert()
+        for alive in (True, False):
+            f = frame('V x1_Adria_Boss_Arena', *quest, 'A 5 E 0 300 303 0 x1_Adria_Boss', 'L 5 9', 'H 5 300 1000', at=(292, 303), zone='x1_Adria_Boss_Arena_02')
+            f.act, f.alive = 400, alive
+            d.decide(f)
+        d.dead = False  # mended
+        self.assertEqual(catacombs(d), {9})
+
     def test_goes_to_town_to_mend_after_a_death(self):
         rows = ('V X1_WESTM_ZONE_03', 'Q 285098 12 1 0 0 0 X1_Westm_KillUrzael')
         d = Desert()

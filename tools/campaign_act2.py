@@ -91,6 +91,9 @@ def region(area):
     return 'oasis' if 'Oasis' in area or 'Boneyard' in area else 'west'
 
 
+GATE = 'x1_Fortress_Portal_Switch'
+
+
 class Guide:
     """The part of the pilot that knows the quest. Same two calls as the Act I chapter."""
     def __init__(self):
@@ -106,8 +109,55 @@ class Guide:
         self.empty = set()
         self.ways = {}  # every door seen, since the client forgets the far ones
         self.posts = {}  # zone: where the one we must kill keeps going back to
+        self.last = None  # where we were
+        # The Death Gates of the island we are on, and how often each was gone through. By place: the game numbers
+        # them anew each time we come near.
+        self.gates, self.used = set(), {}
+        self.gate = None  # the one we are going for, and since when
+        self.pressed = -10**9  # when we last pressed one
+        self.across = {}  # doors that are on another island
+        self.landed = None  # where we came out of a gate, and the one we went in by
 
     camp, hub, out, post, pedlar, back = LAND[100]
+
+    def islands(self, f):
+        """The fortress is islands that only its Death Gates join. A gate is listed only from close by, so remember
+        those there is a way to. Called before the far ones are left out."""
+        # Some gates are only 35 apart: right after one was pressed, a smaller leap is a crossing too.
+        leap = 12 if f.tick - self.pressed < 4000 else 40
+        if self.last and (self.last[0] != f.world or abs(f.pos - self.last[1]) > leap):  # on another island
+            self.pressed = -10**9
+            self.landed = None
+            if self.gate and self.last[0] == f.world:
+                self.used[self.gate[0]] = self.used.get(self.gate[0], 0) + 1
+                self.landed = f.pos, self.gate[0]
+            self.gates, self.gate, self.across = set(), None, {}
+            self.swept = f.nav[3] if f.nav else 0
+        self.last = f.world, f.pos
+        if self.landed:  # the gate we came out by counts too, but it can take seconds to be listed
+            at, gone = self.landed
+            out = next(((f.world, a.pos) for a in f.actors if a.name == GATE and abs(a.pos - at) < 15 and (f.world, a.pos) != gone), None)
+            if out:
+                self.used[out] = self.used.get(out, 0) + 1
+                self.landed = None
+        self.gates |= {(f.world, a.pos) for a in f.actors if a.name == GATE and a.ident in f.walk}
+
+    def cross(self, ai, f):
+        """The way on once this island is searched: the gate gone through least, or of those the one by the door we want."""
+        if not self.gates or not f.nav or f.nav[3] <= self.swept or not ai.fit(f):
+            return None
+        to = next(iter(self.across.values()), f.pos)
+        i = min(self.gates, key=lambda i: (self.used.get(i, 0), abs(i[1] - to)))
+        if not self.gate or self.gate[0] != i:
+            self.gate = i, f.tick
+            print('GATE', f.tick, f'{f.pos:.0f}', 'to', f'{i[1]:.0f}', {f'{g[1]:.0f}': self.used.get(g, 0) for g in self.gates}, flush=True)
+        elif f.tick - self.gate[1] > 240000:  # the walk across a big island takes 80000
+            self.used[i] = self.used.get(i, 0) + 1  # it does not work: try another
+        to = i[1] - f.pos
+        if abs(to) < 5:
+            self.pressed = f.tick
+            return 0j, ai.pulse('gate', 0, 1500), 'use ' + GATE
+        return to, -1, 'approach ' + GATE
 
     def plan(self, ai, f):
         steps = tuple(q[:2] for q in f.quests if q[2] == 1)
@@ -141,12 +191,15 @@ class Guide:
         self.worlds = {a[4] for a in left if a[1] == WORLD} | {w for _, w in f.afar}
         if hint.get('home') and f.zone != self.camp:
             self.worlds.add(self.camp)
+        if ai.fell and ai.fell[0] != f.zone and set(ai.fell[1]) & set(steps):
+            self.worlds.add(ai.fell[0])  # back to the boss who beat us: the step only says to kill him
         self.areas = {a[4] for a in left if a[1] == AREA}
         here = False
         if f.act != 100 and f.areas and f.areas[0] != self.hub and not hint.get('doors'):  # indoors the map's suggestion is where to be, through one door or another
-            here = f.area == f.areas[0]
+            place = f.areas[0].removesuffix('_Intro')  # the first room, on the map only: its doors name the whole
+            here = f.area in (f.areas[0], place)
             if not here:
-                self.areas.add(f.areas[0])
+                self.areas |= {f.areas[0], place}
         self.people = {i for i, (icon, ours) in f.news.items() if icon == 1 or icon > 0 and (ours or not steps)}
         for a in f.actors:
             sign = a.name, f.news.get(a.ident)
@@ -174,6 +227,13 @@ class Guide:
                 break
         if any(a.name in self.names for a in f.actors):
             self.doors = set()  # what we came for is here
+        if self.gates:
+            # A door we stand as near to as the floor lets us, or searched the island for, and still far from, is on another.
+            self.across |= {a.ident: a.pos for a in f.actors if a.ident in self.doors and a.ident not in f.walk
+                            and abs(a.pos - f.pos) > 25 and f.nav and (f.nav[0] == 3 and f.nav[2] < 3 or f.nav[3] > self.swept)}
+            self.doors -= self.across.keys()
+            if not any(a.ident in self.doors or a.ident in self.people for a in f.actors) and (way := self.cross(ai, f)):
+                return way
         if not any(a.ident in self.doors or a.ident in self.people for a in f.actors) and f.nav and f.nav[3] > self.swept \
                 and hint.get('stay', 'nowhere') not in f.zone and not here:
             # Searched everything here. Try the way to the place we have been least.
@@ -202,7 +262,8 @@ class Guide:
                 return post.pos - f.pos, -1, 'approach Waypoint'
         if not ai.fit(f):  # a stone portal takes a while to open: first deal with who is here
             self.doors -= {a.ident for a in f.actors if 'Stone' in a.name}
-        door = next((a for a in f.actors if a.ident in self.doors and abs(a.pos - f.pos) < 13), None)
+        # The fortress's portals stand on a dais the hero stops 17 short of.
+        door = next((a for a in f.actors if a.ident in self.doors and abs(a.pos - f.pos) < (19 if 'fortress' in f.zone else 13)), None)
         if door and 'Stone' in door.name and abs(door.pos - f.pos) < 8:
             if not getattr(self, 'stone', None) or self.stone[0] != door.ident:
                 self.stone = door.ident, f.tick
@@ -253,7 +314,7 @@ class Guide:
             # A door is not always where it was in another game. Standing there without seeing it is proof.
             self.empty |= {p for p in spots if abs(p - f.pos) < (25 if f.nav and f.nav[1] == 1 and f.nav[2] < 3 else 9) and not any(
                 abs(a.pos - p) < 20 and a.ident in self.ways and leads(self.ways[a.ident]) for a in f.actors)}
-            spots = [p for p in spots if p not in self.empty]
+            spots = [p for p in spots if p not in self.empty and p not in self.across.values()]
             f.marker = min(spots, key=lambda p: abs(p - f.pos), default=None)
         lead = next((a for a in f.actors if a.name == 'EnchantressNPC'), None)
         if lead:
@@ -316,30 +377,48 @@ class Desert(Scout):
         self.dead = False  # since the gear was last mended: every death wears it, and broken gear gives nothing
         self.leaving = self.portless = None  # when a portal trip began; where none would open
         self.retry = 0
+        self.healing = False  # on the way to a well
+        self.wells = set()  # those seen, by place: they are listed only from close by
+        self.lair = self.fell = None  # where we last met a boss; where one beat us, and the steps we were at
 
     def decide(self, f):
         c = self.chapter
         c.camp, c.hub, c.out, c.post, c.pedlar, c.back = LAND.get(f.act, LAND[100])
+        if f.boss is not None:
+            self.lair = f.zone
         if not f.alive:
             self.dead = True
+            if self.lair == f.zone:
+                self.fell = f.zone, [q[:2] for q in f.quests if q[2] == 1]
         elif self.dead and self.vendor is None and not any(a.kind == 'E' and abs(a.pos - f.pos) < 32 for a in f.actors):
             # Back on our feet: to the smith, then back through the portal.
             if f.zone == c.camp or not self.portless or self.portless != f.zone or f.tick > self.retry:
                 self.vendor, self.back = ('smith', False) if f.zone == c.camp else ('outbound', True)
                 self.sale_at, self.leaving = f.tick, None
+        c.islands(f)
         for a in f.actors:
             if a.ident in f.ways:
                 a.name = a.name.replace('portal', 'Portal')  # some ladders are spelled that way
             if any(h['post'] in a.name for h in HINTS.values() if 'post' in h):
                 c.posts[f.zone] = a.pos  # before it is left out as not worth fighting
-        return super().decide(f)
+        result = super().decide(f)
+        # A boss's arena has healing wells. Worn down with the potion used up, run for one: he hits harder than we heal.
+        seen = {(f.world, a.pos) for a in f.actors if a.name.startswith('HealthWell')}
+        self.wells = seen | {w for w in self.wells if w[0] == f.world and abs(w[1] - f.pos) > 30}  # one used up is gone
+        wells = [at for _, at in self.wells] if f.boss is not None or self.healing else ()
+        self.healing = bool(f.alive and wells and f.hp < (.9 if self.healing else .5))
+        if self.healing and result[2] != 'potion':
+            well = min(wells, key=lambda at: abs(at - f.pos))
+            to = well - f.pos
+            return to, self.pulse('well', 0, 300) if abs(to) < 7 else -1, 'approach healing well', 3 if abs(to) > 7 else 0, well, int(abs(to) > 12 and f.tick // 150 % 10 == 0), ANY
+        return result
 
     def reachable(self, f, a):
         if any(n in a.name for n in SPARE):
             return False
         if wide(f, a) or a.kind == 'E' and any(n in a.name for n in WIDE) and f.walk.get(a.ident, ANY) < 1.8 * abs(a.pos - f.pos) + 16:
             return True
-        return a.name == 'Belial' or super().reachable(f, a)  # he stands beyond the edge of the floor
+        return a.name == 'Belial' or a.name in self.chapter.names and a.name in WIDE or super().reachable(f, a)  # he stands beyond the edge of the floor
 
     def fit(self, f, clear=30):
         return not any(a.kind == 'E' and abs(a.pos - f.pos) < clear and not any(n in a.name for n in BARRED) for a in f.actors)
