@@ -1,0 +1,5 @@
+// The program's manifest (1 is a program's own, 24 is RT_MANIFEST). It makes UTF-8 the code page
+// of open(), stat(), getenv() and the rest: the paths built into the game and the list of the
+// copy's archives (ps4game-files.txt) are UTF-8, and a folder named with, say, an en dash was not
+// found (issue 557). Windows before 10 version 1903 ignores it.
+1 24 "d3.manifest"
