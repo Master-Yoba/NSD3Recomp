@@ -83,9 +83,10 @@ endif()
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 set(_all ${D3_GAME_SOURCES} ${D3_MIDDLEWARE_SOURCES})
 file(WRITE "${CMAKE_BINARY_DIR}/decomp_sources.txt" "${_all}")
-execute_process(COMMAND ${Python3_EXECUTABLE} "${PROJECT_SOURCE_DIR}/tools/link_order.py" "${D3_DECOMP_ROOT}"
+# Both ways in UTF-8 whatever the code page: the decomp may be in a folder with an accent in its name.
+execute_process(COMMAND ${Python3_EXECUTABLE} -X utf8 "${PROJECT_SOURCE_DIR}/tools/link_order.py" "${D3_DECOMP_ROOT}"
     INPUT_FILE "${CMAKE_BINARY_DIR}/decomp_sources.txt"
-    OUTPUT_VARIABLE D3_DECOMP_SOURCES RESULT_VARIABLE _status)
+    OUTPUT_VARIABLE D3_DECOMP_SOURCES RESULT_VARIABLE _status ENCODING UTF-8)
 if(NOT _status EQUAL 0)
     message(FATAL_ERROR "tools/link_order.py failed")
 endif()
