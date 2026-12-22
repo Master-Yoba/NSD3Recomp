@@ -826,12 +826,17 @@ def finish_ps4(values, folders, archive=False, voices=None):
     if new:
         say(f"PS4 files: translating {len(new)} shader programs.")
         for i in range(0, len(new), 100):     # a few at a time: Windows limits a command's length
-            run([ps4shader_exe(), shaders, *new[i:i + 100]])
+            # Names in their folder: the tool reads its arguments in the PC's code page, which may
+            # not have the letters of the folder's name.
+            run([ps4shader_exe(), os.path.relpath(shaders, programs), *(g.name for g in new[i:i + 100])], cwd=programs)
     # The hand-written shaders (FXAA, gamma correction) go beside the translations.
     for f in programs.iterdir():
         if f.suffix in (".metal", ".spv", ".vk"):
             shutil.copy2(f, shaders / f.name)
     missing = [g for g in programs.glob("*.gnm") if not (shaders / (g.stem + wanted)).exists()]
+    if missing and len(missing) == len(list(programs.glob("*.gnm"))):
+        say("None of the shader programs could be translated, so the game would draw nothing.")
+        return False
     if missing:
         say(f"{len(missing)} shader programs have no translation; what they draw is left out.")
     say("PS4 files: building with the pack and the translated shaders.")
