@@ -883,7 +883,9 @@ def glsl_outdated(folder):
 def fill_cache(folder, dialect=Metal):
     """Translate every <hash>.code in the cache that has no translation yet. Metal writes
     <hash>.metal; GLSL writes <hash>.glsl and compiles it to <hash>.spv for Vulkan."""
+    import shutil
     import subprocess
+    import tempfile
     folder = Path(folder)
     glslang = find_glslang() if dialect is Glsl else None
     if dialect is Glsl and glsl_outdated(folder):
@@ -893,6 +895,9 @@ def fill_cache(folder, dialect=Metal):
             old.unlink(missing_ok=True)
     done = failed = 0
     final = ".spv" if dialect is Glsl else dialect.ext
+    # glslang works in a folder of its own: on Windows it stops where the path has letters the
+    # PC's code page lacks.
+    work = tempfile.TemporaryDirectory()
     for f in sorted(folder.glob("*.code")):
         out = f.with_suffix(dialect.ext)
         if f.with_suffix(final).exists():
@@ -904,10 +909,14 @@ def fill_cache(folder, dialect=Metal):
             text, unhandled = "", [f"translator error: {e}"]
         if not unhandled and glslang:
             out.write_text(text)
-            r = subprocess.run([glslang, "-V", "--quiet", "-S", "frag" if t.fragment else "vert", str(out),
-                                "-o", str(f.with_suffix(".spv"))], capture_output=True, text=True)
+            name = "shader" + dialect.ext
+            shutil.copyfile(out, Path(work.name, name))
+            r = subprocess.run([glslang, "-V", "--quiet", "-S", "frag" if t.fragment else "vert", name,
+                                "-o", "shader.spv"], cwd=work.name, capture_output=True, text=True)
             if r.returncode:
                 unhandled = ["glslang: " + (r.stdout + r.stderr).strip()]
+            else:
+                shutil.copyfile(Path(work.name, "shader.spv"), f.with_suffix(".spv"))
         if unhandled:
             f.with_suffix(".failed").write_text("\n".join(sorted(set(unhandled))) + "\n")
             failed += 1

@@ -550,11 +550,14 @@ if(WIN32)
     # instead (tools/sound_archive.py) and linked from an archive.
     find_program(D3_NM NAMES llvm-nm nm HINTS "${_cc_dir}" REQUIRED)
     set(D3_SOUND_ARCHIVE "${CMAKE_BINARY_DIR}/generated/sound.a")
+    # The objects in a file: CMake puts a command as long as with them in a batch file, which cmd
+    # reads in the PC's code page, so a build in a folder with an accent in its name stopped here.
+    set(_d3_sound_objects "${CMAKE_BINARY_DIR}/generated/sound-objects.txt")
+    file(GENERATE OUTPUT "${_d3_sound_objects}" CONTENT "$<JOIN:$<TARGET_OBJECTS:d3_sound>,\n>\n")
     add_custom_command(OUTPUT "${D3_SOUND_ARCHIVE}"
-        COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/sound_archive.py" --objcopy "${D3_OBJCOPY}"
-            --nm "${D3_NM}" --ar "${CMAKE_AR}" --out "${D3_SOUND_ARCHIVE}" $<TARGET_OBJECTS:d3_sound>
-        DEPENDS d3_sound $<TARGET_OBJECTS:d3_sound> tools/sound_archive.py
-        COMMAND_EXPAND_LISTS
+        COMMAND "${Python3_EXECUTABLE}" -X utf8 "${PROJECT_SOURCE_DIR}/tools/sound_archive.py" --objcopy "${D3_OBJCOPY}"
+            --nm "${D3_NM}" --ar "${CMAKE_AR}" --out "${D3_SOUND_ARCHIVE}" "@${_d3_sound_objects}"
+        DEPENDS d3_sound $<TARGET_OBJECTS:d3_sound> "${_d3_sound_objects}" tools/sound_archive.py
         COMMENT "Archiving the sound code with its Vorbis decoder kept private")
     add_custom_target(d3_sound_archive DEPENDS "${D3_SOUND_ARCHIVE}")
     set(D3_SOUND_OBJECT "")

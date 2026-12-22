@@ -1214,8 +1214,13 @@ def compile_frag(path, log):
         print('shaders: no glslangValidator for the Vulkan renderer; compile %s with: '
               'glslangValidator -V --target-env vulkan1.3 -S frag %s -o %s' % (path, path, out))
         return
-    r = subprocess.run([glslang, '-V', '--quiet', '--target-env', 'vulkan1.3', '-S', 'frag', path, '-o', out],
-                       capture_output=True, text=True)
+    # In a folder of its own: on Windows glslang stops where the path has letters the PC's code page lacks.
+    with tempfile.TemporaryDirectory() as tmp:
+        shutil.copyfile(path, os.path.join(tmp, 'shader.frag'))
+        r = subprocess.run([glslang, '-V', '--quiet', '--target-env', 'vulkan1.3', '-S', 'frag', 'shader.frag',
+                            '-o', 'shader.spv'], cwd=tmp, capture_output=True, text=True)
+        if not r.returncode:
+            shutil.copyfile(os.path.join(tmp, 'shader.spv'), out)
     if r.returncode:
         log.write('%s does not compile: %s\n' % (path, (r.stdout + r.stderr).strip()))
         print('shaders: %s does not compile (see the log)' % path)
