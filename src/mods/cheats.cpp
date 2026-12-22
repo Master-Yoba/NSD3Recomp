@@ -65,6 +65,7 @@
 #include "X/Server/Powers/PowerAPI.h"
 #include "X/Server/Powers/PowerHelper.h"
 #include <cerrno>
+#include <cfloat>
 #include <cmath>
 #include "X/Common/Definitions/GameBalanceDefinition.h"
 #include "X/Common/Items.h"
@@ -1275,12 +1276,13 @@ struct CachedSwitch
             bOn.store(d3_mod_on(szSetting) != 0, std::memory_order_relaxed);
             nGeneration.store(nNow, std::memory_order_relaxed);
         }
-        return bOn.load(std::memory_order_relaxed) || D3ModCheatCodeOn(szCheatEffect);
+        return bOn.load(std::memory_order_relaxed) || (szCheatEffect && D3ModCheatCodeOn(szCheatEffect));
     }
 };
 CachedSwitch gNoCooldown{"no_cooldown", "no_cooldown"};
 CachedSwitch gNoParagonReset{"no_paragon_reset", "no_paragon_reset"};
 CachedSwitch gHugePickupRadius{"huge_pickup_radius", "huge_pickup_radius"};
+CachedSwitch gNoCritCaps{"no_crit_caps", nullptr};  // no Switch cheat code for it
 }  // namespace
 
 // No cooldown (setting no_cooldown, issue 171): heroes' skills, and the passives and item
@@ -1292,6 +1294,18 @@ CachedSwitch gHugePickupRadius{"huge_pickup_radius", "huge_pickup_radius"};
 bool D3ModNoCooldown(const ActorCommonData & tACD)
 {
     return gNoCooldown.On() && ACDIsPlayer(tACD.id);
+}
+
+// No critical hit caps (setting no_crit_caps, issue 562): the game stops Critical Hit Chance
+// and Critical Hit Damage at the caps in its hero and follower tables, copied to each actor's
+// Crit_Percent_Cap and Crit_Damage_Cap attributes. Every place that reads a cap asks through
+// this: PowerComputeCritChance and PowerComputeCritDamageScalar (X/Common/Powers/
+// PowersCommon.cpp, patched), for hits and the character sheet alike, and sApplyCrit
+// (X/Server/Powers/PowerAPI.cpp, patched). Heroes, their followers and pets lose the caps;
+// monsters keep theirs. The game still holds the chance to 100%, where every hit is critical.
+float D3ModCritCap(const ActorCommonData & tACD, float flCap)
+{
+    return gNoCritCaps.On() && tACD.IsPlayerTeam() ? FLT_MAX : flCap;
 }
 
 // Wrath without stopping (setting wrath_no_interrupt, issue 313): Wrath of the Berserker is

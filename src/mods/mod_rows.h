@@ -472,6 +472,8 @@ static const char * const kD3ModGameplayRows[][3] = {
      "God mode: monsters still attack, but heroes' life never drops."},
     {"No cooldown", "on no_cooldown",
      "Skills never go on cooldown, and skills with charges get them back at once."},
+    {"No critical hit caps", "on no_crit_caps",
+     "Critical Hit Chance goes up to 100%, and Critical Hit Damage has no limit. Followers and pets too."},
     {"No paragon reset", "on no_paragon_reset",
      "Paragon points over a stat's cap are kept instead of the whole category being reset."},
     {"Huge pickup radius", "on huge_pickup_radius",
