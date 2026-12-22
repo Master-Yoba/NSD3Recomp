@@ -14,3 +14,12 @@
 @@ replace
                 sPowerAPI_CheckForOnHitProcs(*ptPower, *ptACDMainActor, tACDTarget, tPowerDamage.eKnockBack, tPayload.flProcScalar, flDamageDone, flHitPointDamage, &tPayload, NULL, tPowerDamage.bCriticalHit); { void D3ModCorruptOnHit(ActorCommonData &, ActorCommonData &, float, SNO); D3ModCorruptOnHit(*ptACDMainActor, tACDTarget, tPayload.flProcScalar, ptPower->snoPower); }
 @@ end
+
+# No critical hit caps (setting no_crit_caps, issue 562): the damage of a critical hit is held
+# to the cap again here, with the skill's own bonus added (src/mods/cheats.cpp, D3ModCritCap).
+@@ patch mod
+@@ find
+        float flActorCap = ptACDMainActor->AttributesGetFloat(ATTRIBUTE_CRIT_DAMAGE_CAP);
+@@ replace
+        float D3ModCritCap(const ActorCommonData &, float); float flActorCap = D3ModCritCap(*ptACDMainActor, ptACDMainActor->AttributesGetFloat(ATTRIBUTE_CRIT_DAMAGE_CAP));
+@@ end

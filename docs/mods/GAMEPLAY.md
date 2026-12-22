@@ -59,6 +59,14 @@ corruption and the developer keys.
   same four things as Jester God's Switch cheat (issue 171): the casting cooldown, both
   cooldowns that skill scripts set, and the recharge time of skills with charges.
   `src/mods/cheats.cpp` (`D3ModNoCooldown`).
+- **No critical hit caps** (setting `no_crit_caps`, on the Gameplay page; issue 562): the
+  game stops Critical Hit Chance and Critical Hit Damage at a cap, however much more the
+  hero's items, paragon points and skills add. With this on the chance goes up to 100%, where
+  every hit is critical, and the damage has no limit. It changes at once, on the character
+  sheet too, and covers heroes, followers and pets; monsters keep their caps. It only lifts
+  the totals: how high each item or paragon stat rolls is the game's. In a game with others
+  the host's setting counts for the hits. `src/mods/cheats.cpp` (`D3ModCritCap`), through
+  `X/Common/Powers/PowersCommon.cpp` and `X/Server/Powers/PowerAPI.cpp`.
 - **No paragon reset** (setting `no_paragon_reset`, on the Gameplay page): the game empties a
   paragon category (Core, Offense, Defense, Utility) when its points are over a stat's cap or
   the category's cap; with this on it keeps them. Like the Switch cheat "No paragon reset

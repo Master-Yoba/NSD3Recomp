@@ -31,6 +31,7 @@ pages set the same things.
 | Nephalem Glory without picking up its globes | Nephalem Glory always on | [Gameplay](mods/GAMEPLAY.md) |
 | The Templar, Scoundrel and Enchantress out together | All followers at once | [Gameplay](mods/GAMEPLAY.md) |
 | God mode, one-hit kills, no resource cost, faster levels, no experience | Hero takes no damage / One-hit kills / Unlimited resource / Experience | [Gameplay](mods/GAMEPLAY.md) |
+| Critical Hit Chance and Damage past the game's caps | No critical hit caps | [Gameplay](mods/GAMEPLAY.md) |
 | Run faster, see further | Run speed / Camera distance | [Gameplay](mods/GAMEPLAY.md) |
 | Level 70, paragon, gold, any item, Kanai's Cube | the Cheats page | pause menu > [Designer Menu](mods/DESIGNER-MENU.md) (F8) |
 | Your own rules: gold per kill, kill streaks, regeneration, anything you can write in Lua | Lua scripts | [Scripts](mods/SCRIPTS.md) |

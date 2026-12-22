@@ -63,3 +63,20 @@ PowerTemplate PowerGetTemplate(AutoPowerDefinitionR pdefPower, ACDID idACDOwner)
     if (D3ModWrathNoInterrupt(snoPower))
         return SECONDARY_ANIMATION_POWER;
 @@ end
+
+# No critical hit caps (setting no_crit_caps, issue 562): Critical Hit Chance and Critical Hit
+# Damage are no longer held to the hero's caps (src/mods/cheats.cpp, D3ModCritCap), for the
+# hits and the character sheet. The chance is still held to 100% below.
+@@ patch mod
+@@ find
+        flCritChance = Math::Min(ptACDAttacker->AttributesGetFloat(FastAttribKey(ATTRIBUTE_CRIT_PERCENT_CAP)), flCritChance);
+@@ replace
+        { float D3ModCritCap(const ActorCommonData &, float); flCritChance = Math::Min(D3ModCritCap(*ptACDAttacker, ptACDAttacker->AttributesGetFloat(FastAttribKey(ATTRIBUTE_CRIT_PERCENT_CAP))), flCritChance); }
+@@ end
+
+@@ patch mod
+@@ find
+    float flCap = ptACDAttacker->AttributesGetFloat(FastAttribKey(ATTRIBUTE_CRIT_DAMAGE_CAP));
+@@ replace
+    float D3ModCritCap(const ActorCommonData &, float); float flCap = D3ModCritCap(*ptACDAttacker, ptACDAttacker->AttributesGetFloat(FastAttribKey(ATTRIBUTE_CRIT_DAMAGE_CAP)));
+@@ end
