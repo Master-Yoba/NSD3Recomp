@@ -1274,6 +1274,11 @@ list(APPEND D3_DECOMP_SOURCES "${PROJECT_SOURCE_DIR}/src/mods/followers.cpp")
 # Kind: mod.
 list(APPEND D3_DECOMP_SOURCES "${PROJECT_SOURCE_DIR}/src/mods/classless.cpp")
 
+# AI heroes (always built; setting ai_heroes, Mods: Experimental; issue #552). Its patches are in
+# patches/ (InputNX64.cpp, CPlayerInput.cpp, LocalPlayerClamping.cpp).
+# Kind: mod.
+list(APPEND D3_DECOMP_SOURCES "${PROJECT_SOURCE_DIR}/src/mods/ai_heroes.cpp")
+
 # Uncapped blood shards (setting uncapped_blood_shards; issue #357): blood shards have no cap,
 # like gold and crafting materials. The game's cap (500 + 10 per solo Greater Rift level, the
 # item's stack size) comes from ItemGetMaxStackSize, which every pickup, reward, loot stack and
