@@ -209,8 +209,9 @@ corruption and the developer keys.
   hero with none in the backpack or stash pays with a Horadric Cache from bounties instead.
   A Challenge Rift Cache is still used first. Any act's cache works, and the one from the
   lowest difficulty you have goes first; the altar shows which. It changes at once. In a game
-  with others the host needs it on too. `src/mods/cheats.cpp` (`D3ModAltarCache`), through
-  `X/Common/sub_71004b72d0.cpp`.
+  with others, you and the host both need it on: the game's own server doesn't refuse a seal
+  that isn't paid for, so with the host's off the seal opens and no cache is taken.
+  `src/mods/cheats.cpp` (`D3ModAltarCache`), through `X/Common/sub_71004b72d0.cpp`.
 
 ## Challenge Rifts
 
