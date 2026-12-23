@@ -1442,7 +1442,7 @@ bool D3ModCraftLevel70(ItemSpecifierData & tSpecificItem, GBID & gbidBase)
     gbidBase = gbidBest;
     for (int32 i = 0; i < tSpecificItem.nNumAffixes; i++)
     {
-        if (GBIDExists(tSpecificItem.gbidAffixes[i], GB_AFFIXES))
+        if (GBIDExists(tSpecificItem.gbidAffixes[i], (GameBalanceType)8 /* GB_AFFIXES */))
         {
             tSpecificItem.gbidAffixes[i] = sGetUprankedAffix(tSpecificItem.gbidAffixes[i], LEVEL);
         }
