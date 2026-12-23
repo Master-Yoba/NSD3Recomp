@@ -98,13 +98,21 @@ An item on the ground is asked, in this order (issue 404):
                                         # Sword, Helm, Boots...); a type's children count
     sockets = 0                         # sockets, compared like level
 
+    Keep Crusader gear for my AI hero
+    hero = crusader                     # who picks it up (below)
+    quality = legendary, set
+
     Salvage Switched off for now
     off                                 # a block that is off is skipped
     quality = rare
     ```
 
     `ancient` takes `no`, `yes` (ancient but not primal), `primal` (both), `only` (ancient or
-    primal only) or `only primal`. In a Salvage block, with no `quality` line legendary and set items
+    primal only) or `only primal`. `hero` is about who picks the item up: a class (`barbarian`,
+    `crusader`, `demon hunter`, `monk`, `necromancer`, `witch doctor`, `wizard`), `me` (anybody but
+    an [AI hero](EXPERIMENTAL.md)), `ai` (any AI hero) or `ai 1` to `ai 3`; one of the listed is
+    enough. Without it a block is for everybody. `class = mine` and `other` look at the class of the
+    hero who picks it up. In a Salvage block, with no `quality` line legendary and set items
     don't match, and with no `ancient` line ancient and primal items don't match, so they are never
     salvaged by accident. A Keep block matches every quality and ancient rank unless it says
     otherwise. `item` takes the names shown in the game (Oculus Ring) or the item's names in

@@ -51,3 +51,19 @@
 @@ replace
     ePickupResponse = SACDInventoryPickup(idPickee, tACDGizmo.id, EFFECT_PLAY_PICKUP_SOUND, TRUE, FALSE, NULL, FALSE, FALSE, FALSE, TRUE); if (ePickupResponse == PICKUP_RESPONSE_NO_SUITABLE_SLOT_FOUND && tACDGizmo.GetLocationType() == AL_WORLD) { bool D3ModAutoSalvageGround(ACDID, ACDID); if (D3ModAutoSalvageGround(idPickee, tACDGizmo.id)) return; }
 @@ end
+
+# AI heroes (issue 552): in local co-op an item goes to the player it is reserved for, whoever
+# picks it up, and a seasonal hero's dropped item stays reserved for that hero. Something dropped
+# for or by an AI hero goes to the hero who picks it up, so that gear can be handed over
+# (src/mods/salvage.cpp).
+@@ patch mod
+@@ find
+    if(ptPlayerOwner && (ptPlayerOperator->idGameConnection == ptPlayerOwner->idGameConnection))
+@@ replace
+    bool D3ModAiHeroHandOver(const ActorCommonData &, const Player *, const Player *);
+    if(D3ModAiHeroHandOver(tACDGizmo, ptPlayerOwner, ptPlayerOperator))
+    {
+        return tACDOperator.id;
+    }
+    if(ptPlayerOwner && (ptPlayerOperator->idGameConnection == ptPlayerOwner->idGameConnection))
+@@ end

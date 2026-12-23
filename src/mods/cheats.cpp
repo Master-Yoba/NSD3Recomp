@@ -1474,6 +1474,7 @@ void D3ModFollowersUpdate();   // src/mods/followers.cpp
 void D3ModClasslessUpdate();   // src/mods/classless.cpp
 
 void D3ModAutoSalvageUpdate();  // src/mods/salvage.cpp
+void D3ModAiHeroesServerUpdate();  // src/mods/ai_heroes.cpp
 void D3ModScriptsUpdate();      // src/mods/scripts.cpp
 void D3ModStatsUpdate();        // src/mods/stats.cpp
 
@@ -1494,6 +1495,7 @@ bool D3ModCheatsRunNow(const char * szLine)
 void D3ModCheatsUpdate()
 {
     D3ModAutoSalvageUpdate();
+    D3ModAiHeroesServerUpdate();
     D3ModCheatCodesUpdate();
     D3ModUnlocksUpdate();
     D3ModFollowersUpdate();

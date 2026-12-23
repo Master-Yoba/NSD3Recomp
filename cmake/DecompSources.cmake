@@ -1274,6 +1274,11 @@ list(APPEND D3_DECOMP_SOURCES "${PROJECT_SOURCE_DIR}/src/mods/followers.cpp")
 # Kind: mod.
 list(APPEND D3_DECOMP_SOURCES "${PROJECT_SOURCE_DIR}/src/mods/classless.cpp")
 
+# AI heroes (always built; setting ai_heroes, Mods: Experimental; issue #552). Its patches are in
+# patches/ (InputNX64.cpp, CPlayerInput.cpp, LocalPlayerClamping.cpp).
+# Kind: mod.
+list(APPEND D3_DECOMP_SOURCES "${PROJECT_SOURCE_DIR}/src/mods/ai_heroes.cpp")
+
 # Uncapped blood shards (setting uncapped_blood_shards; issue #357): blood shards have no cap,
 # like gold and crafting materials. The game's cap (500 + 10 per solo Greater Rift level, the
 # item's stack size) comes from ItemGetMaxStackSize, which every pickup, reward, loot stack and
@@ -1699,7 +1704,8 @@ d3_patch_source("${_ui}/UIConsoleStartupFlow.cpp"
 # AnySlot: armour and jewellery in any armour or jewellery slot (not the hands).
 # NoUniqueEquip: wear more than one of a unique-equipped legendary, such as two of a ring.
 # AutoPickup: walking over legendary and set items picks them up, like gold; AutoPickupAll: any
-# item. Items the hero drops are marked so they stay on the ground.
+# item. Items the hero drops are marked so they stay on the ground, and while there are AI heroes
+# (issue 552) all of them are, so that those know what somebody dropped.
 # Kind: port.
 d3_patch_source("X/Common/ActorInventory.cpp"
     --replace "    if (!ItemIsAllowedInSlot(tInvLoc.eSlot, pItemTypeDef))"
@@ -1711,7 +1717,7 @@ d3_patch_source("X/Common/ActorInventory.cpp"
     --replace "                (gbidLinkedPowerOutter != GBID_NONE || gbidLinkedPowerInner != GBID_NONE))"
               "                !${_qol_NoUniqueEquip} && (gbidLinkedPowerOutter != GBID_NONE || gbidLinkedPowerInner != GBID_NONE))"
     --replace "        if (ItemIsAutoPickup(tACDItem))"
-              "        if (ItemIsAutoPickup(tACDItem) || ${_qol_AutoPickupAll} || (${_qol_AutoPickup} && (ItemIsLegendary(tACDItem.hGB.gbid) || ItemIsSetItem(tACDItem.hGB.gbid))) || [&]() { bool D3ModLootAutoPickup(const ActorCommonData &, const ActorCommonData &)$<SEMICOLON> return D3ModLootAutoPickup(tACDWantingToDrop, tACDItem)$<SEMICOLON> }())")
+              "        if (ItemIsAutoPickup(tACDItem) || ${_qol_AutoPickupAll} || (${_qol_AutoPickup} && (ItemIsLegendary(tACDItem.hGB.gbid) || ItemIsSetItem(tACDItem.hGB.gbid))) || [&]() { bool D3ModLootAutoPickup(const ActorCommonData &, const ActorCommonData &)$<SEMICOLON> return D3ModLootAutoPickup(tACDWantingToDrop, tACDItem)$<SEMICOLON> }() || []() { bool D3ModAiHeroesDropMark()$<SEMICOLON> return D3ModAiHeroesDropMark()$<SEMICOLON> }())")
 # Kind: port.
 d3_patch_source("${_ui}/UIConsoleInventoryFilters.cpp"
     --replace "    if (!ACDInventoryItemAllowedInThisSlotType(ptACDItem->hGB.gbid, eSlot)) return FALSE$<SEMICOLON>"
@@ -1719,7 +1725,7 @@ d3_patch_source("${_ui}/UIConsoleInventoryFilters.cpp"
 # Kind: port.
 d3_patch_source("X/Common/ActorCommonData.cpp"
     --replace "            ItemIsAutoPickup(*ptACDItem) &&"
-              "            (ItemIsAutoPickup(*ptACDItem) || (!ptACDItem->AttributesGetInt(ATTRIBUTE_NO_AUTO_PICKUP) && (${_qol_AutoPickupAll} || (${_qol_AutoPickup} && (ItemIsLegendary(ptACDItem->hGB.gbid) || ItemIsSetItem(ptACDItem->hGB.gbid))) || [&]() { bool D3ModLootAutoPickup(const ActorCommonData &, const ActorCommonData &)$<SEMICOLON> return !IsPet() && D3ModLootAutoPickup(*this, *ptACDItem)$<SEMICOLON> }()))) &&"
+              "            (ItemIsAutoPickup(*ptACDItem) || (!ptACDItem->AttributesGetInt(ATTRIBUTE_NO_AUTO_PICKUP) && ![&]() { bool D3ModAiHeroLeaves(const ActorCommonData &, const ActorCommonData &)$<SEMICOLON> return D3ModAiHeroLeaves(*this, *ptACDItem)$<SEMICOLON> }() && (${_qol_AutoPickupAll} || (${_qol_AutoPickup} && (ItemIsLegendary(ptACDItem->hGB.gbid) || ItemIsSetItem(ptACDItem->hGB.gbid))) || [&]() { bool D3ModLootAutoPickup(const ActorCommonData &, const ActorCommonData &)$<SEMICOLON> return !IsPet() && D3ModLootAutoPickup(*this, *ptACDItem)$<SEMICOLON> }()))) &&"
     # AutoPickupAll: standing on common items with a full bag says nothing; legendary, set and
     # the game's own auto-pickup items (gold, globes) still say the bag is full.
     --replace "                if (eResponse != PICKUP_RESPONSE_OK && eResponse != PICKUP_RESPONSE_OWNED_BY_OTHER)"

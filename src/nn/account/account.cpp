@@ -402,7 +402,10 @@ Result ShowUserSelector(Uid * out, const UserSelectionSettings & settings)
         taken++;
     }
     const char * mode = d3_mod_str("coop_saves");
-    const bool guest = mode && strcasecmp(mode, "guest") == 0;
+    // An AI hero always keeps its heroes (src/mods/ai_heroes.cpp).
+    char key[80];
+    const bool ai = player > 0 && d3_input_player_key(player, key, sizeof key) && strncmp(key, "ai:", 3) == 0;
+    const bool guest = mode && strcasecmp(mode, "guest") == 0 && !ai;
     int n = 0;
     if (!guest || taken == 0)
     {
