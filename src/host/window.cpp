@@ -1347,8 +1347,11 @@ void FollowRumble()
         }
 #if SDL_VERSION_ATLEAST(2, 0, 9)
         const int failed = SDL_GameControllerRumble(c, static_cast<Uint16>(want & 0xffff), static_cast<Uint16>(want >> 16), want ? 2500 : 0);
-        if ((want == 0) != (s_sent[p] == 0))
+        // At most every 5 seconds: with skill_rumble on, rumbles come with every hit.
+        static Uint32 s_loggedAt[kPlayers];
+        if ((want == 0) != (s_sent[p] == 0) && (s_loggedAt[p] == 0 || now - s_loggedAt[p] >= 5000))
         {
+            s_loggedAt[p] = now;
             fprintf(stderr, "rumble: player %d %s %u/%u%s\n", p + 1, want ? "on" : "off", want & 0xffff, want >> 16,
                 failed ? " (controller can't rumble)" : "");
         }

@@ -1,0 +1,22 @@
+# Patches to the decomp's src/X/Client/Vibration.cpp (docs/PATCHES.md).
+
+# Rumble for every skill (setting skill_rumble, issue 530; src/mods/skill_rumble.inc): the
+# mod's pulse and the game's own rumble meet here, and the stronger is sent. It comes after the
+# game's own 2-second limit, which therefore still counts only the game's rumble.
+@@ patch mod
+@@ find
+BOOL SetMotorSpeed(float flSpeed, int32 nControllerIndex, BOOL bForceSet);
+@@ replace
+BOOL SetMotorSpeed(float flSpeed, int32 nControllerIndex, BOOL bForceSet); static float sD3ModSkillRumble(int32 nController, float flGame);
+@@ end
+
+@@ patch mod
+@@ find
+        SetMotorSpeed(sgtVibrationGlobals.flControllerMagnitude[i], i, FALSE);
+@@ replace
+        SetMotorSpeed(sD3ModSkillRumble(i, sgtVibrationGlobals.flControllerMagnitude[i]), i, FALSE);
+@@ end
+
+@@ append mod
+#include "@PROJECT_SOURCE_DIR@/src/mods/skill_rumble.inc"
+@@ end
