@@ -66,6 +66,7 @@
 #include "X/Server/Powers/PowerHelper.h"
 #include <cerrno>
 #include <cfloat>
+#include <climits>
 #include <cmath>
 #include "X/Common/Definitions/GameBalanceDefinition.h"
 #include "X/Common/Items.h"
@@ -1283,6 +1284,7 @@ CachedSwitch gNoCooldown{"no_cooldown", "no_cooldown"};
 CachedSwitch gNoParagonReset{"no_paragon_reset", "no_paragon_reset"};
 CachedSwitch gHugePickupRadius{"huge_pickup_radius", "huge_pickup_radius"};
 CachedSwitch gNoCritCaps{"no_crit_caps", nullptr};  // no Switch cheat code for it
+CachedSwitch gAltarBountyCache{"altar_bounty_cache", nullptr};
 }  // namespace
 
 // No cooldown (setting no_cooldown, issue 171): heroes' skills, and the passives and item
@@ -1306,6 +1308,72 @@ bool D3ModNoCooldown(const ActorCommonData & tACD)
 float D3ModCritCap(const ActorCommonData & tACD, float flCap)
 {
     return gNoCritCaps.On() && tACD.IsPlayerTeam() ? FLT_MAX : flCap;
+}
+
+// Bounty caches at the Altar of Rites (setting altar_bounty_cache, issue 551): one seal costs
+// a Challenge Rift Cache, which comes once a week and only from Challenge Rifts. With this on,
+// a hero who has none in the backpack or stash pays with a Horadric Cache instead, the one
+// from the lowest difficulty they have. Patched into sub_71004b7340 (X/Common/
+// sub_71004b72d0.cpp), which works out a seal's costs for the altar's screen and for the
+// server that takes them, so the screen shows the cache that will be used.
+namespace {
+struct FoundCache
+{
+    int nRank = INT_MAX;
+    GBID gbid = INVALID_GBID;
+    uint64 nCount = 0;
+};
+
+void FindBountyCache(ACDID idACDItem, InventorySlotType, void * pUserData)
+{
+    // Every Horadric Cache, ranked by difficulty and then act.
+    static const std::map<GBID, int> s_ranks = [] {
+        std::map<GBID, int> ranks;
+        for (int nHandicap = 0; nHandicap <= 16; nHandicap++)
+        {
+            for (int nAct = 1; nAct <= 5; nAct++)
+            {
+                ranks.emplace(StringToGBID(CacheName(nAct, nHandicap).c_str()), nHandicap * 5 + nAct);
+            }
+        }
+        return ranks;
+    }();
+    const ActorCommonData * ptACDItem = ACDTryToGet(idACDItem);
+    if (!ptACDItem || ItemIsUnidentified(*ptACDItem))
+    {
+        return;
+    }
+    const auto it = s_ranks.find(ptACDItem->GetGBHandle().gbid);
+    FoundCache & found = *static_cast<FoundCache *>(pUserData);
+    if (it == s_ranks.end() || it->second > found.nRank)
+    {
+        return;
+    }
+    if (it->second < found.nRank)
+    {
+        found.nRank = it->second;
+        found.gbid = it->first;
+        found.nCount = 0;
+    }
+    found.nCount += std::max<uint64>(ptACDItem->GetStackCount(), 1);
+}
+}  // namespace
+
+void D3ModAltarCache(const ActorCommonData & tACD, Unk4b8080 & tCost)
+{
+    static const GBID s_gbidChallengeCache = StringToGBID("ChallengeRiftRewardBag");
+    if (tCost.unk_00 != 1 || tCost.unk_08 != s_gbidChallengeCache || tCost.unk_38 != 0 || !gAltarBountyCache.On())
+    {
+        return;
+    }
+    FoundCache found;
+    ACDInventoryIterateItems(tACD, SLOT_PLAYER_BACKPACK, 0, FindBountyCache, &found);
+    ACDInventoryIterateItems(tACD, SLOT_PLAYER_SHARED_STASH, 0, FindBountyCache, &found);
+    if (found.nCount)
+    {
+        tCost.unk_08 = found.gbid;
+        tCost.unk_38 = found.nCount;
+    }
 }
 
 // Wrath without stopping (setting wrath_no_interrupt, issue 313): Wrath of the Berserker is

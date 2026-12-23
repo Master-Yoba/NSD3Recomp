@@ -204,6 +204,15 @@ corruption and the developer keys.
     a season's unlocks drop anywhere.
   - `KadalaLegendaries`: every Kadala purchase is a legendary or set item.
 
+- **Bounty caches at the Altar of Rites** (setting `altar_bounty_cache`, on the Gameplay
+  page; issue 551): one of the altar's seals costs a Challenge Rift Cache. With this on, a
+  hero with none in the backpack or stash pays with a Horadric Cache from bounties instead.
+  A Challenge Rift Cache is still used first. Any act's cache works, and the one from the
+  lowest difficulty you have goes first; the altar shows which. It changes at once. In a game
+  with others, you and the host both need it on: the game's own server doesn't refuse a seal
+  that isn't paid for, so with the host's off the seal opens and no cache is taken.
+  `src/mods/cheats.cpp` (`D3ModAltarCache`), through `X/Common/sub_71004b72d0.cpp`.
+
 ## Challenge Rifts
 
 - `-DD3_MOD_CHALLENGE=rotate`: Challenge Rifts offline. On the Switch the game
