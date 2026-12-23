@@ -198,6 +198,15 @@ corruption and the developer keys.
   set item that. Only level-70 items can be ancient, as in the game.
 - `-DD3_MOD_ITEM_LEVEL=70`: world drops (monsters, chests and so on) roll as if the area
   were this level, 1 to 70. Kadala, crafting and the Cube keep their own levels.
+- **Crafted items at level 70** (setting `craft_level_70`, on the Gameplay page; issue 494):
+  weapons, armor and jewelry made by the Blacksmith and the Jeweler are level 70 whatever
+  level the plan is for. Legendary and set items keep their name, look and powers and get
+  level 70 stats, and can then be ancient, following the **Ancient items** setting above.
+  Other items become the best plain item of their type. The cost stays the plan's, and the
+  recipe list shows the level 70 item. Items you made earlier don't change, and the ones made
+  with this on stay level 70 when it is turned off. They need a level 70 hero to wear. In a
+  game with others the host's setting counts. Off by default. `src/mods/cheats.cpp`
+  (`D3ModCraftLevel70`), through `X/Server/Crafting/SItemCrafting.cpp`.
 - `-DD3_MOD_LOOT=NoTormentGate`: looser drop rules, comma-separated:
   - `NoTormentGate`: items marked Torment-only drop on every difficulty.
   - `NoRestrictions`: items kept for later acts, for rifts, for hardcore heroes or for

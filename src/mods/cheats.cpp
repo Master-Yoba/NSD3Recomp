@@ -69,6 +69,7 @@
 #include <climits>
 #include <cmath>
 #include "X/Common/Definitions/GameBalanceDefinition.h"
+#include "X/Common/Definitions/TreasureClassDefinition.h"
 #include "X/Common/Items.h"
 #include "X/Common/Player.h"
 #include "X/Common/Crafting/ItemCrafting.h"
@@ -132,6 +133,9 @@ BOOL ItemCanExtractLegendaryPower(GBID gbidItem);           // X/Common/Items.cp
 LegendaryPowerSlotType ItemGetLegendaryPowerSlot(GBID gbidItem);  // X/Common/Items.cpp
 int32 ItemGetMaxNumberOfSocketsFromGBID(const GBID & gbidItem);    // X/Common/Items.cpp
 BOOL ItemIsJewel(GBID gbidItem);                             // X/Common/Items.cpp
+BOOL ItemIsEquippableByPlayerOrHireling(GBID gbidItem);      // X/Common/Items.cpp
+GBID ItemsChooseLevelAppropriateItemFromBaseItem(GBID gbidBaseItem, int32 nLevel);  // X/Common/Items.cpp
+GBID sGetUprankedAffix(GBID gbidCurr, int32 nUpscaledLevel);  // X/Common/Items.cpp
 CRefString PowerGetRuneName(SNO snoPower, RuneType eRuneType);  // X/Common/Powers/PowersCommon.cpp
 ACDID SItemPlayerReplace(ActorCommonData & tACDOldItem, D3::Items::Generator & tNewItemGenerator, Player & tPlayer, BOOL bResocketGems);  // X/Server/SItems.cpp
 
@@ -1285,6 +1289,7 @@ CachedSwitch gNoParagonReset{"no_paragon_reset", "no_paragon_reset"};
 CachedSwitch gHugePickupRadius{"huge_pickup_radius", "huge_pickup_radius"};
 CachedSwitch gNoCritCaps{"no_crit_caps", nullptr};  // no Switch cheat code for it
 CachedSwitch gAltarBountyCache{"altar_bounty_cache", nullptr};
+CachedSwitch gCraftLevel70{"craft_level_70", nullptr};
 }  // namespace
 
 // No cooldown (setting no_cooldown, issue 171): heroes' skills, and the passives and item
@@ -1374,6 +1379,75 @@ void D3ModAltarCache(const ActorCommonData & tACD, Unk4b8080 & tCost)
         tCost.unk_08 = found.gbid;
         tCost.unk_38 = found.nCount;
     }
+}
+
+// Crafted items at level 70 (setting craft_level_70, issue 494): a recipe makes its item at the
+// level it is written for, so most plans give gear a level 70 hero can't use, and such a
+// legendary never rolls ancient. This turns the item a recipe makes into a level 70 one, the
+// way the game's own level 70 drops are made:
+//   a legendary or set item keeps its identity, takes level 70 as its legendary item level and
+//   gets the stats of its type's best plain item (gbidBase, for the item's generator);
+//   any other weapon, armor or jewelry becomes its type's best plain item.
+// Returns whether the item is a legendary to make at level 70. Gems, potions and the like, and
+// items that are level 70 already, are left alone. The server asks when an artisan crafts
+// (X/Server/Crafting/SItemCrafting.cpp, patched) and the client for the items its recipe list
+// shows (X/Client/UserInterface/Interface/UICraftingCommon.cpp, patched), so both threads call.
+thread_local bool gbD3ModArtisanCrafting = false;  // set while an artisan crafts (SItemCrafting.cpp, patched)
+
+bool D3ModCraftLevel70(ItemSpecifierData & tSpecificItem, GBID & gbidBase)
+{
+    static const int32 LEVEL = 70;
+    gbidBase = GBID_NONE;
+    const GBID gbidItem = tSpecificItem.gbidItem;
+    if (!gCraftLevel70.On() || !ItemIsEquippableByPlayerOrHireling(gbidItem))
+    {
+        return false;
+    }
+    const bool bLegendary = ItemIsLegendary(gbidItem);
+    GBID gbidPlain = gbidItem;
+    {
+        ScopedItemDefinitionLockR pdefItem(gbidItem);
+        if (pdefItem == NULL || (pdefItem->nCrafterRequiredLevel > 0 ? pdefItem->nCrafterRequiredLevel : pdefItem->nItemLevel) >= LEVEL)
+        {
+            return false;
+        }
+        if (bLegendary && pdefItem->gbidBaseItem != GBID_NONE)
+        {
+            gbidPlain = pdefItem->gbidBaseItem;
+        }
+    }
+
+    // The search goes through every item in the game, and the recipe list asks for each recipe.
+    static std::mutex s_mutex;
+    static std::map<GBID, GBID> s_mapBest;
+    GBID gbidBest;
+    {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        auto it = s_mapBest.find(gbidPlain);
+        if (it == s_mapBest.end())
+        {
+            it = s_mapBest.emplace(gbidPlain, ItemsChooseLevelAppropriateItemFromBaseItem(gbidPlain, LEVEL)).first;
+        }
+        gbidBest = it->second;
+    }
+    if (!GBIDExists(gbidBest, GB_ITEMS))
+    {
+        return false;
+    }
+    if (!bLegendary)
+    {
+        tSpecificItem.gbidItem = gbidBest;
+        return false;
+    }
+    gbidBase = gbidBest;
+    for (int32 i = 0; i < tSpecificItem.nNumAffixes; i++)
+    {
+        if (GBIDExists(tSpecificItem.gbidAffixes[i], (GameBalanceType)8 /* GB_AFFIXES */))
+        {
+            tSpecificItem.gbidAffixes[i] = sGetUprankedAffix(tSpecificItem.gbidAffixes[i], LEVEL);
+        }
+    }
+    return true;
 }
 
 // Wrath without stopping (setting wrath_no_interrupt, issue 313): Wrath of the Berserker is

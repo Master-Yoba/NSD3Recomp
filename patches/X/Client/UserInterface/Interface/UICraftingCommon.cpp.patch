@@ -1,0 +1,24 @@
+# Patches to the decomp's src/X/Client/UserInterface/Interface/UICraftingCommon.cpp (docs/PATCHES.md).
+
+# Crafted items at level 70 (setting craft_level_70, issue 494): the recipe list shows the
+# level 70 item the artisan will make (src/mods/cheats.cpp, D3ModCraftLevel70).
+@@ patch mod
+@@ find
+namespace UICrafting {
+@@ replace
+bool D3ModCraftLevel70(ItemSpecifierData &, GBID &); namespace UICrafting {
+@@ end
+
+@@ patch mod
+@@ find
+    ItemSpecifierData tSpecificItem = pdefRecipe->tSpecificItem;
+@@ replace
+    ItemSpecifierData tSpecificItem = pdefRecipe->tSpecificItem; GBID gbidD3Base = GBID_NONE; const bool bD3Level70 = D3ModCraftLevel70(tSpecificItem, gbidD3Base);
+@@ end
+
+@@ patch mod
+@@ find
+    return CItemGenerate(ann, tItem, NULL);
+@@ replace
+    if (bD3Level70) { tItem.set_legendary_item_level(70); tItem.set_legendary_base_item_gbid(gbidD3Base); } return CItemGenerate(ann, tItem, NULL);
+@@ end

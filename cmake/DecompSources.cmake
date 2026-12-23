@@ -1799,6 +1799,9 @@ d3_patch_source("X/Server/Loot/Loot.cpp"
               "            if (${_item_level} <= 0 && tLootee.tLooteeParams.nLevel >= 61 && tLootee.tLooteeParams.nLevel <= 63)"
     --replace "        if (tLooteeParams.nLevel >= 61 && tLooteeParams.nLevel <= 63)"
               "        if (${_item_level} <= 0 && tLooteeParams.nLevel >= 61 && tLooteeParams.nLevel <= 63)"
+    # Crafted items at level 70 (below): the affixes roll at the crafted legendary's level too.
+    --replace "        tSpecifier.nAffixLevel = sItemGetCraftedLevel(hGBItem)$<SEMICOLON>"
+              "        tSpecifier.nAffixLevel = tSpecifier.nLegendaryItemLevel > 0 ? tSpecifier.nLegendaryItemLevel : sItemGetCraftedLevel(hGBItem)$<SEMICOLON>"
     # Loot rules.
     --replace "    if (!bDisableTormentCheck && (tItem.dwFlags & (1 << ITEM_TORMENT_ONLY_BIT)))"
               "    if (!d3_mod_has(\"loot\", \"NoTormentGate\") && !bDisableTormentCheck && (tItem.dwFlags & (1 << ITEM_TORMENT_ONLY_BIT)))"
@@ -1820,6 +1823,42 @@ d3_patch_source("X/Server/Loot/Loot.cpp"
     --replace "    BOOL fResult = LootGetLootSpecifiers(tLootee, idACDLooter, arLootSpecifiersToSpawn, NULL, bIgnoreQuestItems, nLocalEligiblePlayers, ptSharedLoot)$<SEMICOLON>"
               "    BOOL fResult = LootGetLootSpecifiers(tLootee, idACDLooter, arLootSpecifiersToSpawn, NULL, bIgnoreQuestItems, nLocalEligiblePlayers, ptSharedLoot)$<SEMICOLON> if (fResult) { void D3ModHolidayGifts(const LooteeInfo &, const ActorCommonData &, const ACDID, LootSpecifierArray &, int32)$<SEMICOLON> D3ModHolidayGifts(tLootee, tACDLootee, idACDLooter, arLootSpecifiersToSpawn, nLocalEligiblePlayers)$<SEMICOLON> }"
     --append "#include \"${PROJECT_SOURCE_DIR}/src/mods/holiday_gifts.inc\"")
+
+# Crafted items at level 70 (setting craft_level_70, issue 494): items the Blacksmith and the
+# Jeweler make are level 70 (src/mods/cheats.cpp, D3ModCraftLevel70). Only for an artisan's
+# crafting: quests can hand out a recipe's item through the same function, and those stay as
+# they are. The level then opens LootRollForAncientLegendary, with the ancients setting above.
+# Kind: mod.
+d3_patch_source_lines("X/Server/Crafting/SItemCrafting.cpp"
+    [=[namespace ItemCrafting_BackEnd {
+ACDID CraftItem(]=]
+    [=[extern thread_local bool gbD3ModArtisanCrafting; bool D3ModCraftLevel70(ItemSpecifierData &, GBID &); namespace ItemCrafting_BackEnd {
+ACDID CraftItem(]=])
+# Kind: mod.
+d3_patch_source_lines("X/Server/Crafting/SItemCrafting.cpp"
+    [=[    ACDID idACDItem = SItemCrafting_GenerateItemFromRecipe(gbidRecipe, &tPlayer);]=]
+    [=[    gbD3ModArtisanCrafting = true; ACDID idACDItem = SItemCrafting_GenerateItemFromRecipe(gbidRecipe, &tPlayer); gbD3ModArtisanCrafting = false;]=])
+# Kind: mod.
+d3_patch_source_lines("X/Server/Crafting/SItemCrafting.cpp"
+    [=[    LootSpecifier tSpecifier;
+    if (!SItemCrafting_GenerateItemLootSpecifierFromRecipe(]=]
+    [=[    GBID gbidD3Base = GBID_NONE; LootSpecifier tSpecifier; if (gbD3ModArtisanCrafting && D3ModCraftLevel70(tSpecificItem, gbidD3Base)) tSpecifier.nLegendaryItemLevel = 70;
+    if (!SItemCrafting_GenerateItemLootSpecifierFromRecipe(]=])
+# Kind: mod.
+d3_patch_source_lines("X/Server/Crafting/SItemCrafting.cpp"
+    [=[    tLooteeParams.nLevel = pdefItem->nCrafterRequiredLevel ?]=]
+    [=[    tLooteeParams.nLevel = tSpecifier.nLegendaryItemLevel > 0 ? tSpecifier.nLegendaryItemLevel : pdefItem->nCrafterRequiredLevel ?]=])
+# Kind: mod.
+d3_patch_source_lines("X/Server/Crafting/SItemCrafting.cpp"
+    [=[    SItemCrafting_GenerateItemGeneratorFromRecipe(tGenerator, tSpecifier, tSpecificItem);]=]
+    [=[    SItemCrafting_GenerateItemGeneratorFromRecipe(tGenerator, tSpecifier, tSpecificItem); if (gbidD3Base != GBID_NONE) tGenerator.set_legendary_base_item_gbid(gbidD3Base);]=])
+# The game leaves a crafted item's legendary level out when it saves the item or sends it to
+# the client, as its own crafted items have none. Whatever the setting, keep it for the ones
+# this mod made (only they also have a base item), or they would drop to the recipe's level.
+# Kind: mod.
+d3_patch_source_lines("X/Common/Items.cpp"
+    [=[    if (nLegendaryItemLevel != 0 && !ItemIsCrafted(tACDItem))]=]
+    [=[    if (nLegendaryItemLevel != 0 && (!ItemIsCrafted(tACDItem) || tACDItem.AttributesGetInt(ATTRIBUTE_ITEM_LEGENDARY_ITEM_BASE_ITEM) != GBID_NONE))]=])
 
 # Shared hooks: decomp files that more than one mod needs are patched once here, to
 # call src/mods/hooks.cpp, which calls each mod in D3_SHARED_HOOKS.
