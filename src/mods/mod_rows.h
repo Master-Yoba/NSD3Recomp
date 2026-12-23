@@ -546,6 +546,8 @@ static const char * const kD3ModGameplayRows[][3] = {
      "How level 70 legendary and set items roll ancient."},
     {"World drops roll at level", "set item_level 0=the area's|60|65|70",
      "World drops roll as if the area were this level."},
+    {"Crafted items at level 70", "on craft_level_70",
+     "The Blacksmith and Jeweler make every item at level 70, so legendary and set items can be ancient too."},
     {"Torment items on any difficulty", "item loot NoTormentGate",
      "Items marked Torment-only drop on every difficulty."},
     {"No drop restrictions", "item loot NoRestrictions",
