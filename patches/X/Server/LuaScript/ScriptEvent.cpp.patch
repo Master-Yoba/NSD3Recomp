@@ -9,3 +9,27 @@
 @@ replace
     { void D3ModVendorOnKill(ACDID, ACDID); D3ModVendorOnKill(idACDActor, ACDGetControllingActor(idACDKiller)); } { void D3ModScriptsOnKill(ACDID, ACDID); D3ModScriptsOnKill(idACDActor, ACDGetControllingActor(idACDKiller)); } { void D3ModStatsOnKill(ACDID, ACDID); D3ModStatsOnKill(idACDActor, ACDGetControllingActor(idACDKiller)); } ScriptEventDispatchEvent(EVENT_ACTOR_KILLED, &tEventDefParams, NULL, NULL, 0.0f, ACDID_INVALID);
 @@ end
+
+# Issue 543, a bug in the original: Pandemonium Fortress level 2's cursed chest runs another
+# event's conductor, so its quest never starts, succeeds or fails. As that conductor starts on
+# that chest only, its event names and the group it waits for are pointed at the chest's own
+# quest (src/mods/fortress_cursed_chest.inc explains it).
+@@ patch fix
+@@ find
+    ConductorPhase &tPhase = ptConductorDef->arPhases[nPhase];
+@@ replace
+    ConductorPhase &tPhase = ptConductorDef->arPhases[nPhase]; { void D3FixFortressCursedChestPhase(ConductorInstance &, int32); D3FixFortressCursedChestPhase(tConductor, nPhase); }
+@@ end
+
+@@ patch fix
+@@ find
+            ScriptEventListenerDefinitionID *arEventHandlers =
+                nPhase == 0 ? tConductor.arGlobalEventHandlers : tConductor.arPhaseEventHandlers;
+@@ replace
+            { void D3FixFortressCursedChestFilters(const ConductorInstance &, ScriptEventType, ScriptEventFilters &); D3FixFortressCursedChestFilters(tConductor, ptMessageMap->eEventType, tFilters); } ScriptEventListenerDefinitionID *arEventHandlers =
+                nPhase == 0 ? tConductor.arGlobalEventHandlers : tConductor.arPhaseEventHandlers;
+@@ end
+
+@@ append fix
+#include "@PROJECT_SOURCE_DIR@/src/mods/fortress_cursed_chest.inc"
+@@ end

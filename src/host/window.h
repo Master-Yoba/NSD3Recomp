@@ -72,6 +72,16 @@ int d3_input_last_keyboard(void);
 // SDL reports a serial number, else "model:<SDL GUID>", which pads of one model share. Empty
 // (returns 0) when that player has no game controller. Any thread.
 int d3_input_player_key(int player, char * out, int size);
+// 1 when a game controller is attached for player <player> (0-3). Any thread.
+int d3_input_has_controller(int player);
+
+// AI heroes (src/mods/ai_heroes.cpp). The players in <players> (a bit each) have a controller the
+// port plays, whether or not a real one is attached, and player <drive>'s is the person's own
+// (player one's then idles); 0 is the usual. Any thread.
+void d3_ai_players(unsigned players, int drive);
+// Holds the left stick at <x>, <y> and button <button> (D3_PAD_*, -1 none) on player <player>'s
+// controller. It lets go by itself 150 ms after the last call. Any thread.
+void d3_ai_pad(int player, int x, int y, int button);
 
 // While captured, d3_input_read gives an idle controller (connected, nothing held), so the
 // game ignores the pad, and d3_input_read_raw still gives the real state. The developer

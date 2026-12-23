@@ -271,6 +271,7 @@ struct Layout
     // A zone's only: monsters that take the place of some of the ordinary ones it borrows, as
     // (actor, percent of the ordinary groups). An Asset Studio monster, say (D3_SNO_DIR).
     std::vector<std::pair<std::string, float>> aMonsters;
+    int nBadLines = 0;       // that Parse could not read
 };
 
 typedef std::vector<uint8> Bytes;
@@ -283,6 +284,8 @@ std::map<uint64, std::string> gFiles;      // (group, number) -> path in the d3h
 std::map<uint32, SNO> gSource;             // one of our numbers -> the game's file it was made from
 Layout gLayout;
 bool gMine;                                // it is the player's own layout.txt
+std::string gMineText;                     // what that held when last read or written
+bool gLost;                                // it has things gLayout does not, which writing it would lose
 bool gReady;
 
 void SetSource(uint32 uSno, SNO snoSource)
@@ -508,6 +511,7 @@ bool Parse(std::istream & f, Layout & tLayout)
         }
         if (!bOk)
         {
+            tLayout.nBadLines++;
             fprintf(stderr, "hideout: cannot read the layout's line \"%s\"\n", sLine.c_str());
         }
     }
@@ -523,12 +527,11 @@ bool Save(SNOGroup snoGroup, uint32 uSno, const Bytes & aDefinition)
     }
     std::string sFile = std::string(SNOGroupGetName(snoGroup)) + "/" + std::to_string(uSno) + SNOGetGroupExtension(snoGroup);
     mkdir((Folder() + "/files/" + SNOGroupGetName(snoGroup)).c_str(), 0755);
-    std::ofstream f(Folder() + "/files/" + sFile, std::ios::binary | std::ios::trunc);
     uint32 aHeader[4] = {0xDEADBEEF, (uint32)ptInfo->tVersions.GetVersion(SIGMAPLATFORM_UNKNOWN), 0, 0};
-    f.write((const char *)aHeader, sizeof aHeader);
-    f.write((const char *)aDefinition.data(), (std::streamsize)aDefinition.size());
-    f.close();
-    if (!f)
+    std::string sBytes((const char *)aHeader, sizeof aHeader);
+    sBytes.append((const char *)aDefinition.data(), aDefinition.size());
+    // Replaced in one step: the game may read the old file while this one is written.
+    if (!D3HideoutSave::WriteText(Folder() + "/files/" + sFile, sBytes))
     {
         fprintf(stderr, "hideout: cannot write %s\n", sFile.c_str());
         return false;
@@ -1160,8 +1163,10 @@ void Register()
         std::ofstream f(Folder() + "/layout-default.txt", std::ios::trunc);
         f << kDefaultLayout;
     }
-    std::ifstream fMine(Folder() + "/layout.txt");
-    gMine = fMine && Parse(fMine, tLayout);
+    const bool bRead = D3HideoutSave::ReadText(Folder() + "/layout.txt", gMineText);
+    std::istringstream sMine(gMineText);
+    gMine = bRead && Parse(sMine, tLayout);  // not the part before an error
+    gLost = !gMine || tLayout.nBadLines;
     if (!gMine)
     {
         tLayout = Layout();
@@ -1378,6 +1383,7 @@ void Build()
         Scene & t = tLayout.aScenes[i];
         if (!ReadScene(t))
         {
+            gLost = true;
             tLayout.aScenes.erase(tLayout.aScenes.begin() + i);
             continue;
         }
@@ -4076,11 +4082,23 @@ void WriteLayout()
         WriteDraft();
         return;
     }
+    // A file with a mistake in it, or with tiles this game does not have, is still the player's work.
+    if (gLost && !D3HideoutSave::KeepCopy(Folder() + "/layout.txt", Folder() + "/layout-before.txt"))
+    {
+        Tell("Cannot keep a copy of layout.txt as it was: this change lasts until the game ends");
+        return;
+    }
+    gLost = false;
     std::stringstream sIn;
     if (gMine)
     {
-        std::ifstream f(Folder() + "/layout.txt");
-        sIn << f.rdbuf();
+        std::string sText;
+        if (!D3HideoutSave::ReadText(Folder() + "/layout.txt", sText) && errno != ENOENT)
+        {
+            Tell("Cannot read layout.txt: this change lasts until the game ends");
+            return;
+        }
+        sIn << (sText.empty() ? gMineText : sText);  // deleted since: its other lines are still needed
     }
     else
     {
@@ -4140,6 +4158,7 @@ void WriteLayout()
         return;
     }
     gMine = true;
+    gMineText = sOut;
 }
 
 void KeepPreview()

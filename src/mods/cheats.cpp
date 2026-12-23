@@ -65,6 +65,8 @@
 #include "X/Server/Powers/PowerAPI.h"
 #include "X/Server/Powers/PowerHelper.h"
 #include <cerrno>
+#include <cfloat>
+#include <climits>
 #include <cmath>
 #include "X/Common/Definitions/GameBalanceDefinition.h"
 #include "X/Common/Items.h"
@@ -1174,11 +1176,20 @@ unsigned long long D3ModRulesApply(unsigned long long uFlags)
 // Experience (setting xp_multiplier, "Experience" on the Gameplay page): every grant of
 // experience, from kills, quests, bounties and rifts alike, times the setting, so paragon
 // levels come that much faster. ExperienceGrantDirectly (X/Server/Experience.cpp, patched)
-// asks through this on the server's thread.
+// asks through this on the server's thread. None (0, issue 502) grants nothing: the game
+// then levels nobody, and no rested bonus is used up. The Cheats page's level rows still work.
 uint64 D3ModExperience(uint64 nExp)
 {
     const float flTimes = d3_mod_float("xp_multiplier", 1.0f);
-    if (gRawExperience || !(flTimes > 0.0f) || flTimes == 1.0f)
+    if (gRawExperience)
+    {
+        return nExp;
+    }
+    if (flTimes == 0.0f)
+    {
+        return 0;
+    }
+    if (!(flTimes > 0.0f) || flTimes == 1.0f)
     {
         return nExp;
     }
@@ -1266,12 +1277,14 @@ struct CachedSwitch
             bOn.store(d3_mod_on(szSetting) != 0, std::memory_order_relaxed);
             nGeneration.store(nNow, std::memory_order_relaxed);
         }
-        return bOn.load(std::memory_order_relaxed) || D3ModCheatCodeOn(szCheatEffect);
+        return bOn.load(std::memory_order_relaxed) || (szCheatEffect && D3ModCheatCodeOn(szCheatEffect));
     }
 };
 CachedSwitch gNoCooldown{"no_cooldown", "no_cooldown"};
 CachedSwitch gNoParagonReset{"no_paragon_reset", "no_paragon_reset"};
 CachedSwitch gHugePickupRadius{"huge_pickup_radius", "huge_pickup_radius"};
+CachedSwitch gNoCritCaps{"no_crit_caps", nullptr};  // no Switch cheat code for it
+CachedSwitch gAltarBountyCache{"altar_bounty_cache", nullptr};
 }  // namespace
 
 // No cooldown (setting no_cooldown, issue 171): heroes' skills, and the passives and item
@@ -1283,6 +1296,84 @@ CachedSwitch gHugePickupRadius{"huge_pickup_radius", "huge_pickup_radius"};
 bool D3ModNoCooldown(const ActorCommonData & tACD)
 {
     return gNoCooldown.On() && ACDIsPlayer(tACD.id);
+}
+
+// No critical hit caps (setting no_crit_caps, issue 562): the game stops Critical Hit Chance
+// and Critical Hit Damage at the caps in its hero and follower tables, copied to each actor's
+// Crit_Percent_Cap and Crit_Damage_Cap attributes. Every place that reads a cap asks through
+// this: PowerComputeCritChance and PowerComputeCritDamageScalar (X/Common/Powers/
+// PowersCommon.cpp, patched), for hits and the character sheet alike, and sApplyCrit
+// (X/Server/Powers/PowerAPI.cpp, patched). Heroes, their followers and pets lose the caps;
+// monsters keep theirs. The game still holds the chance to 100%, where every hit is critical.
+float D3ModCritCap(const ActorCommonData & tACD, float flCap)
+{
+    return gNoCritCaps.On() && tACD.IsPlayerTeam() ? FLT_MAX : flCap;
+}
+
+// Bounty caches at the Altar of Rites (setting altar_bounty_cache, issue 551): one seal costs
+// a Challenge Rift Cache, which comes once a week and only from Challenge Rifts. With this on,
+// a hero who has none in the backpack or stash pays with a Horadric Cache instead, the one
+// from the lowest difficulty they have. Patched into sub_71004b7340 (X/Common/
+// sub_71004b72d0.cpp), which works out a seal's costs for the altar's screen and for the
+// server that takes them, so the screen shows the cache that will be used.
+namespace {
+struct FoundCache
+{
+    int nRank = INT_MAX;
+    GBID gbid = INVALID_GBID;
+    uint64 nCount = 0;
+};
+
+void FindBountyCache(ACDID idACDItem, InventorySlotType, void * pUserData)
+{
+    // Every Horadric Cache, ranked by difficulty and then act.
+    static const std::map<GBID, int> s_ranks = [] {
+        std::map<GBID, int> ranks;
+        for (int nHandicap = 0; nHandicap <= 16; nHandicap++)
+        {
+            for (int nAct = 1; nAct <= 5; nAct++)
+            {
+                ranks.emplace(StringToGBID(CacheName(nAct, nHandicap).c_str()), nHandicap * 5 + nAct);
+            }
+        }
+        return ranks;
+    }();
+    const ActorCommonData * ptACDItem = ACDTryToGet(idACDItem);
+    if (!ptACDItem || ItemIsUnidentified(*ptACDItem))
+    {
+        return;
+    }
+    const auto it = s_ranks.find(ptACDItem->GetGBHandle().gbid);
+    FoundCache & found = *static_cast<FoundCache *>(pUserData);
+    if (it == s_ranks.end() || it->second > found.nRank)
+    {
+        return;
+    }
+    if (it->second < found.nRank)
+    {
+        found.nRank = it->second;
+        found.gbid = it->first;
+        found.nCount = 0;
+    }
+    found.nCount += std::max<uint64>(ptACDItem->GetStackCount(), 1);
+}
+}  // namespace
+
+void D3ModAltarCache(const ActorCommonData & tACD, Unk4b8080 & tCost)
+{
+    static const GBID s_gbidChallengeCache = StringToGBID("ChallengeRiftRewardBag");
+    if (tCost.unk_00 != 1 || tCost.unk_08 != s_gbidChallengeCache || tCost.unk_38 != 0 || !gAltarBountyCache.On())
+    {
+        return;
+    }
+    FoundCache found;
+    ACDInventoryIterateItems(tACD, SLOT_PLAYER_BACKPACK, 0, FindBountyCache, &found);
+    ACDInventoryIterateItems(tACD, SLOT_PLAYER_SHARED_STASH, 0, FindBountyCache, &found);
+    if (found.nCount)
+    {
+        tCost.unk_08 = found.gbid;
+        tCost.unk_38 = found.nCount;
+    }
 }
 
 // Wrath without stopping (setting wrath_no_interrupt, issue 313): Wrath of the Berserker is
@@ -1383,6 +1474,7 @@ void D3ModFollowersUpdate();   // src/mods/followers.cpp
 void D3ModClasslessUpdate();   // src/mods/classless.cpp
 
 void D3ModAutoSalvageUpdate();  // src/mods/salvage.cpp
+void D3ModAiHeroesServerUpdate();  // src/mods/ai_heroes.cpp
 void D3ModScriptsUpdate();      // src/mods/scripts.cpp
 void D3ModStatsUpdate();        // src/mods/stats.cpp
 
@@ -1403,6 +1495,7 @@ bool D3ModCheatsRunNow(const char * szLine)
 void D3ModCheatsUpdate()
 {
     D3ModAutoSalvageUpdate();
+    D3ModAiHeroesServerUpdate();
     D3ModCheatCodesUpdate();
     D3ModUnlocksUpdate();
     D3ModFollowersUpdate();

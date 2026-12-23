@@ -550,11 +550,14 @@ if(WIN32)
     # instead (tools/sound_archive.py) and linked from an archive.
     find_program(D3_NM NAMES llvm-nm nm HINTS "${_cc_dir}" REQUIRED)
     set(D3_SOUND_ARCHIVE "${CMAKE_BINARY_DIR}/generated/sound.a")
+    # The objects in a file: CMake puts a command as long as with them in a batch file, which cmd
+    # reads in the PC's code page, so a build in a folder with an accent in its name stopped here.
+    set(_d3_sound_objects "${CMAKE_BINARY_DIR}/generated/sound-objects.txt")
+    file(GENERATE OUTPUT "${_d3_sound_objects}" CONTENT "$<JOIN:$<TARGET_OBJECTS:d3_sound>,\n>\n")
     add_custom_command(OUTPUT "${D3_SOUND_ARCHIVE}"
-        COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/sound_archive.py" --objcopy "${D3_OBJCOPY}"
-            --nm "${D3_NM}" --ar "${CMAKE_AR}" --out "${D3_SOUND_ARCHIVE}" $<TARGET_OBJECTS:d3_sound>
-        DEPENDS d3_sound $<TARGET_OBJECTS:d3_sound> tools/sound_archive.py
-        COMMAND_EXPAND_LISTS
+        COMMAND "${Python3_EXECUTABLE}" -X utf8 "${PROJECT_SOURCE_DIR}/tools/sound_archive.py" --objcopy "${D3_OBJCOPY}"
+            --nm "${D3_NM}" --ar "${CMAKE_AR}" --out "${D3_SOUND_ARCHIVE}" "@${_d3_sound_objects}"
+        DEPENDS d3_sound $<TARGET_OBJECTS:d3_sound> "${_d3_sound_objects}" tools/sound_archive.py
         COMMENT "Archiving the sound code with its Vorbis decoder kept private")
     add_custom_target(d3_sound_archive DEPENDS "${D3_SOUND_ARCHIVE}")
     set(D3_SOUND_OBJECT "")
@@ -703,6 +706,15 @@ if(D3_NO_SWITCH OR TARGET d3_extracted)
         # libc++, libunwind and winpthreads linked in, so the .exe needs only SDL2.dll
         # beside it. A Windows program exports nothing unless asked.
         target_link_options(d3 PRIVATE -static)
+        # The manifest that makes UTF-8 the program's code page (src/host/d3.rc, issue 557).
+        # Compiled by hand: as a source of d3, windres would be given the C++ options too.
+        find_program(D3_WINDRES NAMES x86_64-w64-mingw32-windres llvm-windres windres REQUIRED)
+        add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/d3_manifest.o"
+            COMMAND "${D3_WINDRES}" -I "${PROJECT_SOURCE_DIR}/src/host"
+                "${PROJECT_SOURCE_DIR}/src/host/d3.rc" -O coff -o "${CMAKE_BINARY_DIR}/d3_manifest.o"
+            DEPENDS src/host/d3.rc src/host/d3.manifest VERBATIM)
+        target_sources(d3 PRIVATE "${CMAKE_BINARY_DIR}/d3_manifest.o")
+        set_source_files_properties("${CMAKE_BINARY_DIR}/d3_manifest.o" PROPERTIES EXTERNAL_OBJECT ON GENERATED ON)
         add_dependencies(d3 d3_sound_archive)
         target_link_libraries(d3 PRIVATE "${D3_SOUND_ARCHIVE}" SDL2::SDL2 pthread ws2_32 bcrypt)
         target_link_options(d3 PRIVATE -Wl,--error-limit=0)

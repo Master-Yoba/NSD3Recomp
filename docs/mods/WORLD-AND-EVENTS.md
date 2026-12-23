@@ -38,7 +38,11 @@ How settings are saved, restarts and `mods.txt`: [How mods work](SETTINGS.md).
   level, gear, skills and story progress. Whether a hero is seasonal is only the season it was
   made in, so the conversion changes that number. To seasonal needs a season running (the
   Season row). Paragon levels, the stash, gold, blood shards and the crafters belong to each
-  side of the account, so a converted hero sees the other side's. The setting is a one-time
+  side of the account, so a converted hero sees the other side's. Kanai's Cube is the
+  exception: the powers extracted on the hero's old side are added to its new side, and the
+  cube is unlocked there if it was on the old side, so the cube keeps them (only added, never removed; the old side keeps its list too). A hero converted before
+  this, whose cube looks empty, gets its powers back by choosing its current side again
+  (for example "to seasonal" on a seasonal hero). The setting is a one-time
   request: the main menu acts on it for the hero it shows, says what it did, and sets the row
   back to "no". Choose another hero first (Switch Hero) to convert that one. Chosen in a game,
   it waits until you leave to the main menu, since a game's save has to stay on its own side.
@@ -62,6 +66,14 @@ How settings are saved, restarts and `mods.txt`: [How mods work](SETTINGS.md).
   shards, a novelty orb or the Sword of Mediocrity; pets and wings you already have are
   skipped). The gift and its table are still in the PS4 and Switch data; only the drop, which
   the servers switched on, is added (`src/mods/holiday_gifts.inc`).
+  `UdderCowlamity` (issue #536) opens Blizzard's March event all year, in adventure mode. Walk up to
+  the Immortal Throne in the Elder Sanctum (Act III, past the Ruins of Sescheron): Kanai wakes and
+  opens a red portal to Kanai's Stomping Grounds, and the Mysterious Chest, which the game shows
+  only from March 24 to 31, stands near the throne. The braziers on the way to the throne light
+  up as you walk in, as they did in March (in October on PS4 data, which has another month for
+  them). Two scripts ask for the date, the throne's and the braziers'; the mod makes those checks
+  pass in those scripts only, as they load, so the PC's clock doesn't matter.
+  It isn't the same as `CowLevel`, which the throne doesn't look at. A change applies from the next game.
   `WorldBoss` is our own event (`src/mods/worldboss.cpp`): every
   `D3_MOD_WORLD_BOSS_MINUTES` minutes (10 by default), while a hero is out of town and not
   in a rift, the game announces on screen and in chat that a world boss, one of the rift
@@ -86,7 +98,18 @@ How settings are saved, restarts and `mods.txt`: [How mods work](SETTINGS.md).
   `NestingPortals` (29); the game also reads `DoubleBloodShards`, `DoubleRiftKeystones` and
   `ParagonCap`.
   The theme applies to every hero. With any theme on, the Altar of Rites and Visions of
-  Enmity are on too, as in 2.7.7. Turn it off with `-DD3_MOD_THEME=`.
+  Enmity are on too, as in 2.7.7, unless their own rows say otherwise (below). Turn it off with
+  `-DD3_MOD_THEME=`.
+
+  **Altar of Rites and Visions of Enmity on their own** (settings `altar_of_rites` and
+  `visions_of_enmity`, issue #535). In 2.7.7 both come with any theme or the Anniversary event.
+  Each has a row with three choices: *with any theme* (`-1`, the default) keeps that, *on* (`1`)
+  has it with no theme or event at all, and *off* (`0`) keeps it off whatever else is on. They
+  change at once, also in a game, except the altar in town: it appears or goes in the next game
+  you start. With the Altar off, the seals a hero has broken stay broken
+  but give no powers until it is on again.
+  That includes the bonuses the game itself gives for broken seals even with no event on, such
+  as items without a level requirement, so a hero below an item's level can't use it then.
 
   **Stacking themes** (issue 99). The value may hold several themes at once: buff names,
   season numbers and `Season` mix in one list, e.g. `22,SoulShards,DoubleGoblins` or
@@ -114,3 +137,28 @@ Items of the quality-of-life setting `qol` (build option `D3_MOD_QOL`, described
   rescue her. Without it the game meets her once Cain is rescued in Act I and she
   stands in every town from then on, as since 2.x. An account that already has her
   keeps her levels. On the World and Events page.
+
+## Rift maps
+
+Mods > World and Events > **Nephalem Rift Maps** and **Greater Rift Maps** (issue #507,
+`src/mods/rift_maps.cpp`) list every map the game's rift tables have, one row per map with
+its small and large variants. Untick a map to keep rifts out of it; the change applies to the
+next rift opened. Both lists are also in the F10 overlay.
+
+- Nephalem Rifts (table `X1_DungeonFinderEngine`) already use all 65 of their maps. Five
+  (Pandemonium Fortress, Fortress Islands, Battlefields, Festering Woods, Desert) only come up
+  as a later floor. A developers' test map, `X1_LR_Tileset_Monster_Prototypes`, is in the table
+  but never reached and has no row.
+- Greater Rifts (table `X1_DungeonFinderEngine_GreaterRift`) use 32 of their 37 maps. The
+  other five, **Aqueducts, Catacombs, Ice Caves, Sewers and Spider Caves**, weigh nothing in
+  the table, so the game never picks them. They sit at the top of the list, unticked; tick one
+  to bring it back. It gets the table's middle weight, as a first floor and as a later floor.
+- A turned-off map is skipped as the first floor and as every later floor. If only maps the
+  game uses as a later floor are left ticked (Desert, say), they can be the first floor too. If
+  every map of a list is off, rifts use the game's own list, so a rift can always open.
+- The settings in `<save>/mods.txt` are comma-separated map keys (the tileset's name without
+  `X1_LR_Tileset_`, its size and `Exterior_`): `rift_maps_off` and `grift_maps_off` name maps
+  turned off, `grift_maps_on` the left-out Greater Rift maps turned on. For example
+  `grift_maps_on = Aqueducts,Sewers`.
+- Map names in the menu are ours, read from the tileset names; the game shows rift floors as
+  "Rift Level N" and has no names for them.

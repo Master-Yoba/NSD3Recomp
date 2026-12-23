@@ -49,3 +49,22 @@
 @@ replace
                     UIGame::AddTagToACD(idACDShrine, sUIControlName, sText, GlobalSNOGet(d3_mod_on("pc_fonts") ? GLOBALSNO_FONT_SERIF : GLOBALSNO_FONT_SANS_SERIF), (d3_mod_on("pc_fonts") ? 12 : 16), crgbaWhite, crgbaBlack, SHRINE_TEXT_DURATION, 0.0f);
 @@ end
+
+# Rumble for every skill (setting skill_rumble, issue 530; src/mods/skill_rumble.inc): each hit
+# effect a local player causes is felt. The override message (skills with their own hit effect)
+# doesn't say whether the hit was critical.
+@@ patch mod
+@@ find
+                RActorPlayHitEffectFromMessage(idRActor, ACDFromANN(ptEffectMsg->annAttacker), ptEffectMsg->eDamageType, ptEffectMsg->fCrit);
+@@ replace
+                RActorPlayHitEffectFromMessage(idRActor, ACDFromANN(ptEffectMsg->annAttacker), ptEffectMsg->eDamageType, ptEffectMsg->fCrit);
+                { void D3ModSkillRumbleHit(ACDID, ACDID, BOOL); D3ModSkillRumbleHit(ACDFromANN(ptEffectMsg->annAttacker), ACDFromANN(ptEffectMsg->ann), ptEffectMsg->fCrit); }
+@@ end
+
+@@ patch mod
+@@ find
+                RActorPlayHitEffectOverrideFromMessage(ptRActor, ACDFromANN(ptEffectMsg->annAttacker), ptEffectMsg->snoEffectGroup);
+@@ replace
+                RActorPlayHitEffectOverrideFromMessage(ptRActor, ACDFromANN(ptEffectMsg->annAttacker), ptEffectMsg->snoEffectGroup);
+                { void D3ModSkillRumbleHit(ACDID, ACDID, BOOL); D3ModSkillRumbleHit(ACDFromANN(ptEffectMsg->annAttacker), ACDFromANN(ptEffectMsg->ann), FALSE); }
+@@ end

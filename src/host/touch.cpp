@@ -27,6 +27,7 @@
 // D3_TOUCH=0 turns them off, D3_TOUCH=1 on (they are on by default only on iOS and Android).
 // D3_TOUCH_ALPHA=<0..1> sets how visible they are (default 0.6) until the layout sets it.
 #include "window.h"
+#include "../compat/d3_replace_file.h"
 
 #include <SDL.h>
 
@@ -280,11 +281,13 @@ void Load()
 void Save()
 {
     // For the default layout, only the opacity.
+    // Through a temporary file, so a crash or a full disk keeps the layout that was there.
     const std::string path = LayoutPath();
-    FILE * f = fopen(path.c_str(), "w");
+    const std::string temp = path + ".tmp";
+    FILE * f = fopen(temp.c_str(), "w");
     if (!f)
     {
-        fprintf(stderr, "touch: cannot write %s\n", path.c_str());
+        fprintf(stderr, "touch: cannot write %s\n", temp.c_str());
         return;
     }
     fprintf(f, "# On-screen controls (src/host/touch.cpp): name x y size; x and y as fractions of the\n"
@@ -311,7 +314,13 @@ void Save()
             fprintf(f, "%s %.4f %.4f %.4f\n", kDefaults[i].name, g_layout[i].fx, g_layout[i].fy, g_layout[i].r);
         }
     }
-    fclose(f);
+    const bool written = !ferror(f);
+    if (fclose(f) != 0 || !written || !d3_replace_file(temp.c_str(), path.c_str()))
+    {
+        fprintf(stderr, "touch: cannot save %s\n", path.c_str());
+        remove(temp.c_str());
+        return;
+    }
     fprintf(stderr, "touch: layout saved in %s\n", path.c_str());
 }
 

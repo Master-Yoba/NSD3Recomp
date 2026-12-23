@@ -39,6 +39,17 @@ int main()
           ReadText(tFile) == sOld && fs::remove(tTemp);
     // A successful later attempt must replace the previous file and leave no temp.
     bOk = bOk && D3HideoutSave::WriteText(tFile.string(), sNew) && ReadText(tFile) == sNew && !fs::exists(tTemp);
+    // A layout with a mistake in it is copied before it is written over.
+    const fs::path tCopy = tRoot / "layout-before.txt";
+    std::string sText;
+    bOk = bOk && D3HideoutSave::KeepCopy(tFile.string(), tCopy.string()) && ReadText(tCopy) == sNew && ReadText(tFile) == sNew;
+    // With no layout there is nothing to keep, and an older copy stays.
+    bOk = bOk && D3HideoutSave::KeepCopy((tRoot / "none.txt").string(), tCopy.string()) && ReadText(tCopy) == sNew;
+    // A layout that cannot be read, or a copy that cannot be written, is an error.
+    const fs::path tFolder = tRoot / "folder";
+    bOk = bOk && fs::create_directory(tFolder) && !D3HideoutSave::ReadText(tFolder.string(), sText) &&
+          !D3HideoutSave::KeepCopy(tFolder.string(), tCopy.string()) && !D3HideoutSave::KeepCopy(tFile.string(), tFolder.string()) &&
+          ReadText(tCopy) == sNew;
     fs::remove_all(tRoot);
     if (!bOk)
     {

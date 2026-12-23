@@ -20,11 +20,11 @@ and many more [mods](docs/MODS.md), all switched in the game's own Options menu.
 
 ## Play it
 
-**You need your own copy of the game**, updated to 2.7.7. Either one works:
+**You need your own copy of the game**, with the update listed below:
 
 | Your copy | What to point the setup at |
 |---|---|
-| **PS4**: Reaper of Souls – Ultimate Evil Edition (`CUSA00242`, or the Brazilian `CUSA00243`, European `CUSA00433` or Polish and Russian `CUSA00434`) | Your dumped game folder and its update to 2.7.7 (PS4 update 1.47; 1.46, game 2.7.6, works too, without 2.7.7's last balance changes and fixes) |
+| **PS4**: Reaper of Souls – Ultimate Evil Edition (`CUSA00242`, or the Brazilian `CUSA00243`, European `CUSA00433` or Polish and Russian `CUSA00434`) | Your dumped game folder and its update to 2.7.7 (PS4 update 1.47; 1.46, game 2.7.6, is also accepted with [caveats](docs/INSTALL.md#troubleshooting)) |
 | **Nintendo Switch**: Eternal Collection, updated to 2.7.7 | The folder you extracted it into (`exefs/` and `romfs/`), or a `.nup` ([how to get one](docs/INSTALL.md#getting-a-switch-copy)) |
 
 Nothing from the game is downloaded or included: the setup builds the game on your computer
@@ -226,7 +226,8 @@ The code in this repository is under the [GNU General Public License](LICENSE), 
 or (at your option) any later version (GPL-3.0-or-later). Anyone who shares a build, or
 code made from this repository, must share its source under the same terms. Versions up
 to commit 806f856 were released under the MIT licence, and copies taken from those stay
-under it.
+under it. The Diablo3Recomp project may also use much of the code under the MIT licence:
+see [PERMISSIONS.md](PERMISSIONS.md).
 
 The licence covers only what is written here. It grants nothing for the game, its data,
 the decompiled source in NSDiablo3Decomp, or anything from Nintendo's SDK. The Switch GPU

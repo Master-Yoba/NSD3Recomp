@@ -39,6 +39,7 @@
 #include <atomic>
 #include <condition_variable>
 #include <mutex>
+#include <new>
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -83,7 +84,7 @@ int g_channelLimit = kMaxChannels;
 
 struct Stream;
 
-struct Sound {
+struct Sound {                  // made with Sound(), which zeroes it
     int channels;
     int rate;
     int16_t * pcm;              // interleaved, owned; null for user streams and silence
@@ -93,7 +94,7 @@ struct Sound {
     void * userData;
     float defaultFrequency;
     int defaultPriority;
-    volatile int state;         // an FMOD_OPENSTATE value
+    std::atomic<int> state;     // an FMOD_OPENSTATE value; READY makes the rest safe to read
     FMOD_SOUND_PCMREAD_CALLBACK read;       // user streams: the game supplies the samples
     Sound ** subSounds;
     int subSoundCount;
@@ -108,6 +109,7 @@ struct Sound {
     // SetFrequency (issue 242). For such a sound this is its real rate over the rate the
     // game gave, and the game's frequencies are scaled by it; 0 when they agree.
     float rateScale;
+    bool released;              // released while it was loading (g_queueLock): the loader frees it
 };
 
 struct FileSystem {
@@ -483,7 +485,7 @@ bool DecodeWav(const uint8_t * data, unsigned size, Sound * s)
     {
         unsigned chunk = data[at + 4] | data[at + 5] << 8 | data[at + 6] << 16 | static_cast<unsigned>(data[at + 7]) << 24;
         const uint8_t * body = data + at + 8;
-        if (at + 8 + chunk > size)
+        if (chunk > size - at - 8)      // (a WAV written to a pipe gives 0xffffffff)
         {
             chunk = size - at - 8;
         }
@@ -748,7 +750,7 @@ void Dump(const char * kind, unsigned * counter, const Sound * s)
 
 Sound * NewChild(Sound * parent)
 {
-    Sound * child = static_cast<Sound *>(HostZero(sizeof(Sound)));
+    Sound * child = new (HostAlloc(sizeof(Sound))) Sound();
     child->parent = parent;
     child->mode = parent->mode;
     child->channels = 1;
@@ -786,11 +788,11 @@ bool ParseBank(const uint8_t * d, unsigned size, Bank * bank)
     }
     unsigned version = U32(d + 4), count = U32(d + 8), headers = U32(d + 12), names = U32(d + 16), dataSize = U32(d + 20), codec = U32(d + 24);
     unsigned base = version == 0 ? 0x40 : 0x3c;
-    unsigned dataStart = base + headers + names;
-    if (count == 0 || count > 65536 || dataStart > size)
+    if (count == 0 || count > 65536 || headers > size - base || names > size - base - headers)
     {
         return false;
     }
+    unsigned dataStart = base + headers + names;
     if (dataSize > size - dataStart)
     {
         dataSize = size - dataStart;
@@ -1389,7 +1391,44 @@ void * Load(void * p)
 pthread_mutex_t g_queueLock = PTHREAD_MUTEX_INITIALIZER;
 pthread_cond_t g_queueWake = PTHREAD_COND_INITIALIZER;
 LoadJob * g_queueFirst, * g_queueLast;
+Sound * g_loading;              // the one the loader is on
 bool g_loaderStarted;
+
+void DisposeSound(Sound * s);
+
+// A sound released before it has loaded: the game does this when it drops a whole sound bank,
+// and as it closes. One still waiting its turn loses its place and may be freed (true); the
+// one the loader is on is the loader's until it is done, and it disposes of it then (false).
+bool Unqueue(Sound * s)
+{
+    pthread_mutex_lock(&g_queueLock);
+    LoadJob * before = nullptr, * job = g_queueFirst;
+    while (job && job->sound != s)
+    {
+        before = job;
+        job = job->next;
+    }
+    if (job)
+    {
+        (before ? before->next : g_queueFirst) = job->next;
+        if (g_queueLast == job)
+        {
+            g_queueLast = before;
+        }
+    }
+    const bool loading = g_loading == s;
+    if (loading)
+    {
+        s->released = true;
+    }
+    pthread_mutex_unlock(&g_queueLock);
+    if (job)
+    {
+        HostFree(job->name);
+        HostFree(job);
+    }
+    return !loading;
+}
 
 void * Loader(void *)
 {
@@ -1406,8 +1445,18 @@ void * Loader(void *)
         {
             g_queueLast = nullptr;
         }
+        Sound * s = job->sound;
+        g_loading = s;
         pthread_mutex_unlock(&g_queueLock);
         Load(job);
+        pthread_mutex_lock(&g_queueLock);
+        g_loading = nullptr;
+        const bool released = s->released;
+        pthread_mutex_unlock(&g_queueLock);
+        if (released)
+        {
+            DisposeSound(s);
+        }
     }
     return nullptr;
 }
@@ -1441,7 +1490,7 @@ void Queue(LoadJob * job)
 
 FMOD_RESULT Create(const char * nameOrData, FMOD_MODE mode, FMOD_CREATESOUNDEXINFO * info, FMOD_SOUND ** out)
 {
-    Sound * s = static_cast<Sound *>(HostZero(sizeof(Sound)));
+    Sound * s = new (HostAlloc(sizeof(Sound))) Sound();
     s->mode = mode;
     s->channels = info && info->numchannels ? info->numchannels : 1;
     s->rate = info && info->defaultfrequency ? info->defaultfrequency : 44100;
@@ -1581,6 +1630,11 @@ void Detach(Dsp * d)
     d->channel = -1;
 }
 
+// The game-filled sound whose callback the mixer is in, with g_lock let go. Releasing that
+// sound waits for the callback to return: the game frees what it reads right afterwards.
+Sound * g_reading;
+pthread_cond_t g_readDone = PTHREAD_COND_INITIALIZER;
+
 std::mutex g_streamWakeLock;
 std::condition_variable g_streamWake;
 void WakeStreams() { g_streamWake.notify_one(); }
@@ -1613,9 +1667,12 @@ void Render(Channel & c, int start, int frames, double step)
                 source = 2048 / s->channels;
             }
             memset(chunk, 0, sizeof(chunk));
+            g_reading = s;
             pthread_mutex_unlock(&g_lock);          // the callback is the game's code
             s->read(reinterpret_cast<FMOD_SOUND *>(s), chunk, static_cast<unsigned>(source * s->channels * 2));
             pthread_mutex_lock(&g_lock);
+            g_reading = nullptr;
+            pthread_cond_broadcast(&g_readDone);
             if (c.sound != s || !c.playing)
             {
                 break;
@@ -2015,6 +2072,57 @@ void Mix(float * out, int frames)
     g_statMixed += static_cast<unsigned long long>(frames) * 2;
 }
 
+// Stops and frees a sound the loader is done with.
+void DisposeSound(Sound * s)
+{
+    {
+        Lock lock;
+        for (int i = 0; i < kMaxChannels; i++)
+        {
+            Channel & c = g_channels[i];
+            bool mine = c.sound == s;
+            for (int k = 0; !mine && k < s->subSoundCount; k++)
+            {
+                mine = c.sound == s->subSounds[k];
+            }
+            if (mine)
+            {
+                if (c.playing)
+                {
+                    Stop(c);
+                }
+                c.sound = nullptr;
+            }
+        }
+        while (g_reading == s)
+        {
+            pthread_cond_wait(&g_readDone, &g_lock);
+        }
+    }
+    for (int k = 0; k < s->subSoundCount; k++)
+    {
+        if (s->subSounds[k])
+        {
+            if (!s->subSounds[k]->borrowed)
+            {
+                HostFree(s->subSounds[k]->pcm);
+            }
+            if (!s->subSounds[k]->streamBorrowed)
+            {
+                StreamFree(s->subSounds[k]->stream);
+            }
+            HostFree(s->subSounds[k]);
+        }
+    }
+    HostFree(s->subSounds);
+    HostFree(s->pcm);
+    if (!s->streamBorrowed)
+    {
+        StreamFree(s->stream);
+    }
+    HostFree(s);
+}
+
 extern "C" void d3_at_quit(void (*handler)(void));   // src/nn/oe/oe.cpp
 
 void PrintStats()
@@ -2343,48 +2451,11 @@ FMOD_RESULT FMOD_Sound_Release(FMOD_SOUND * sound)
     {
         return FMOD_OK;         // sub-sounds go with their parent
     }
+    // (Before anything else of the sound is looked at: the loader may be filling it in.)
+    if (Unqueue(s))
     {
-        Lock lock;
-        for (int i = 0; i < kMaxChannels; i++)
-        {
-            Channel & c = g_channels[i];
-            bool mine = c.sound == s;
-            for (int k = 0; !mine && k < s->subSoundCount; k++)
-            {
-                mine = c.sound == s->subSounds[k];
-            }
-            if (mine)
-            {
-                if (c.playing)
-                {
-                    Stop(c);
-                }
-                c.sound = nullptr;
-            }
-        }
+        DisposeSound(s);
     }
-    for (int k = 0; k < s->subSoundCount; k++)
-    {
-        if (s->subSounds[k])
-        {
-            if (!s->subSounds[k]->borrowed)
-            {
-                HostFree(s->subSounds[k]->pcm);
-            }
-            if (!s->subSounds[k]->streamBorrowed)
-            {
-                StreamFree(s->subSounds[k]->stream);
-            }
-            HostFree(s->subSounds[k]);
-        }
-    }
-    HostFree(s->subSounds);
-    HostFree(s->pcm);
-    if (!s->streamBorrowed)
-    {
-        StreamFree(s->stream);
-    }
-    HostFree(s);
     return FMOD_OK;
 }
 
@@ -2446,7 +2517,7 @@ FMOD_RESULT FMOD_Sound_GetSubSound(FMOD_SOUND * sound, int index, FMOD_SOUND ** 
 FMOD_RESULT FMOD_Sound_GetOpenState(FMOD_SOUND * sound, FMOD_OPENSTATE * state, unsigned int * percent, FMOD_BOOL * starving, FMOD_BOOL * busy)
 {
     Sound * s = reinterpret_cast<Sound *>(sound);
-    if (state) *state = static_cast<FMOD_OPENSTATE>(s->state);
+    if (state) *state = static_cast<FMOD_OPENSTATE>(s->state.load());
     if (percent) *percent = 100;
     if (starving) *starving = 0;
     if (busy) *busy = 0;

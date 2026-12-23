@@ -1,0 +1,10 @@
+# Patches to the decomp's src/X/Client/Camera/Components/CameraSettingsComponent.cpp (docs/PATCHES.md).
+
+# Issue 496: with Camera distance or the zoom the in-game camera is further back, so its far
+# plane moves back as far again (src/mods/far_detail.cpp).
+@@ patch mod
+@@ find
+        csThisFrame.flFarPlane = pdefObserver->flZFar;
+@@ replace
+        float D3ModFarDetail(); csThisFrame.flFarPlane = pdefObserver->flZFar * D3ModFarDetail();
+@@ end

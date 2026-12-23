@@ -204,6 +204,14 @@ def git_archive(repo, commit, target):
         tar.extractall(target, filter="data")
 
 
+def list_source(src):
+    """<release>/src/files.txt: every file of the release's source. Setup moves anything else out of
+    src/, such as files left by an older release this one was unpacked over (tools/release.py's
+    clear_leftovers, issue 523)."""
+    names = sorted(p.relative_to(src).as_posix() for p in src.rglob("*") if p.is_symlink() or not p.is_dir())
+    (src / "files.txt").write_text("\n".join(names) + "\n", encoding="utf-8", newline="\n")
+
+
 def head(repo):
     return subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
 
@@ -361,6 +369,7 @@ def main():
     recomp_commit, decomp_commit = head(ROOT), head(args.decomp)
     git_archive(ROOT, recomp_commit, stage / "src" / "recomp")
     git_archive(args.decomp, decomp_commit, stage / "src" / "decomp")
+    list_source(stage / "src")
     (stage / "release.txt").write_text(f"NSD3Recomp {args.version}\nNSD3Recomp {recomp_commit}\n"
                                        f"NSDiablo3Decomp {decomp_commit}\n")
     shutil.copy2(ROOT / "recomplauncher.json", stage / "recomplauncher.json")

@@ -74,8 +74,10 @@ in your browser, served from this computer only, that does each step for you:
    the missing ones with Homebrew. Apple's command line tools and Homebrew itself ask for
    your password, so the page tells you how to get them.
 2. **Your game files**: choose the folder holding your extracted 2.7.7 game (`exefs/` and
-   `romfs/`), or your PS4 copy ([PS4-ONLY.md](PS4-ONLY.md)). Nothing from the game is
-   downloaded.
+   `romfs/`), or your PS4 copy ([PS4-ONLY.md](PS4-ONLY.md)). The checkout page does a
+   basic folder check; the build still checks the actual game data. For Switch `.nup`
+   files or a separate PS4 update picker, use the [release setup](INSTALL.md).
+   Nothing from the game is downloaded.
 3. **The decomp**: an NSDiablo3Decomp checkout is used where the build would find one
    (next to this folder, or `D3_DECOMP_DIR`). Otherwise the page downloads it from GitHub
    into `extern/NSDiablo3Decomp` (about 110 MB), and its Update button keeps it current.
@@ -83,9 +85,10 @@ in your browser, served from this computer only, that does each step for you:
    2.6.2 dump (`bootstrap_game_data.py --only 2.7.7`, then the protobuf bindings with
    protoc 2.6.0 built from Google's release).
 5. **Build** the game.
-6. **Graphics**: the game is started once in a hidden window so that it meets its first
-   shaders, which are then translated. After each game, the new shaders it met are
-   translated, and they draw from the next start.
+6. **Graphics (Switch)**: setup extracts and translates the shaders in your copy. If
+   none are found there, it starts the game in a hidden window with a throwaway save
+   folder to collect the first shaders. Any new ones met during play are translated
+   after the game closes.
 
 **Set up everything** does every step not done yet, in order; the first time takes about
 half an hour. After that the page says **Ready to play**, and it is where you start the
@@ -165,9 +168,11 @@ py -3 -m venv build\win-tools\venv
 build\win-tools\venv\Scripts\python.exe -m pip install "cmake<4" ninja -r requirements.txt
 ```
 
-For PS4 files also install FFmpeg (the pack's sound conversion needs its ATRAC9 decoder), for
+The source checkout's installer page also checks for FFmpeg on its PS4 path, for
 example `winget install Gyan.FFmpeg`, then start the page again so it sees the new `PATH`. The
 Vulkan driver comes with your graphics card's driver: it needs Vulkan 1.3.
+The desktop release setup does not require a separate FFmpeg install: the game
+decodes PS4 sound directly.
 
 ## Releases
 
@@ -180,9 +185,9 @@ lists them and their licences), never game files or a built game.
 ## Useful switches
 
 Environment variables: `D3_HEADLESS=1` (no window), `D3_LANGUAGE=fr` (a Switch
-language code), `D3_PLAYER_NAME=...` (account nickname), `D3_HERO_NAME=...` (the
-answer to the game's name prompt, with no dialog; `D3_HEADLESS`, `D3_INPUT_SCRIPT` and
-`D3_MOUSE_SCRIPT` skip the dialog too), `D3_NAME_ENTRY_TRACE=1` (what the name dialog
+language code), `D3_PLAYER_NAME=...` (account nickname, over `profiles.txt`'s line 1),
+`D3_HERO_NAME=...` (the answer to the game's name prompt, with no dialog; `D3_HEADLESS`,
+`D3_INPUT_SCRIPT` and `D3_MOUSE_SCRIPT` skip the dialog too), `D3_NAME_ENTRY_TRACE=1` (what the name dialog
 asked and got), `D3_GAME_DIR`, `D3_SAVE_DIR` and
 `D3_SHADER_CACHE` (other folders than `game/2.7.7/`, `save/2.7.7/` and
 `cache/shaders-2.7.7/`),

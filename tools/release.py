@@ -652,6 +652,7 @@ def prepare_switch(data, folder):
     if built.exists():
         built.unlink()
     check_tools(switch=True)
+    clear_leftovers()
 
     progress.stage(0.01, 0.03, "Copying the game's source")
     decomp = copy_decomp(data, "switch")
@@ -691,6 +692,48 @@ def release_text():
 def stamp(folders):
     """built.txt: the release and the copy the game was built from."""
     return json.dumps({"release": release_text(), "copy": folders}, indent=2) + "\n"
+
+
+def clear_leftovers(src=None):
+    """Moves files that aren't this release's out of its source, into src/old-files. Unpacking a
+    release over an older one leaves the files the new one no longer has, and the build takes every
+    source file it finds: one that no longer fits stops it (issue 523). src/files.txt lists the
+    release's own (tools/release/make_release.py); without it, as in a checkout, nothing is done.
+    Folders the release has none of (a build/ or save/ made there by hand) are not looked in."""
+    if src is None:
+        if not IN_RELEASE:
+            return
+        src = RELEASE / "src"
+    try:
+        listed = (src / "files.txt").read_text(encoding="utf-8").splitlines()
+    except FileNotFoundError:
+        return
+    # Windows and macOS don't tell names apart by case: a file renamed only in case keeps its old one.
+    same = (lambda name: name) if mp.HOST == "linux" else str.lower
+    own = {same(name) for name in listed}
+    if not any(name.startswith("decomp/") for name in own) or not any(name.startswith("recomp/") for name in own):
+        return   # a damaged list
+    moved = 0
+    tops = {"/".join(name.split("/")[:2]) for name in listed if name.count("/") >= 2}   # recomp/src, ...
+    for top in sorted(tops):
+        for folder, folders, names in os.walk(src / top):
+            if "__pycache__" in folders:
+                folders.remove("__pycache__")   # Python's, made by running the tools
+            for name in names:
+                path = pathlib.Path(folder, name)
+                relative = path.relative_to(src)
+                if same(relative.as_posix()) in own:
+                    continue
+                target = src / "old-files" / relative
+                try:
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    os.replace(path, target)
+                except OSError as e:
+                    raise Stop(f"{path} is left from an older release and can't be moved ({e.strerror or e}). "
+                               "Unpack the release into a new, empty folder and move your recompdata folder there.")
+                moved += 1
+    if moved:
+        say(f"Moved {moved} files left by an older release to {src / 'old-files'}.")
 
 
 def decomp_source():
@@ -1108,6 +1151,7 @@ def prepare(args):
     if built.exists():
         built.unlink()
     check_tools()
+    clear_leftovers()
 
     progress.stage(0.01, 0.03, "Copying the game's source")
     mp.PS4_DECOMP = copy_decomp(data)
@@ -1237,6 +1281,7 @@ def prepare_server(data):
         progress.stage(1.0, 1.0, "The server is already built")
         return
     check_tools(switch=(data / "build" / SWITCH_MARK).exists())
+    clear_leftovers()
     if stamp_file.exists():
         stamp_file.unlink()
     mark = server / ".release"

@@ -99,6 +99,12 @@ std::atomic<int> g_lastKeyboard{-1};
 // (setting hide_cursor, issue #399; on by default) hides the pointer while it is set (FollowCursorHiding).
 std::atomic<bool> g_padSinceMouse{false};
 d3_pad_state g_others[kPlayers];  // players 2-4 (index 1-3), under g_lock
+// AI heroes (src/mods/ai_heroes.cpp): the players whose controller the port plays (a bit each),
+// the one the person's own controller plays now, and what the port holds on each, which lets go
+// by itself at <until>. g_aiPads is under g_lock.
+std::atomic<unsigned> g_aiPlayers{0};
+std::atomic<int> g_aiDrive{0};
+struct AIPad { int x, y, button; Uint32 until; } g_aiPads[kPlayers];
 // The rumble the game asked for, per player (d3_input_rumble): the low motor's strength in the
 // low 16 bits and the high motor's above, 0-65535 each. Sent to the controller by FollowRumble.
 std::atomic<uint32_t> g_rumble[kPlayers];
@@ -785,7 +791,7 @@ void Sample()
     memset(others, 0, sizeof others);
     for (int p = 1; p < kPlayers; p++)
     {
-        others[p].connected = g_controllers[p] != nullptr || p <= extra;
+        others[p].connected = g_controllers[p] != nullptr || p <= extra || (g_aiPlayers.load() >> p & 1);
         if (g_controllers[p])
         {
             AddController(g_controllers[p], others[p]);
@@ -960,6 +966,16 @@ void Sample()
         }
     }
 
+    // Playing an AI hero yourself: the person's controller is that player's, and player one's idles.
+    if (const int drive = g_aiDrive.load(); drive > 0 && drive < kPlayers && !g_controllers[drive])
+    {
+        const int connected = others[drive].connected;
+        others[drive] = s;
+        others[drive].connected = connected;
+        s.buttons = 0;
+        s.leftX = s.leftY = s.rightX = s.rightY = 0;
+    }
+
     // Toggle channelled skills (setting channel_toggle, src/mods/channel_toggle.inc): the buttons
     // the game names as holding a channelled skill are kept down from one press to the next.
     // Without word from the game for a quarter of a second (a menu, a load) they are let go.
@@ -985,6 +1001,21 @@ void Sample()
     }
 
     pthread_mutex_lock(&g_lock);
+    for (int p = 0; p < kPlayers; p++)
+    {
+        const AIPad & ai = g_aiPads[p];
+        if (!ai.until || SDL_TICKS_PASSED(SDL_GetTicks(), ai.until))
+        {
+            continue;
+        }
+        d3_pad_state & pad = p ? others[p] : s;
+        pad.leftX = Clamp(pad.leftX + ai.x);
+        pad.leftY = Clamp(pad.leftY + ai.y);
+        if (ai.button >= 0)
+        {
+            pad.buttons |= 1ull << ai.button;
+        }
+    }
     bool changed = s.buttons != g_state.buttons;
     g_state = s;
     memcpy(g_others, others, sizeof g_others);
@@ -1366,8 +1397,11 @@ void FollowRumble()
         }
 #if SDL_VERSION_ATLEAST(2, 0, 9)
         const int failed = SDL_GameControllerRumble(c, static_cast<Uint16>(want & 0xffff), static_cast<Uint16>(want >> 16), want ? 2500 : 0);
-        if ((want == 0) != (s_sent[p] == 0))
+        // At most every 5 seconds: with skill_rumble on, rumbles come with every hit.
+        static Uint32 s_loggedAt[kPlayers];
+        if ((want == 0) != (s_sent[p] == 0) && (s_loggedAt[p] == 0 || now - s_loggedAt[p] >= 5000))
         {
+            s_loggedAt[p] = now;
             fprintf(stderr, "rumble: player %d %s %u/%u%s\n", p + 1, want ? "on" : "off", want & 0xffff, want >> 16,
                 failed ? " (controller can't rumble)" : "");
         }
@@ -1938,9 +1972,39 @@ int d3_input_player_key(int player, char * out, int size)
     if (player >= 0 && player < kPlayers)
     {
         snprintf(out, size, "%s", g_padKeys[player]);
+        // An AI hero's key, so it keeps a profile (and heroes) of its own.
+        if (!out[0] && (g_aiPlayers.load() >> player & 1))
+        {
+            snprintf(out, size, "ai:%d", kPlayers - player);
+        }
     }
     pthread_mutex_unlock(&g_lock);
     return out[0] != 0;
+}
+
+void d3_ai_players(unsigned players, int drive)
+{
+    g_aiPlayers.store(players);
+    g_aiDrive.store(drive);
+}
+
+void d3_ai_pad(int player, int x, int y, int button)
+{
+    if (player < 0 || player >= kPlayers)
+    {
+        return;
+    }
+    pthread_mutex_lock(&g_lock);
+    g_aiPads[player] = {x, y, button, (SDL_GetTicks() + 150) | 1};
+    pthread_mutex_unlock(&g_lock);
+}
+
+int d3_input_has_controller(int player)
+{
+    pthread_mutex_lock(&g_lock);
+    const int has = player >= 0 && player < kPlayers && g_padKeys[player][0] != 0;
+    pthread_mutex_unlock(&g_lock);
+    return has;
 }
 
 void d3_input_read_player(int player, struct d3_pad_state * out)

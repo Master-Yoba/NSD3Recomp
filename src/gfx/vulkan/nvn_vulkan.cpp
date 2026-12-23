@@ -20,6 +20,9 @@
 //
 // The entry points keep the Metal driver's names (d3_nvn_metal_overrides, ..._start),
 // which the do-nothing driver (../null/nvn_null.cpp) looks for.
+#ifdef __APPLE__
+#define VK_ENABLE_BETA_EXTENSIONS   // VK_KHR_portability_subset, for MoltenVK (D3_MAC_VULKAN); before any vulkan.h
+#endif
 #include "compat/d3_host_malloc.h"
 #include "compat/d3_mod_settings.h"
 #include "../null/nvn_null.h"
@@ -28,13 +31,11 @@
 #include "host/frame_log.h"
 #include "compat/d3_why.h"
 #include "host/window.h"
+#include "record_list.h"
 #include "vk_fsr3.h"
 #include "vk_post.h"
 
 #define VK_NO_PROTOTYPES
-#ifdef __APPLE__
-#define VK_ENABLE_BETA_EXTENSIONS   // VK_KHR_portability_subset, for MoltenVK (D3_MAC_VULKAN)
-#endif
 #include <filesystem>
 #include <vulkan/vulkan.h>
 #ifdef D3_OVERLAY
@@ -45,6 +46,9 @@
 #endif
 #include <SDL.h>
 #include <SDL_vulkan.h>
+#ifdef __ANDROID__
+#include <SDL_syswm.h>
+#endif
 
 #include <math.h>
 #include <stdio.h>
@@ -91,7 +95,7 @@
     X(vkGetPhysicalDeviceFeatures) X(vkGetPhysicalDeviceFeatures2) X(vkGetPhysicalDeviceFormatProperties) X(vkCreateDevice) X(vkGetDeviceProcAddr) \
     X(vkEnumerateDeviceExtensionProperties) X(vkGetPhysicalDeviceSurfaceSupportKHR)                               \
     X(vkGetPhysicalDeviceSurfaceCapabilitiesKHR) X(vkGetPhysicalDeviceSurfaceFormatsKHR)                         \
-    X(vkGetPhysicalDeviceSurfacePresentModesKHR)
+    X(vkGetPhysicalDeviceSurfacePresentModesKHR) X(vkDestroySurfaceKHR)
 #define D3_VK_DEVICE(X)                                                                                            \
     X(vkGetDeviceQueue) X(vkDeviceWaitIdle) X(vkQueueSubmit) X(vkQueueWaitIdle) X(vkCreateCommandPool)            \
     X(vkResetCommandPool) X(vkAllocateCommandBuffers) X(vkBeginCommandBuffer) X(vkEndCommandBuffer)                \
@@ -318,6 +322,7 @@ bool g_frameOpen, g_uploadOpen;
 bool g_fillNonSolid;
 bool g_gpl;     // VK_EXT_graphics_pipeline_library: shaders compiled on their own, ahead (below)
 static bool g_gplOldNvidia;   // pre-Turing NVIDIA: libraries off unless vulkan_gpl 1 (issue 169)
+static bool g_gplRdna4;       // AMD RX 9000 (RDNA 4): libraries off unless vulkan_gpl 1 (issue 542)
 
 struct Image {
     VkImage image = VK_NULL_HANDLE;
@@ -375,12 +380,21 @@ bool MakeHostBuffer(HostBuffer & b, VkDeviceSize size, VkBufferUsageFlags usage)
     VkMemoryAllocateInfo ai = {VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
     ai.allocationSize = req.size;
     ai.memoryTypeIndex = MemoryType(req.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
-    if (ai.memoryTypeIndex == UINT32_MAX || vkAllocateMemory(g_device, &ai, nullptr, &b.memory) != VK_SUCCESS)
+    const bool allocated = ai.memoryTypeIndex != UINT32_MAX && vkAllocateMemory(g_device, &ai, nullptr, &b.memory) == VK_SUCCESS;
+    void * mapped = nullptr;
+    if (!allocated || vkBindBufferMemory(g_device, b.buffer, b.memory, 0) != VK_SUCCESS ||
+        vkMapMemory(g_device, b.memory, 0, VK_WHOLE_SIZE, 0, &mapped) != VK_SUCCESS)
     {
+        // Out of memory, and the next draw asks again: nothing is kept of this try.
+        vkDestroyBuffer(g_device, b.buffer, nullptr);
+        if (allocated)
+        {
+            vkFreeMemory(g_device, b.memory, nullptr);
+        }
+        b = HostBuffer{};
         return false;
     }
-    vkBindBufferMemory(g_device, b.buffer, b.memory, 0);
-    vkMapMemory(g_device, b.memory, 0, VK_WHOLE_SIZE, 0, reinterpret_cast<void **>(&b.mapped));
+    b.mapped = static_cast<uint8_t *>(mapped);
     b.size = size;
     return true;
 }
@@ -774,7 +788,30 @@ Image * MakeImage(VkFormat format, int w, int h, int d, int levels, int layers, 
         vi.subresourceRange.layerCount = 1;
         vkCreateImageView(g_device, &vi, nullptr, &im->attachView);
     }
-    ImageToGeneral(UploadCmd(), *im);
+    VkCommandBuffer cb = UploadCmd();
+    ImageToGeneral(cb, *im);
+    if (renderable)
+    {
+        // A render target starts as zeros, as the game's memory did on the console (issue 542).
+        // Vulkan leaves new memory as it was: NVIDIA cards and built-in GPUs seem to hand it out
+        // zeroed, but a Radeon card's can hold old pictures. If the game reads or blends into a
+        // target before drawing all of it, those show as coloured dots, and in the HDR picture's
+        // float targets as NaNs that blending keeps, spreading into speckles and black models.
+        VkImageSubresourceRange all = {0, 0, VK_REMAINING_MIP_LEVELS, 0, VK_REMAINING_ARRAY_LAYERS};
+        if (isDepth)
+        {
+            all.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT | (hasStencil ? VK_IMAGE_ASPECT_STENCIL_BIT : 0);
+            VkClearDepthStencilValue zero = {};
+            vkCmdClearDepthStencilImage(cb, im->image, VK_IMAGE_LAYOUT_GENERAL, &zero, 1, &all);
+        }
+        else
+        {
+            all.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+            VkClearColorValue zero = {};
+            vkCmdClearColorImage(cb, im->image, VK_IMAGE_LAYOUT_GENERAL, &zero, 1, &all);
+        }
+        FullBarrier(cb);    // before an upload or copy into it later in this command buffer
+    }
     return im;
 }
 
@@ -782,6 +819,7 @@ Image * MakeImage(VkFormat format, int w, int h, int d, int levels, int layers, 
 std::vector<Image *> g_msaaHolders;     // images with a multisampled one (MSAA)
 Image * g_lastDepth;                    // the last depth target drawn with (the picture filters read it)
 Image * g_bounceScene;                  // the picture this frame's bounce light was gathered from
+Image * g_depthCopyOf;                  // the depth target g_depthCopy is a current copy of
 
 void DestroyImage(Image * im)
 {
@@ -801,6 +839,10 @@ void DestroyImage(Image * im)
     if (g_bounceScene == im)
     {
         g_bounceScene = nullptr;
+    }
+    if (g_depthCopyOf == im)
+    {
+        g_depthCopyOf = nullptr;        // a later image can have the same address
     }
     if (im->attachView) vkDestroyImageView(g_device, im->attachView, nullptr);
     if (im->arrayView) vkDestroyImageView(g_device, im->arrayView, nullptr);
@@ -1931,6 +1973,7 @@ void ClearDepthStencil(void * cb, float depth, uint8_t depthMask, int stencil, i
         return;
     }
     EndPass();
+    g_depthCopyOf = nullptr;
     if (depthMask)
     {
         g_depth->clearDepth = depth;
@@ -3057,6 +3100,8 @@ VkPrimitiveTopology Topology(int primitive, bool * ok)
     }
 }
 
+VkSampleCountFlagBits g_pipelineSamples;    // the samples PipelineFor's last pipeline is for
+
 Pipeline * PipelineFor(VkPrimitiveTopology topology)
 {
     Shader * vs = ActiveShader(0);
@@ -3082,7 +3127,7 @@ Pipeline * PipelineFor(VkPrimitiveTopology topology)
     key.depthFormat = depth && depth->attachView ? depth->format : 0;
     key.topology = topology;
     key.polygonMode = g_draw.polygon.mode == 1 && g_fillNonSolid ? 1 : 0;
-    key.samples = PassSamples(true);
+    key.samples = g_pipelineSamples = PassSamples(true);
     key.stencilFormat = depth && depth->attachView && depth->hasStencil ? depth->format : VK_FORMAT_UNDEFINED;
     std::string k(reinterpret_cast<const char *>(&key), sizeof(key));
     auto known = g_pipelines.find(k);
@@ -3573,7 +3618,7 @@ const uint32_t kSavedVersion = 1;
 std::thread * g_warmThread;
 std::atomic<bool> g_warmStop{false};
 std::atomic<int> g_warmMade{0};
-std::unordered_map<std::string, bool> g_savedKnown;     // the records pipelines.bin holds (warm-up thread only)
+RecordList g_savedList(kSavedMagic, kSavedVersion, sizeof(SavedPipeline));     // pipelines.bin (warm-up thread only)
 
 std::string PipelineListPath() { return CacheFolder() + "/pipelines.bin"; }
 std::string PipelineCachePath() { return CacheFolder() + "/pipeline-cache.bin"; }
@@ -3641,26 +3686,12 @@ void WritePipelineCache()
 // The records of pipelines.bin, each once; none when it is missing or from another layout.
 std::vector<SavedPipeline> ReadPipelineList()
 {
-    std::vector<char> data;
     std::vector<SavedPipeline> out;
-    if (!ReadFile(PipelineListPath(), data) || data.size() < 12)
-    {
-        return out;
-    }
-    uint32_t head[3];
-    memcpy(head, data.data(), sizeof head);
-    if (head[0] != kSavedMagic || head[1] != kSavedVersion || head[2] != sizeof(SavedPipeline))
-    {
-        return out;
-    }
-    for (size_t at = 12; at + sizeof(SavedPipeline) <= data.size(); at += sizeof(SavedPipeline))
+    for (const std::string & record : g_savedList.Read(PipelineListPath()))
     {
         SavedPipeline s;
-        memcpy(&s, data.data() + at, sizeof s);
-        if (g_savedKnown.emplace(Bytes(s), true).second)
-        {
-            out.push_back(s);
-        }
+        memcpy(&s, record.data(), sizeof s);
+        out.push_back(s);
     }
     return out;
 }
@@ -3673,34 +3704,12 @@ bool AppendPipelineList()
         std::lock_guard<std::mutex> lock(g_warmLock);
         made.swap(g_madeSince);
     }
-    std::vector<SavedPipeline> fresh;
+    std::vector<std::string> records;
     for (const SavedPipeline & s : made)
     {
-        if (g_savedKnown.emplace(Bytes(s), true).second)
-        {
-            fresh.push_back(s);
-        }
+        records.push_back(Bytes(s));
     }
-    if (fresh.empty())
-    {
-        return false;
-    }
-    std::string path = PipelineListPath();
-    struct stat st;
-    bool start = stat(path.c_str(), &st) != 0 || st.st_size < 12;
-    FILE * f = fopen(path.c_str(), start ? "wb" : "ab");
-    if (!f)
-    {
-        return false;
-    }
-    if (start)
-    {
-        uint32_t head[3] = {kSavedMagic, kSavedVersion, sizeof(SavedPipeline)};
-        fwrite(head, sizeof head, 1, f);
-    }
-    fwrite(fresh.data(), sizeof(SavedPipeline), fresh.size(), f);
-    fclose(f);
-    return true;
+    return g_savedList.Add(PipelineListPath(), records);
 }
 
 // A shader for the warm-up thread, from the translation PipelineFor's draw would load
@@ -3884,6 +3893,7 @@ void StartPipelineCache()
                   : Troubleshooting("D3_VULKAN_GPL", "vulkan_gpl") == "0"
                       ? "off (D3_VULKAN_GPL=0 or vulkan_gpl 0)"
                   : g_gplOldNvidia ? "off (NVIDIA card older than Turing; vulkan_gpl 1 turns them on)"
+                  : g_gplRdna4     ? "off (AMD RX 9000 card; vulkan_gpl 1 turns them on)"
                                    : "off (the driver has no VK_EXT_graphics_pipeline_library)");
     if (g_gpl && GplOptimize())
     {
@@ -3974,8 +3984,7 @@ void MakeBlanks()
 // with the hdr setting, 8-bit window) keeps one of each instead of making both again every frame.
 Image * g_feedbackCopy[2];
 int g_feedbackLast;
-Image * g_depthCopy;
-Image * g_depthCopyOf;
+Image * g_depthCopy;                    // of g_depthCopyOf
 
 Image * CopyOf(Image * src, Image *& copy)
 {
@@ -3994,7 +4003,7 @@ Image * CopyOf(Image * src, Image *& copy)
         // The new image's layout change is in the upload buffer; make it happen first.
         SubmitAndWait();
     }
-    EndPass();
+    FlushClears();      // a clear still waiting for its pass belongs in the copy
     VkCommandBuffer cb = FrameCmd();
     VkImageCopy c = {};
     c.srcSubresource.aspectMask = src->isDepth ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT;
@@ -4302,6 +4311,17 @@ void DrawElementsBaseVertex(void * cb, int primitive, int indexType, int count, 
         g_stats[kNoTarget]++;
         return;
     }
+    if (g_pipelineSamples != g_passSamples)
+    {
+        // The copies above ended the pass and the new one draws with other samples, or there was
+        // no memory for MSAA (as in the Metal driver). The descriptor sets are the shaders' own.
+        pipeline = PipelineFor(topology);
+        if (!pipeline)
+        {
+            g_stats[kNoPipeline]++;
+            return;
+        }
+    }
     // A pass with one sample on a depth target whose multisampled picture is current, such as
     // the game's copies of the scene's colour (which keep the depth target set), leaves that
     // picture current while it only reads the depth (issue 425). Marked stale here, the next
@@ -4473,7 +4493,7 @@ VkPresentModeKHR g_presentMode = VK_PRESENT_MODE_FIFO_KHR;
 static void SetPresentMode()
 {
     g_presentMode = VK_PRESENT_MODE_FIFO_KHR;
-    if (!d3_vsync())
+    if (!d3_vsync() && g_surface)
     {
         uint32_t pm = 0;
         vkGetPhysicalDeviceSurfacePresentModesKHR(g_gpu, g_surface, &pm, nullptr);
@@ -4605,10 +4625,85 @@ bool SwapchainStale()
            (caps.currentExtent.width != g_swapExtent.width || caps.currentExtent.height != g_swapExtent.height);
 }
 
+void DropSwapchain()
+{
+    if (g_swapchain)
+    {
+        vkDeviceWaitIdle(g_device);
+        d3post::SwapchainChanged();
+        g_swapGeneration++;
+        vkDestroySwapchainKHR(g_device, g_swapchain, nullptr);
+        g_swapchain = VK_NULL_HANDLE;
+        g_swapImages.clear();
+    }
+}
+
+// The system took the window's surface away: Android does when the game goes to the background
+// or the screen goes off, and gives the window another when it comes back. Nothing can be shown
+// on the old one again, so a surface is made for the new one (MakeSwapchain). Any call that
+// takes the surface or the swap chain can be the first to say so.
+bool g_surfaceLost;
+
+bool SurfaceLost(VkResult r)
+{
+    g_surfaceLost = g_surfaceLost || r == VK_ERROR_SURFACE_LOST_KHR;
+    return r == VK_ERROR_SURFACE_LOST_KHR;
+}
+
+bool RemakeSurface()
+{
+    DropSwapchain();        // before its surface
+    if (g_surface)
+    {
+        fprintf(stderr, "vulkan: the system took the window's surface away; waiting for another\n");
+        vkDestroySurfaceKHR(g_instance, g_surface, nullptr);
+        g_surface = VK_NULL_HANDLE;
+    }
+    SDL_Window * window = static_cast<SDL_Window *>(d3_window_sdl());
+#ifdef __ANDROID__
+    // In the background the window has none, and SDL would pass that on to the driver.
+    SDL_SysWMinfo info;
+    SDL_VERSION(&info.version);
+    if (!SDL_GetWindowWMInfo(window, &info) || !info.info.android.window)
+    {
+        return false;
+    }
+#endif
+    VkSurfaceKHR made = VK_NULL_HANDLE;
+    if (!SDL_Vulkan_CreateSurface(window, g_instance, &made))
+    {
+        return false;
+    }
+    VkBool32 present = VK_FALSE;
+    if (vkGetPhysicalDeviceSurfaceSupportKHR(g_gpu, g_queueFamily, made, &present) != VK_SUCCESS || !present)
+    {
+        vkDestroySurfaceKHR(g_instance, made, nullptr);
+        return false;
+    }
+    g_surface = made;
+    g_surfaceLost = false;
+    g_swapFailure.failed = false;
+    SetPresentMode();       // (Vsync may have been changed meanwhile)
+    fprintf(stderr, "vulkan: the window has a surface again\n");
+    return true;
+}
+
 bool MakeSwapchain()
 {
-    VkSurfaceCapabilitiesKHR caps;
-    vkGetPhysicalDeviceSurfaceCapabilitiesKHR(g_gpu, g_surface, &caps);
+    if (g_surfaceLost && !RemakeSurface())
+    {
+        return false;       // tried again at the next frame
+    }
+    VkSurfaceCapabilitiesKHR caps = {};
+    const VkResult known = vkGetPhysicalDeviceSurfaceCapabilitiesKHR(g_gpu, g_surface, &caps);
+    if (SurfaceLost(known))
+    {
+        DropSwapchain();    // so that the next frame comes back here for another surface
+    }
+    if (known != VK_SUCCESS)
+    {
+        return false;
+    }
     UnturnSurface(caps);
     if (caps.currentExtent.width == 0 || caps.currentExtent.height == 0)
     {
@@ -4690,6 +4785,7 @@ bool MakeSwapchain()
     const VkResult result = vkCreateSwapchainKHR(g_device, &ci, nullptr, &made);
     if (result != VK_SUCCESS)
     {
+        SurfaceLost(result);
         if (!g_swapFailure.failed)
         {
             fprintf(stderr, "vulkan: could not create a %ux%u swap chain (%d); trying again when the window's size changes\n",
@@ -4700,15 +4796,7 @@ bool MakeSwapchain()
         g_swapFailure.at = std::chrono::steady_clock::now();
         // The old swap chain is retired even so: it can show nothing more, and the next
         // attempt starts without it.
-        if (g_swapchain)
-        {
-            vkDeviceWaitIdle(g_device);
-            d3post::SwapchainChanged();
-            g_swapGeneration++;
-            vkDestroySwapchainKHR(g_device, g_swapchain, nullptr);
-            g_swapchain = VK_NULL_HANDLE;
-            g_swapImages.clear();
-        }
+        DropSwapchain();
         return false;
     }
     if (g_swapFailure.failed)
@@ -4716,13 +4804,7 @@ bool MakeSwapchain()
         fprintf(stderr, "vulkan: swap chain made again at %ux%u\n", g_swapExtent.width, g_swapExtent.height);
         g_swapFailure.failed = false;
     }
-    if (g_swapchain)
-    {
-        vkDeviceWaitIdle(g_device);
-        d3post::SwapchainChanged();
-        g_swapGeneration++;
-        vkDestroySwapchainKHR(g_device, g_swapchain, nullptr);
-    }
+    DropSwapchain();
     g_swapchain = made;
     vkGetSwapchainImagesKHR(g_device, g_swapchain, &n, nullptr);
     g_swapImages.resize(n);
@@ -5437,8 +5519,16 @@ void OverlayDraw(VkCommandBuffer, VkImage) {}
 void LoadingFrame(double seconds)
 {
     std::unique_lock<std::recursive_mutex> lock(g_lock, std::try_to_lock);
-    if (!lock.owns_lock() || !g_device || !g_swapchain || g_framesPresented)
+    if (!lock.owns_lock() || !g_device || g_framesPresented)
     {
+        return;
+    }
+    if (!g_swapchain)
+    {
+        if (g_surfaceLost)
+        {
+            MakeSwapchain();
+        }
         return;
     }
     static VkCommandBuffer s_cmd;
@@ -5482,7 +5572,7 @@ void LoadingFrame(double seconds)
     }
     uint32_t imageIndex = 0;
     VkResult r = vkAcquireNextImageKHR(g_device, g_swapchain, 0, s_acquired, VK_NULL_HANDLE, &imageIndex);
-    if (r == VK_ERROR_OUT_OF_DATE_KHR)
+    if (r == VK_ERROR_OUT_OF_DATE_KHR || SurfaceLost(r))
     {
         vkDeviceWaitIdle(g_device);
         MakeSwapchain();
@@ -5525,7 +5615,7 @@ void LoadingFrame(double seconds)
     pi.pImageIndices = &imageIndex;
     r = vkQueuePresentKHR(g_queue, &pi);
     DeviceLost(vkQueueWaitIdle(g_queue), "the loading bar");       // the command buffer and the bar's buffer are reused
-    if (r == VK_ERROR_OUT_OF_DATE_KHR || (r == VK_SUBOPTIMAL_KHR && SwapchainStale()))
+    if (r == VK_ERROR_OUT_OF_DATE_KHR || SurfaceLost(r) || (r == VK_SUBOPTIMAL_KHR && SwapchainStale()))
     {
         MakeSwapchain();
     }
@@ -5590,7 +5680,7 @@ void PresentTexture(void * queue, WindowDesc * window, int index)
             g_presentHeight = source->height;
             VkResult r = vkAcquireNextImageKHR(g_device, g_swapchain, UINT64_MAX, Cur().acquired, VK_NULL_HANDLE, &imageIndex);
             DeviceLost(r, "the window's next image");
-            if (r == VK_ERROR_OUT_OF_DATE_KHR)
+            if (r == VK_ERROR_OUT_OF_DATE_KHR || SurfaceLost(r))
             {
                 vkDeviceWaitIdle(g_device);
                 MakeSwapchain();
@@ -5695,7 +5785,7 @@ void PresentTexture(void * queue, WindowDesc * window, int index)
             DeviceLost(r, "showing the frame");
             // No wait for the GPU here: the next frame is recorded into the next slot while
             // this one is drawn (the game's data was copied as each command was recorded).
-            if (r == VK_ERROR_OUT_OF_DATE_KHR || (r == VK_SUBOPTIMAL_KHR && SwapchainStale()))
+            if (r == VK_ERROR_OUT_OF_DATE_KHR || SurfaceLost(r) || (r == VK_SUBOPTIMAL_KHR && SwapchainStale()))
             {
                 MakeSwapchain();
             }
@@ -5886,7 +5976,11 @@ bool Start()
     const std::string gplSetting = Troubleshooting("D3_VULKAN_GPL", "vulkan_gpl");
     g_gplOldNvidia = g_gpuProps.vendorID == 0x10DE && !HasExtension(deviceList, VK_NV_MESH_SHADER_EXTENSION_NAME) &&
                      !HasExtension(deviceList, VK_EXT_MESH_SHADER_EXTENSION_NAME);
-    const bool gplOff = gplSetting == "0" || (g_gplOldNvidia && gplSetting != "1");
+    // AMD's RX 9000 cards (RDNA 4: Navi 48 is 0x7550-0x7551, Navi 44 0x7590; the 0x75xx range
+    // is theirs) draw coloured dots, red speckles and black heroes from the title screen on
+    // with libraries on, and draw correctly with them off (issue 542, Adrenalin 26.12.1).
+    g_gplRdna4 = g_gpuProps.vendorID == 0x1002 && g_gpuProps.deviceID >= 0x7550 && g_gpuProps.deviceID <= 0x75FF;
+    const bool gplOff = gplSetting == "0" || ((g_gplOldNvidia || g_gplRdna4) && gplSetting != "1");
     g_gpl = gplListed && hasGpl.graphicsPipelineLibrary && !gplOff;
     want.shaderInt16 = have.shaderInt16;
     want.shaderInt64 = have.shaderInt64;

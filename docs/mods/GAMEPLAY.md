@@ -17,8 +17,11 @@ corruption and the developer keys.
   game's speed. Turn it off again with `-DD3_MOD_RUN_SPEED=`.
 - **Experience** (setting `xp_multiplier`, on the Gameplay page): every grant of
   experience, from kills, quests, bounties and rifts, at 2, 5, 10 or 100 times the game's,
-  so levels and then paragon levels come that much faster. It changes at once. The Cheats
-  page's level and paragon rows still add exactly what they say.
+  so levels and then paragon levels come that much faster. **None** (issue 502) turns
+  experience off: kills, quests, bounties and rifts give none, so the hero stays at their
+  level and paragon level. The game's messages for rift rewards and kill streaks still
+  show the experience they would have given. It changes at once. The Cheats page's level and paragon rows
+  still add exactly what they say, with any choice.
   `src/mods/cheats.cpp` (`D3ModExperience`), through `X/Server/Experience.cpp`.
 - **Monster density** (setting `monster_density`, on the Gameplay page; issue 374): every
   pack of ordinary monsters the game places, in the open world, dungeons and rifts, has 2,
@@ -56,6 +59,14 @@ corruption and the developer keys.
   same four things as Jester God's Switch cheat (issue 171): the casting cooldown, both
   cooldowns that skill scripts set, and the recharge time of skills with charges.
   `src/mods/cheats.cpp` (`D3ModNoCooldown`).
+- **No critical hit caps** (setting `no_crit_caps`, on the Gameplay page; issue 562): the
+  game stops Critical Hit Chance and Critical Hit Damage at a cap, however much more the
+  hero's items, paragon points and skills add. With this on the chance goes up to 100%, where
+  every hit is critical, and the damage has no limit. It changes at once, on the character
+  sheet too, and covers heroes, followers and pets; monsters keep their caps. It only lifts
+  the totals: how high each item or paragon stat rolls is the game's. In a game with others
+  the host's setting counts for the hits. `src/mods/cheats.cpp` (`D3ModCritCap`), through
+  `X/Common/Powers/PowersCommon.cpp` and `X/Server/Powers/PowerAPI.cpp`.
 - **No paragon reset** (setting `no_paragon_reset`, on the Gameplay page): the game empties a
   paragon category (Core, Offense, Defense, Utility) when its points are over a stat's cap or
   the category's cap; with this on it keeps them. Like the Switch cheat "No paragon reset
@@ -85,6 +96,19 @@ corruption and the developer keys.
   the **Zoom with Controller** row (setting `zoom_button`) picks L3 with the right stick, R3
   with the left stick, or off. The zoom is kept for the next start (setting `camera_zoom`);
   choosing a **Camera Distance** puts it back to that distance. The chase camera follows it.
+- With the camera further back than the game's own (Camera distance or the zoom), what the
+  game only draws near the hero reaches the screen's edges again (issue #496,
+  `src/mods/far_detail.cpp`): the sun's shadows, grass and other ground clutter, the world
+  loaded around the hero (and the props the game sends for it), and the camera's far plane all
+  grow with the camera's distance. From Camera distance 1.25 the shadows and clutter reach all
+  the ground the camera sees, up to the top corners, where at the game's own distance they
+  stop short of them. On a screen wider than 16:9 the shadows and clutter also
+  grow with its width, at any camera distance. So does the range at which the game wakes
+  monsters and places props such as the blacksmith's anvil (120 units from the hero at the
+  game's own distance): with the camera pulled back, monsters further away wake earlier.
+  Shadows spread over more ground get softer; Options > Video > Shadow detail at 2048 or
+  4096 keeps them sharp. Zoomed out while standing still, the extra scenes load once the
+  hero moves a few steps. In online games the host's camera decides what the server loads.
 - `-DD3_MOD_CHASE_CAMERA=1`: F4 switches to a chase camera behind and above the hero (a
   third-person view) and back; `D3_CHASE_CAMERA=1` starts with it on. It swings round
   behind the hero while they walk; the left stick already works through the screen, so up
@@ -179,6 +203,15 @@ corruption and the developer keys.
   - `NoRestrictions`: items kept for later acts, for rifts, for hardcore heroes or for
     a season's unlocks drop anywhere.
   - `KadalaLegendaries`: every Kadala purchase is a legendary or set item.
+
+- **Bounty caches at the Altar of Rites** (setting `altar_bounty_cache`, on the Gameplay
+  page; issue 551): one of the altar's seals costs a Challenge Rift Cache. With this on, a
+  hero with none in the backpack or stash pays with a Horadric Cache from bounties instead.
+  A Challenge Rift Cache is still used first. Any act's cache works, and the one from the
+  lowest difficulty you have goes first; the altar shows which. It changes at once. In a game
+  with others, you and the host both need it on: the game's own server doesn't refuse a seal
+  that isn't paid for, so with the host's off the seal opens and no cache is taken.
+  `src/mods/cheats.cpp` (`D3ModAltarCache`), through `X/Common/sub_71004b72d0.cpp`.
 
 ## Challenge Rifts
 

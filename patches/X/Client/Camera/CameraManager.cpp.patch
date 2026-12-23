@@ -6,3 +6,58 @@
 @@ replace
         { const Matrix4x4 & D3ModFsr3Projection(int32, const Matrix4x4 &); GfxProjectionMatrixSet(D3ModFsr3Projection(nCameraIndex, cam.mProjection)); }
 @@ end
+
+# Issue 496: the sun's shadow map covers a square 128 units wide around the hero, sized for the
+# game's camera. With Camera distance or the zoom it grows with the camera's distance, and on a
+# screen wider than 16:9 with its width; with the camera pulled back it grows on to take in all
+# the ground the camera sees, so shadows reach the screen's edges (src/mods/far_detail.cpp).
+# D3ModViewReach measures that ground: where the corners of the camera's view meet the ground at
+# the hero's height, as far from the hero as the shadow map measures (across the sun's direction)
+# or, for clutter (CGame.cpp.patch), straight.
+@@ patch mod
+@@ find
+static void sBuildOutdoorShadowCam(CameraState & cmsOutdoor, const Vector3D & targetPos, Light * ptLight) {
+@@ replace
+float D3ModViewReach(const Vector3D & wpTarget, const Light * ptLight) {
+    const Camera & tCam = CameraManagerGetCamera(GetRWindowMgr()->GetCurrentRWindow().GetCameraIndex());
+    const Vector3D wpFrom = tCam.cmState.transform.wp;
+    Vector3D wvAcross(cgwpNull), wvUp(cgwpNull);
+    if (ptLight) {
+        Vector3D wvSun = ptLight->tState.wv;
+        wvSun.Normalize();
+        wvAcross = Vector3D::CrossProduct(wvSun, cgwvZAxis);
+        wvAcross.Normalize();
+        wvUp = Vector3D::CrossProduct(wvAcross, wvSun);
+        wvUp.Normalize();
+    }
+    float flReach = 0.0f;
+    for (int32 i = 4; i < 8; i++) {  // the far plane's corners
+        const Vector3D wvRay = tCam.wp[i] - wpFrom;
+        Vector3D wp = tCam.wp[i];
+        if (wvRay.z < -0.001f) {
+            const float t = (wpTarget.z - wpFrom.z) / wvRay.z;
+            if (t < 1.0f) {
+                wp = wpFrom + wvRay * t;
+            }
+        }
+        const Vector3D wv = wp - wpTarget;
+        float fl = wv.Magnitude();
+        if (ptLight) {
+            const float flX = Math::Abs(Vector3D::DotProduct(wv, wvAcross));
+            const float flY = Math::Abs(Vector3D::DotProduct(wv, wvUp));
+            fl = flX > flY ? flX : flY;
+        }
+        flReach = fl > flReach ? fl : flReach;
+    }
+    return flReach;
+}
+
+static void sBuildOutdoorShadowCam(CameraState & cmsOutdoor, const Vector3D & targetPos, Light * ptLight) {
+@@ end
+
+@@ patch mod
+@@ find
+    float flMaxDist = flLargestAllowedShadowDist;
+@@ replace
+    float D3ModFarDetailShadowWidth(float, float); float flMaxDist = D3ModFarDetailShadowWidth(flLargestAllowedShadowDist, D3ModViewReach(targetPos, ptLight));
+@@ end

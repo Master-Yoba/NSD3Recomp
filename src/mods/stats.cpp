@@ -27,6 +27,7 @@
 #include "X/Common/SNO/SNOFiles.h"
 #include "X/Server/SGameStatsSwig.h"
 #include "stats.h"
+#include "../compat/d3_replace_file.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -225,12 +226,10 @@ void sSave()
         remove(temp.c_str());
         return;
     }
-#ifdef _WIN32
-    remove(path.c_str());  // rename won't replace a file on Windows
-#endif
-    if (rename(temp.c_str(), path.c_str()) != 0)
+    if (!d3_replace_file(temp.c_str(), path.c_str()))
     {
         fprintf(stderr, "stats: can't replace %s\n", path.c_str());
+        remove(temp.c_str());
         return;
     }
     gDirty = false;

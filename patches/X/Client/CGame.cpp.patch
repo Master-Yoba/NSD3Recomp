@@ -148,3 +148,13 @@ void CGameInitializeGame(const GameParams & tParams) {
         { void D3ModToneMap(RWindow &, const IRect2D &); D3ModToneMap(tRWindow, rectViewport3D); }
         SNO snoFXAAResult = PostFXFSAA(tRWindow, rectViewport3D);
 @@ end
+
+# Issue 496: clutter's range is fitted to the ground the camera sees once a frame, from the hero
+# the sun's shadow follows (src/mods/far_detail.cpp, CameraManager.cpp.patch).
+@@ patch mod
+@@ find
+        wpPlayerPos = ptRActorPlayer->tLocation.tWorldLocation.transform.wp;
+@@ replace
+        wpPlayerPos = ptRActorPlayer->tLocation.tWorldLocation.transform.wp;
+        { float D3ModViewReach(const Vector3D &, const Light *); void D3ModFarDetailSetClutterReach(float); D3ModFarDetailSetClutterReach(D3ModViewReach(wpPlayerPos, nullptr)); }
+@@ end

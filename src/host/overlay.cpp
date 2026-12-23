@@ -5,6 +5,7 @@
 // ImGui is used from the render thread only: the window's input arrives on the main thread,
 // so it is queued here and handed to ImGui at the start of each frame.
 #include "host/overlay.h"
+#include "host/overlay_font.h"
 #include "script_hud.h"
 #include "host/window.h"
 
@@ -20,6 +21,7 @@
 
 extern "C" const char * d3_save_dir(void);  // src/nn/fs/fs.cpp
 void D3OverlayMenu(bool & open);            // src/host/overlay_menu.cpp
+__attribute__((weak)) const char * D3TextLanguage();  // src/mods/language_packs.cpp
 
 namespace {
 
@@ -363,7 +365,7 @@ extern "C" void d3_overlay_context(void)
     const char * save = d3_save_dir();
     g_iniPath = std::string(save ? save : ".") + "/overlay.ini";
     io.IniFilename = g_iniPath.c_str();
-    io.Fonts->AddFontDefaultVector();
+    D3OverlayFonts();
     Style();
 }
 
@@ -445,6 +447,7 @@ extern "C" int d3_overlay_frame(int width, int height)
     // Escape, or B on a controller, closes the menu when there was nothing to cancel first (no
     // list open, no text being typed) as the frame began.
     const bool canClose = !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup) && !ImGui::IsAnyItemActive();
+    D3OverlayFontsUpdate(D3TextLanguage ? D3TextLanguage() : nullptr);
     ImGui::NewFrame();
     bool open = true;
     if (menuOpen)

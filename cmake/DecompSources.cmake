@@ -83,9 +83,10 @@ endif()
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 set(_all ${D3_GAME_SOURCES} ${D3_MIDDLEWARE_SOURCES})
 file(WRITE "${CMAKE_BINARY_DIR}/decomp_sources.txt" "${_all}")
-execute_process(COMMAND ${Python3_EXECUTABLE} "${PROJECT_SOURCE_DIR}/tools/link_order.py" "${D3_DECOMP_ROOT}"
+# Both ways in UTF-8 whatever the code page: the decomp may be in a folder with an accent in its name.
+execute_process(COMMAND ${Python3_EXECUTABLE} -X utf8 "${PROJECT_SOURCE_DIR}/tools/link_order.py" "${D3_DECOMP_ROOT}"
     INPUT_FILE "${CMAKE_BINARY_DIR}/decomp_sources.txt"
-    OUTPUT_VARIABLE D3_DECOMP_SOURCES RESULT_VARIABLE _status)
+    OUTPUT_VARIABLE D3_DECOMP_SOURCES RESULT_VARIABLE _status ENCODING UTF-8)
 if(NOT _status EQUAL 0)
     message(FATAL_ERROR "tools/link_order.py failed")
 endif()
@@ -413,6 +414,9 @@ set(D3_MOD_CAMERA_DISTANCE "" CACHE STRING "Mod: multiply the camera's distance 
 # Zooming in and out while playing (issue #414: keys, wheel, a stick click held with the other
 # stick) multiplies it again; src/mods/camera_zoom.cpp.
 list(APPEND D3_DECOMP_SOURCES "${PROJECT_SOURCE_DIR}/src/mods/camera_zoom.cpp")
+# Shadows, clutter, scene loading and the far plane reach the screen's edges with the camera
+# pulled back (issue #496); src/mods/far_detail.cpp.
+list(APPEND D3_DECOMP_SOURCES "${PROJECT_SOURCE_DIR}/src/mods/far_detail.cpp")
 
 # D3_MOD_TARGET_MARKER (setting target_marker, issue #55): how the targeted enemy is shown:
 # outline (the game's own, also when unset), marker (the local co-op arrow above the target,
@@ -464,14 +468,17 @@ list(APPEND D3_DECOMP_SOURCES "${PROJECT_SOURCE_DIR}/src/mods/season_cache.cpp")
 # main menu acts on the request for the hero it shows (src/mods/season_convert.inc). With one
 # stash for both sides (setting stash_shared, issue #462) the main menu also moves seasonal
 # stash items into the non-seasonal stash (src/mods/shared_stash.cpp); out of a game, so no
-# hero has the stash loaded.
+# hero has the stash loaded. It also turns the chosen season themes on, so that it lists them
+# before the first game (src/mods/theme.cpp, issue #537).
 # Kind: mod.
 d3_patch_source("X/Client/UserInterface/Console/UIConsoleMainMenu.cpp"
     --replace "} }@D3_PATCH_NEWLINE@namespace UIMainMenu { namespace Console {@D3_PATCH_NEWLINE@"
-              "} }@D3_PATCH_NEWLINE@#include \"${PROJECT_SOURCE_DIR}/src/mods/season_convert.inc\"@D3_PATCH_NEWLINE@void D3ModSharedStashMerge()$<SEMICOLON>@D3_PATCH_NEWLINE@namespace UIMainMenu { namespace Console {@D3_PATCH_NEWLINE@"
+              "} }@D3_PATCH_NEWLINE@#include \"${PROJECT_SOURCE_DIR}/src/mods/season_convert.inc\"@D3_PATCH_NEWLINE@void D3ModSharedStashMerge()$<SEMICOLON>@D3_PATCH_NEWLINE@void D3ModThemeMenu()$<SEMICOLON>@D3_PATCH_NEWLINE@namespace UIMainMenu { namespace Console {@D3_PATCH_NEWLINE@"
     --replace "    UpdateLogoText()$<SEMICOLON>@D3_PATCH_NEWLINE@"
-              "    UpdateLogoText()$<SEMICOLON> ::D3ModSeasonConvertUpdate()$<SEMICOLON> if (!::Console::Screens::IsModalDialogVisible() && !::Console::Screens::IsScreenTransitioning()) ::D3ModSharedStashMerge()$<SEMICOLON>@D3_PATCH_NEWLINE@")
+              "    UpdateLogoText()$<SEMICOLON> ::D3ModThemeMenu()$<SEMICOLON> ::D3ModSeasonConvertUpdate()$<SEMICOLON> if (!::Console::Screens::IsModalDialogVisible() && !::Console::Screens::IsScreenTransitioning()) ::D3ModSharedStashMerge()$<SEMICOLON>@D3_PATCH_NEWLINE@")
 list(APPEND D3_DECOMP_SOURCES "${PROJECT_SOURCE_DIR}/src/mods/shared_stash.cpp")
+# The conversion carries the hero's Kanai's Cube powers to its new side of the account.
+list(APPEND D3_DECOMP_SOURCES "${PROJECT_SOURCE_DIR}/src/mods/season_convert.cpp")
 # Starting a seasonal game warns that players not signed in online miss the leaderboards;
 # offline there are none, so the check is skipped.
 # Kind: port.
@@ -1103,6 +1110,11 @@ endif()
 set(D3_MOD_EXCLUSIVES "" CACHE STRING "Mod: PlayStation exclusives (the Last of Us rift, Guise of the Colossi); 1 to turn on, empty for off")
 list(APPEND D3_DECOMP_SOURCES "${PROJECT_SOURCE_DIR}/src/mods/exclusives.cpp")
 
+# Rift maps (issue 507, settings rift_maps_off, grift_maps_off and grift_maps_on, chosen on the
+# Mods menu): which maps Nephalem and Greater Rifts can use, set on the rift tables' weights
+# before a rift is made (src/mods/rift_maps.cpp, patch in DungeonFinderDefinition.cpp.patch).
+list(APPEND D3_DECOMP_SOURCES "${PROJECT_SOURCE_DIR}/src/mods/rift_maps.cpp")
+
 # D3_MOD_EDITION_COSMETICS=1 (setting edition_cosmetics) learns the wings, pets and portrait
 # frames the other console editions kept for themselves, when a hero joins a game (the call is in
 # the SHero.cpp patch above; src/mods/edition_cosmetics.cpp).
@@ -1262,6 +1274,11 @@ list(APPEND D3_DECOMP_SOURCES "${PROJECT_SOURCE_DIR}/src/mods/followers.cpp")
 # Kind: mod.
 list(APPEND D3_DECOMP_SOURCES "${PROJECT_SOURCE_DIR}/src/mods/classless.cpp")
 
+# AI heroes (always built; setting ai_heroes, Mods: Experimental; issue #552). Its patches are in
+# patches/ (InputNX64.cpp, CPlayerInput.cpp, LocalPlayerClamping.cpp).
+# Kind: mod.
+list(APPEND D3_DECOMP_SOURCES "${PROJECT_SOURCE_DIR}/src/mods/ai_heroes.cpp")
+
 # Uncapped blood shards (setting uncapped_blood_shards; issue #357): blood shards have no cap,
 # like gold and crafting materials. The game's cap (500 + 10 per solo Greater Rift level, the
 # item's stack size) comes from ItemGetMaxStackSize, which every pickup, reward, loot stack and
@@ -1383,15 +1400,16 @@ list(APPEND D3_DECOMP_SOURCES "${PROJECT_SOURCE_DIR}/src/mods/corrupt.cpp")
 # set), the DoubleBloodShards and DoubleRiftKeystones community buffs (through the season
 # theme mod), SecretAreas (Development Hell and the Quality Well, two developer joke areas the
 # data never spawns), HolidayGifts (the 2022 holiday event's gifts from treasure goblins and
-# Greater Rift Guardians, src/mods/holiday_gifts.inc), and WorldBoss, our own event (src/mods/worldboss.cpp): every
+# Greater Rift Guardians, src/mods/holiday_gifts.inc), UdderCowlamity (Kanai's Stomping Grounds
+# and the Mysterious Chest all year instead of in March, issue #536), and WorldBoss, our own event (src/mods/worldboss.cpp): every
 # D3_MOD_WORLD_BOSS_MINUTES (setting world_boss_minutes) a rift guardian is announced and its
 # spot in the hero's area marked on the minimap; it appears when the hero gets there.
-set(D3_MOD_EVENTS "" CACHE STRING "Mod: events (Anniversary, CowLevel, DoubleBloodShards, DoubleRiftKeystones, HolidayGifts, SecretAreas, WorldBoss; comma-separated); empty for off")
+set(D3_MOD_EVENTS "" CACHE STRING "Mod: events (Anniversary, CowLevel, DoubleBloodShards, DoubleRiftKeystones, HolidayGifts, SecretAreas, UdderCowlamity, WorldBoss; comma-separated); empty for off")
 set(D3_MOD_WORLD_BOSS_MINUTES "10" CACHE STRING "Mod: minutes between world bosses (with D3_MOD_EVENTS=WorldBoss)")
 string(REPLACE "," ";" _events "${D3_MOD_EVENTS}")
 foreach(_event IN LISTS _events)
-    if(NOT _event MATCHES "^(Anniversary|CowLevel|DoubleBloodShards|DoubleRiftKeystones|HolidayGifts|SecretAreas|WorldBoss)$")
-        message(FATAL_ERROR "D3_MOD_EVENTS: unknown event '${_event}' (Anniversary, CowLevel, DoubleBloodShards, DoubleRiftKeystones, HolidayGifts, SecretAreas, WorldBoss)")
+    if(NOT _event MATCHES "^(Anniversary|CowLevel|DoubleBloodShards|DoubleRiftKeystones|HolidayGifts|SecretAreas|UdderCowlamity|WorldBoss)$")
+        message(FATAL_ERROR "D3_MOD_EVENTS: unknown event '${_event}' (Anniversary, CowLevel, DoubleBloodShards, DoubleRiftKeystones, HolidayGifts, SecretAreas, UdderCowlamity, WorldBoss)")
     endif()
 endforeach()
 if(D3_MOD_WORLD_BOSS_MINUTES AND NOT D3_MOD_WORLD_BOSS_MINUTES MATCHES "^[1-9][0-9]*$")
@@ -1686,7 +1704,8 @@ d3_patch_source("${_ui}/UIConsoleStartupFlow.cpp"
 # AnySlot: armour and jewellery in any armour or jewellery slot (not the hands).
 # NoUniqueEquip: wear more than one of a unique-equipped legendary, such as two of a ring.
 # AutoPickup: walking over legendary and set items picks them up, like gold; AutoPickupAll: any
-# item. Items the hero drops are marked so they stay on the ground.
+# item. Items the hero drops are marked so they stay on the ground, and while there are AI heroes
+# (issue 552) all of them are, so that those know what somebody dropped.
 # Kind: port.
 d3_patch_source("X/Common/ActorInventory.cpp"
     --replace "    if (!ItemIsAllowedInSlot(tInvLoc.eSlot, pItemTypeDef))"
@@ -1698,7 +1717,7 @@ d3_patch_source("X/Common/ActorInventory.cpp"
     --replace "                (gbidLinkedPowerOutter != GBID_NONE || gbidLinkedPowerInner != GBID_NONE))"
               "                !${_qol_NoUniqueEquip} && (gbidLinkedPowerOutter != GBID_NONE || gbidLinkedPowerInner != GBID_NONE))"
     --replace "        if (ItemIsAutoPickup(tACDItem))"
-              "        if (ItemIsAutoPickup(tACDItem) || ${_qol_AutoPickupAll} || (${_qol_AutoPickup} && (ItemIsLegendary(tACDItem.hGB.gbid) || ItemIsSetItem(tACDItem.hGB.gbid))) || [&]() { bool D3ModLootAutoPickup(const ActorCommonData &, const ActorCommonData &)$<SEMICOLON> return D3ModLootAutoPickup(tACDWantingToDrop, tACDItem)$<SEMICOLON> }())")
+              "        if (ItemIsAutoPickup(tACDItem) || ${_qol_AutoPickupAll} || (${_qol_AutoPickup} && (ItemIsLegendary(tACDItem.hGB.gbid) || ItemIsSetItem(tACDItem.hGB.gbid))) || [&]() { bool D3ModLootAutoPickup(const ActorCommonData &, const ActorCommonData &)$<SEMICOLON> return D3ModLootAutoPickup(tACDWantingToDrop, tACDItem)$<SEMICOLON> }() || []() { bool D3ModAiHeroesDropMark()$<SEMICOLON> return D3ModAiHeroesDropMark()$<SEMICOLON> }())")
 # Kind: port.
 d3_patch_source("${_ui}/UIConsoleInventoryFilters.cpp"
     --replace "    if (!ACDInventoryItemAllowedInThisSlotType(ptACDItem->hGB.gbid, eSlot)) return FALSE$<SEMICOLON>"
@@ -1706,7 +1725,7 @@ d3_patch_source("${_ui}/UIConsoleInventoryFilters.cpp"
 # Kind: port.
 d3_patch_source("X/Common/ActorCommonData.cpp"
     --replace "            ItemIsAutoPickup(*ptACDItem) &&"
-              "            (ItemIsAutoPickup(*ptACDItem) || (!ptACDItem->AttributesGetInt(ATTRIBUTE_NO_AUTO_PICKUP) && (${_qol_AutoPickupAll} || (${_qol_AutoPickup} && (ItemIsLegendary(ptACDItem->hGB.gbid) || ItemIsSetItem(ptACDItem->hGB.gbid))) || [&]() { bool D3ModLootAutoPickup(const ActorCommonData &, const ActorCommonData &)$<SEMICOLON> return !IsPet() && D3ModLootAutoPickup(*this, *ptACDItem)$<SEMICOLON> }()))) &&"
+              "            (ItemIsAutoPickup(*ptACDItem) || (!ptACDItem->AttributesGetInt(ATTRIBUTE_NO_AUTO_PICKUP) && ![&]() { bool D3ModAiHeroLeaves(const ActorCommonData &, const ActorCommonData &)$<SEMICOLON> return D3ModAiHeroLeaves(*this, *ptACDItem)$<SEMICOLON> }() && (${_qol_AutoPickupAll} || (${_qol_AutoPickup} && (ItemIsLegendary(ptACDItem->hGB.gbid) || ItemIsSetItem(ptACDItem->hGB.gbid))) || [&]() { bool D3ModLootAutoPickup(const ActorCommonData &, const ActorCommonData &)$<SEMICOLON> return !IsPet() && D3ModLootAutoPickup(*this, *ptACDItem)$<SEMICOLON> }()))) &&"
     # AutoPickupAll: standing on common items with a full bag says nothing; legendary, set and
     # the game's own auto-pickup items (gold, globes) still say the bag is full.
     --replace "                if (eResponse != PICKUP_RESPONSE_OK && eResponse != PICKUP_RESPONSE_OWNED_BY_OTHER)"

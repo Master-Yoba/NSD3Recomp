@@ -7,8 +7,11 @@
 //                                     ("-1=60 (console)")
 //   "on <name>"                       a setting on (1) or off (0)
 //   "item <name> <item>"              one item of a comma-separated list
-// The command word may end in "*" for a setting that takes effect at the next start and "!"
-// for one whose items are saved with heroes (turning it off asks for a second press).
+//   "item~ <name> <item>"             the same, ticked while the list does NOT name the item (a
+//                                     list of what is turned off, for things on by default)
+// The command word may end in "*" for a setting that takes effect at the next start, "!"
+// for one whose items are saved with heroes (turning it off asks for a second press) and "~"
+// for an item row whose list names what is off.
 // The setting names are also RecompLauncher's setting ids: keep them as they are.
 #pragma once
 
@@ -24,7 +27,7 @@ namespace D3ModRows {
 struct D3ModRow
 {
     char szKind[8];
-    bool bRestart, bSaved;
+    bool bRestart, bSaved, bInverted;
     char szName[48];
     const char * szArg;
 };
@@ -33,7 +36,7 @@ static inline bool sParseRow(LPCSTR szCommand, D3ModRow & tRow)
 {
     memset(&tRow, 0, sizeof tRow);
     int n = 0;
-    while (szCommand[n] && szCommand[n] != ' ' && szCommand[n] != '*' && szCommand[n] != '!' && n < 7)
+    while (szCommand[n] && szCommand[n] != ' ' && szCommand[n] != '*' && szCommand[n] != '!' && szCommand[n] != '~' && n < 7)
     {
         tRow.szKind[n] = szCommand[n];
         n++;
@@ -43,9 +46,9 @@ static inline bool sParseRow(LPCSTR szCommand, D3ModRow & tRow)
     {
         return false;
     }
-    for (; szCommand[n] == '*' || szCommand[n] == '!'; n++)
+    for (; szCommand[n] == '*' || szCommand[n] == '!' || szCommand[n] == '~'; n++)
     {
-        (szCommand[n] == '*' ? tRow.bRestart : tRow.bSaved) = true;
+        (szCommand[n] == '*' ? tRow.bRestart : szCommand[n] == '!' ? tRow.bSaved : tRow.bInverted) = true;
     }
     while (szCommand[n] == ' ')
     {
@@ -165,7 +168,7 @@ static inline void sSetItem(const D3ModRow & tRow, bool bOn)
         D3ModThemeSet(tRow.szArg, bOn);
         return;
     }
-    d3_mod_set_item(tRow.szName, tRow.szArg, bOn);
+    d3_mod_set_item(tRow.szName, tRow.szArg, tRow.bInverted ? !bOn : bOn);
 }
 
 static inline bool sRowOn(const D3ModRow & tRow, bool bStart)
@@ -176,7 +179,7 @@ static inline bool sRowOn(const D3ModRow & tRow, bool bStart)
     }
     if (strcmp(tRow.szKind, "item") == 0)
     {
-        return (bStart ? d3_mod_start_has(tRow.szName, tRow.szArg) : d3_mod_has(tRow.szName, tRow.szArg)) != 0;
+        return ((bStart ? d3_mod_start_has(tRow.szName, tRow.szArg) : d3_mod_has(tRow.szName, tRow.szArg)) != 0) != tRow.bInverted;
     }
     return (bStart ? d3_mod_start_on(tRow.szName) : d3_mod_on(tRow.szName)) != 0;
 }
@@ -302,6 +305,8 @@ static const char * const kD3ModAccessibilityRows[][3] = {
      "The left stick does the right stick's job and the other way round, clicks too. For one-handed play."},
     {"Vibration", "set vibration normal=Normal|light=Light|strong=Strong|off=Off",
      "How strongly the controller rumbles when the game shakes it."},
+    {"Rumble for every skill", "on skill_rumble",
+     "Every skill and its hits rumble the controller, bigger skills harder. Vibration sets the strength."},
     {"Text size", "set* text_size 0=normal|2=larger|4=largest",
      "Draws menu and HUD text bigger (next start). Labels with no room for it stay at their usual size."},
     {"Subtitle size", "set subtitle_size normal=Normal|large=Large|huge=Huge",
@@ -349,6 +354,14 @@ static const char * const kD3ModStatusRows[][3] = {
 static const char * const kD3ModExperimentalRows[][3] = {
     {"Classless hero", "on classless",
      "Experimental. Use every class's skills: in Skills, page past the last category. They cost your own resource."},
+    {"AI heroes", "set ai_heroes 0=Off|1=1|2=2|3=3",
+     "Experimental. Heroes of any class that play beside you by themselves, like followers. Each joins a few seconds into a game; the first time you make or choose its hero. They keep their own gear and level."},
+    {"Play as", "set ai_hero_control 0=Your hero|1=AI hero 1|2=AI hero 2|3=AI hero 3",
+     "Moves your controller to an AI hero, to change its gear and skills in the usual menus. Yours plays by itself meanwhile."},
+    {"AI heroes' loot", "set ai_hero_loot 0=Leave|1=Keep legendaries|2=Filter only",
+     "AI heroes pick up the gear that drops for them and salvage what the Loot Filter doesn't keep; you get the materials. Keep legendaries always keeps those too. Filter only keeps just the filter's, and ancients."},
+    {"Choose AI heroes each time", "on ai_hero_choose",
+     "Asks which hero each AI hero should be when it joins, instead of the one it played last."},
 };
 
 // Mods: Scripts (issue 73, src/mods/scripts.cpp): players' own Lua scripts in <save>/scripts.
@@ -402,6 +415,7 @@ static const char * const kD3ModHudRows[][3] = {
     {"Xbox Controller Buttons", "on xbox_art", "Plain Xbox button letters on the skill bar and Skills menu."},
     {"PC Fonts", "on pc_fonts", "PC-style fonts for enemy names, damage and pickup text. (WIP)"},
     {"Anointed Item Level", "on anointed_item_level", "Show the real required level under Anointed."},
+    {"Item Durability", "on item_durability", "Always show durability in item details, not only when an item is nearly broken."},
     {"Compact Inventory", "on compact_inventory", "Show five rows in the inventory instead of four."},
     {"Menu Wrap", "on menu_wrap", "Up on the first entry of a menu goes to the last, and down on the last to the first."},
 };
@@ -456,8 +470,8 @@ static const char * const kD3ModAutoCastRows[][3] = {
 static const char * const kD3ModGameplayRows[][3] = {
     {"Run speed", "set run_speed 1|1.5|2|3",
      "Heroes walk and run at this multiple of the game's speed."},
-    {"Experience", "set xp_multiplier 1=normal|2=x2|5=x5|10=x10|100=x100",
-     "Multiplies all experience, so levels and paragon levels come faster."},
+    {"Experience", "set xp_multiplier 0=none|1=normal|2=x2|5=x5|10=x10|100=x100",
+     "Multiplies all experience. None stops it, so the hero stays at their level and paragon level."},
     {"Monster density", "set monster_density 1=normal|2=x2|3=x3|5=x5|10=x10",
      "Packs of ordinary monsters have this many times as many monsters. Applies to parts of the map you haven't reached yet."},
     {"One-hit kills", "on one_hit_kill",
@@ -468,6 +482,8 @@ static const char * const kD3ModGameplayRows[][3] = {
      "God mode: monsters still attack, but heroes' life never drops."},
     {"No cooldown", "on no_cooldown",
      "Skills never go on cooldown, and skills with charges get them back at once."},
+    {"No critical hit caps", "on no_crit_caps",
+     "Critical Hit Chance goes up to 100%, and Critical Hit Damage has no limit. Followers and pets too."},
     {"No paragon reset", "on no_paragon_reset",
      "Paragon points over a stat's cap are kept instead of the whole category being reset."},
     {"Huge pickup radius", "on huge_pickup_radius",
@@ -500,6 +516,8 @@ static const char * const kD3ModGameplayRows[][3] = {
      "How long a Nephalem Rift stays open after Orek closes it. Applies from the next game."},
     {"Free Kanai's Cube recipes", "item qol FreeCube",
      "Cube recipes keep their materials and gold."},
+    {"Bounty caches at the Altar of Rites", "on altar_bounty_cache",
+     "The seal that costs a Challenge Rift Cache takes a Horadric Cache if you have no Challenge Rift Cache."},
     {"Gem upgrades always succeed", "item qol GemUpgrade",
      "Legendary gem upgrades at Urshi never fail."},
     {"Gem upgrades go to rank 150", "item qol GemMax",
@@ -635,8 +653,14 @@ static const char * const kD3ModWorldRows[][3] = {
      "Opens the Darkening of Tristram all year."},
     {"Cow level", "item* events CowLevel",
      "The game's not-a-cow-level easter egg."},
+    {"Udder Cowlamity", "item events UdderCowlamity",
+     "The March event all year, in adventure mode: go to the Immortal Throne in the Elder Sanctum."},
     {"Holiday gifts", "item events HolidayGifts",
      "The 2022 holiday event: goblins and Greater Rift Guardians drop Holiday Gifts."},
+    {"Nephalem Rift Maps", "page Nephalem",
+     "Choose which maps Nephalem Rifts can use."},
+    {"Greater Rift Maps", "page Greater",
+     "Choose which maps Greater Rifts can use, including the five the game leaves out."},
     {"Mystic in story order", "item qol MysticStoryOrder",
      "In the story the Mystic waits for Act V, where you rescue her. Adventure mode is unchanged."},
     // Season themes (issue 99): each on or off on its own, so several stack. They change at
@@ -667,11 +691,228 @@ static const char * const kD3ModWorldRows[][3] = {
      "Kanai's Cube can open swarm rifts."},
     {"Theme: sanctified items (27, 34, 40)", "item theme SanctifiedItems",
      "Sanctified legendaries, with an extra angelic power, become available."},
-    {"Theme: Altar of Rites (28)", "item theme DarkAlchemy",
-     "The Altar of Rites. With any theme on it comes on too, as in 2.7.7."},
-    {"Theme: nesting portals (29)", "item theme NestingPortals",
-     "Visions of Enmity portals. With any theme on they come on too, as in 2.7.7."},
+    // These two come with every theme in 2.7.7, so they have settings of their own (issue 535).
+    {"Altar of Rites (28)", "set altar_of_rites -1=with any theme|1=on|0=off",
+     "Its powers change at once; the altar itself appears or goes in your next game. Off keeps your broken seals for later."},
+    {"Visions of Enmity (29)", "set visions_of_enmity -1=with any theme|1=on|0=off",
+     "Portals to the Visions of Enmity. The game gives them with any theme or the Anniversary event."},
 };
+
+// Rift maps (issue 507, src/mods/rift_maps.cpp): the maps of the Nephalem and Greater Rift
+// tables, one row for each map with its size variants. A map's key is its tileset's name
+// without the X1_LR_Tileset_ part, size and "Exterior_"/"InteriorGrift_" (rift_maps.cpp's
+// sMapKey). Nephalem Rifts use every map of their table (some only as a later floor), so their
+// rows name what is turned off; Greater Rifts leave five maps out, which rows turn on.
+static const char * const kD3ModNephalemMapRows[][3] = {
+    {"Abattoir", "item~ rift_maps_off Abattoir",
+     "Ticked maps can come up in Nephalem Rifts, from the next rift on."},
+    {"Aqueducts", "item~ rift_maps_off Aqueducts",
+     "Ticked maps can come up in Nephalem Rifts, from the next rift on."},
+    {"Archives of Zoltun Kulle", "item~ rift_maps_off ZoltArchives",
+     "Ticked maps can come up in Nephalem Rifts, from the next rift on."},
+    {"Arreat Crater", "item~ rift_maps_off Crater",
+     "Ticked maps can come up in Nephalem Rifts, from the next rift on."},
+    {"Battlefields", "item~ rift_maps_off Battlefields",
+     "Ticked maps can come up in Nephalem Rifts, from the next rift on."},
+    {"Bog", "item~ rift_maps_off Bog",
+     "Ticked maps can come up in Nephalem Rifts, from the next rift on."},
+    {"Bog Caves", "item~ rift_maps_off BogCave",
+     "Ticked maps can come up in Nephalem Rifts, from the next rift on."},
+    {"Boneyards", "item~ rift_maps_off Boneyards",
+     "Ticked maps can come up in Nephalem Rifts, from the next rift on."},
+    {"Burning Westmarch", "item~ rift_maps_off WestmarchFire",
+     "Ticked maps can come up in Nephalem Rifts, from the next rift on."},
+    {"Catacombs", "item~ rift_maps_off Catacombs",
+     "Ticked maps can come up in Nephalem Rifts, from the next rift on."},
+    {"Cathedral", "item~ rift_maps_off Cath",
+     "Ticked maps can come up in Nephalem Rifts, from the next rift on."},
+    {"Cesspools", "item~ rift_maps_off Cesspools",
+     "Ticked maps can come up in Nephalem Rifts, from the next rift on."},
+    {"Church", "item~ rift_maps_off Church",
+     "Ticked maps can come up in Nephalem Rifts, from the next rift on."},
+    {"Coastal Caves", "item~ rift_maps_off Forest_Coast_Cave",
+     "Ticked maps can come up in Nephalem Rifts, from the next rift on."},
+    {"Corrupted Spire", "item~ rift_maps_off CorruptSpire",
+     "Ticked maps can come up in Nephalem Rifts, from the next rift on."},
+    {"Crater Tower 1", "item~ rift_maps_off CraterTowers1",
+     "Ticked maps can come up in Nephalem Rifts, from the next rift on."},
+    {"Crater Tower 2", "item~ rift_maps_off CraterTowers2",
+     "Ticked maps can come up in Nephalem Rifts, from the next rift on."},
+    {"Crater Tower 3", "item~ rift_maps_off CraterTowers3",
+     "Ticked maps can come up in Nephalem Rifts, from the next rift on."},
+    {"Crater Tower 4", "item~ rift_maps_off CraterTowers4",
+     "Ticked maps can come up in Nephalem Rifts, from the next rift on."},
+    {"Crater Tower 5", "item~ rift_maps_off CraterTowers5",
+     "Ticked maps can come up in Nephalem Rifts, from the next rift on."},
+    {"Crater Tower 6", "item~ rift_maps_off CraterTowers6",
+     "Ticked maps can come up in Nephalem Rifts, from the next rift on."},
+    {"Crater Tower 7", "item~ rift_maps_off CraterTowers7",
+     "Ticked maps can come up in Nephalem Rifts, from the next rift on."},
+    {"Crypts", "item~ rift_maps_off Crypt",
+     "Ticked maps can come up in Nephalem Rifts, from the next rift on."},
+    {"Damaged Ramparts 1", "item~ rift_maps_off RampartsDamaged1",
+     "Ticked maps can come up in Nephalem Rifts, from the next rift on."},
+    {"Damaged Ramparts 2", "item~ rift_maps_off RampartsDamaged2",
+     "Ticked maps can come up in Nephalem Rifts, from the next rift on."},
+    {"Damaged Ramparts 3", "item~ rift_maps_off RampartsDamaged3",
+     "Ticked maps can come up in Nephalem Rifts, from the next rift on."},
+    {"Desert", "item~ rift_maps_off Desert",
+     "Ticked maps can come up in Nephalem Rifts, from the next rift on."},
+    {"Festering Woods", "item~ rift_maps_off FesteringWoods",
+     "Ticked maps can come up in Nephalem Rifts, from the next rift on."},
+    {"Fields of Misery", "item~ rift_maps_off TristramFields",
+     "Ticked maps can come up in Nephalem Rifts, from the next rift on."},
+    {"Flooded Caves", "item~ rift_maps_off FloodedCave",
+     "Ticked maps can come up in Nephalem Rifts, from the next rift on."},
+    {"Forest", "item~ rift_maps_off Forest",
+     "Ticked maps can come up in Nephalem Rifts, from the next rift on."},
+    {"Fortress Islands", "item~ rift_maps_off FortressIslands",
+     "Ticked maps can come up in Nephalem Rifts, from the next rift on."},
+    {"Frozen Ruins", "item~ rift_maps_off Ruins_Frost",
+     "Ticked maps can come up in Nephalem Rifts, from the next rift on."},
+    {"Gardens of Hope 1", "item~ rift_maps_off GardensOfHope1",
+     "Ticked maps can come up in Nephalem Rifts, from the next rift on."},
+    {"Gardens of Hope 2", "item~ rift_maps_off GardensOfHope2",
+     "Ticked maps can come up in Nephalem Rifts, from the next rift on."},
+    {"Gardens of Hope 3", "item~ rift_maps_off GardensOfHope3",
+     "Ticked maps can come up in Nephalem Rifts, from the next rift on."},
+    {"Graveyard", "item~ rift_maps_off Graveyard",
+     "Ticked maps can come up in Nephalem Rifts, from the next rift on."},
+    {"Hell Rift A", "item~ rift_maps_off HellPortalA",
+     "Ticked maps can come up in Nephalem Rifts, from the next rift on."},
+    {"Hell Rift B", "item~ rift_maps_off HellPortalB",
+     "Ticked maps can come up in Nephalem Rifts, from the next rift on."},
+    {"Hex Maze", "item~ rift_maps_off HexMaze",
+     "Ticked maps can come up in Nephalem Rifts, from the next rift on."},
+    {"Highlands", "item~ rift_maps_off Highlands",
+     "Ticked maps can come up in Nephalem Rifts, from the next rift on."},
+    {"Ice Caves", "item~ rift_maps_off IceCave",
+     "Ticked maps can come up in Nephalem Rifts, from the next rift on."},
+    {"Keep Depths: Forge", "item~ rift_maps_off Keep_Forge",
+     "Ticked maps can come up in Nephalem Rifts, from the next rift on."},
+    {"Keep Depths: River", "item~ rift_maps_off Keep_River",
+     "Ticked maps can come up in Nephalem Rifts, from the next rift on."},
+    {"Keep Depths: War", "item~ rift_maps_off Keep_War",
+     "Ticked maps can come up in Nephalem Rifts, from the next rift on."},
+    {"Leoric's Jail Grounds", "item~ rift_maps_off LeoricsJail",
+     "Ticked maps can come up in Nephalem Rifts, from the next rift on."},
+    {"Leoric's Manor", "item~ rift_maps_off Leorics",
+     "Ticked maps can come up in Nephalem Rifts, from the next rift on."},
+    {"Moors", "item~ rift_maps_off Moors",
+     "Ticked maps can come up in Nephalem Rifts, from the next rift on."},
+    {"Oasis", "item~ rift_maps_off Oasis",
+     "Ticked maps can come up in Nephalem Rifts, from the next rift on."},
+    {"Pandemonium", "item~ rift_maps_off PandExt",
+     "Ticked maps can come up in Nephalem Rifts, from the next rift on."},
+    {"Pandemonium Fortress", "item~ rift_maps_off Fortress",
+     "Ticked maps can come up in Nephalem Rifts, from the next rift on."},
+    {"Ramparts 1", "item~ rift_maps_off Ramparts1",
+     "Ticked maps can come up in Nephalem Rifts, from the next rift on."},
+    {"Ramparts 2", "item~ rift_maps_off Ramparts2",
+     "Ticked maps can come up in Nephalem Rifts, from the next rift on."},
+    {"Ramparts 3", "item~ rift_maps_off Ramparts3",
+     "Ticked maps can come up in Nephalem Rifts, from the next rift on."},
+    {"Root Caves", "item~ rift_maps_off RootCave",
+     "Ticked maps can come up in Nephalem Rifts, from the next rift on."},
+    {"Ruins of Zoltun Kulle", "item~ rift_maps_off ZoltRuins",
+     "Ticked maps can come up in Nephalem Rifts, from the next rift on."},
+    {"Sewers", "item~ rift_maps_off Sewers",
+     "Ticked maps can come up in Nephalem Rifts, from the next rift on."},
+    {"Snowy Forest", "item~ rift_maps_off Forest_Snow",
+     "Ticked maps can come up in Nephalem Rifts, from the next rift on."},
+    {"Spider Caves", "item~ rift_maps_off SpiderCaves",
+     "Ticked maps can come up in Nephalem Rifts, from the next rift on."},
+    {"Udder Chaos (cow rift)", "item~ rift_maps_off UdderChaos",
+     "Ticked maps can come up in Nephalem Rifts, from the next rift on."},
+    {"Westmarch", "item~ rift_maps_off Westmarch",
+     "Ticked maps can come up in Nephalem Rifts, from the next rift on."},
+    {"Whimsyshire", "item~ rift_maps_off Pony",
+     "Ticked maps can come up in Nephalem Rifts, from the next rift on."},
+    {"Wilderness", "item~ rift_maps_off Wilderness",
+     "Ticked maps can come up in Nephalem Rifts, from the next rift on."},
+    {"Worm Caves", "item~ rift_maps_off WormCaves",
+     "Ticked maps can come up in Nephalem Rifts, from the next rift on."},
+    {"Wortham", "item~ rift_maps_off Breakup_Wortham",
+     "Ticked maps can come up in Nephalem Rifts, from the next rift on."},
+};
+
+static const char * const kD3ModGreaterMapRows[][3] = {
+    {"Aqueducts", "item grift_maps_on Aqueducts",
+     "Greater Rifts never use this map, though the game still has it. Tick to add it."},
+    {"Catacombs", "item grift_maps_on Catacombs",
+     "Greater Rifts never use this map, though the game still has it. Tick to add it."},
+    {"Ice Caves", "item grift_maps_on IceCave",
+     "Greater Rifts never use this map, though the game still has it. Tick to add it."},
+    {"Sewers", "item grift_maps_on Sewers",
+     "Greater Rifts never use this map, though the game still has it. Tick to add it."},
+    {"Spider Caves", "item grift_maps_on SpiderCaves",
+     "Greater Rifts never use this map, though the game still has it. Tick to add it."},
+    {"Abattoir", "item~ grift_maps_off Abattoir",
+     "Ticked maps can come up in Greater Rifts, from the next rift on."},
+    {"Archives of Zoltun Kulle", "item~ grift_maps_off ZoltArchives",
+     "Ticked maps can come up in Greater Rifts, from the next rift on."},
+    {"Arreat Crater", "item~ grift_maps_off Crater",
+     "Ticked maps can come up in Greater Rifts, from the next rift on."},
+    {"Bog Caves", "item~ grift_maps_off BogCave",
+     "Ticked maps can come up in Greater Rifts, from the next rift on."},
+    {"Boneyards", "item~ grift_maps_off Boneyards",
+     "Ticked maps can come up in Greater Rifts, from the next rift on."},
+    {"Burning Westmarch", "item~ grift_maps_off WestmarchFire",
+     "Ticked maps can come up in Greater Rifts, from the next rift on."},
+    {"Cathedral", "item~ grift_maps_off Cath",
+     "Ticked maps can come up in Greater Rifts, from the next rift on."},
+    {"Church", "item~ grift_maps_off Church",
+     "Ticked maps can come up in Greater Rifts, from the next rift on."},
+    {"Coast", "item~ grift_maps_off Forest_Coast",
+     "Ticked maps can come up in Greater Rifts, from the next rift on."},
+    {"Coastal Caves", "item~ grift_maps_off Forest_Coast_Cave",
+     "Ticked maps can come up in Greater Rifts, from the next rift on."},
+    {"Corrupted Spire", "item~ grift_maps_off CorruptSpire",
+     "Ticked maps can come up in Greater Rifts, from the next rift on."},
+    {"Crypts", "item~ grift_maps_off Crypt",
+     "Ticked maps can come up in Greater Rifts, from the next rift on."},
+    {"Desert", "item~ grift_maps_off Desert",
+     "Ticked maps can come up in Greater Rifts, from the next rift on."},
+    {"Festering Woods", "item~ grift_maps_off FesteringWoods",
+     "Ticked maps can come up in Greater Rifts, from the next rift on."},
+    {"Fields of Misery", "item~ grift_maps_off TristramFields",
+     "Ticked maps can come up in Greater Rifts, from the next rift on."},
+    {"Flooded Caves", "item~ grift_maps_off FloodedCave",
+     "Ticked maps can come up in Greater Rifts, from the next rift on."},
+    {"Graveyard", "item~ grift_maps_off Graveyard",
+     "Ticked maps can come up in Greater Rifts, from the next rift on."},
+    {"Hell Rift A", "item~ grift_maps_off HellPortalA",
+     "Ticked maps can come up in Greater Rifts, from the next rift on."},
+    {"Hell Rift B", "item~ grift_maps_off HellPortalB",
+     "Ticked maps can come up in Greater Rifts, from the next rift on."},
+    {"Hex Maze", "item~ grift_maps_off HexMaze",
+     "Ticked maps can come up in Greater Rifts, from the next rift on."},
+    {"Keep Depths: Forge", "item~ grift_maps_off Keep_Forge",
+     "Ticked maps can come up in Greater Rifts, from the next rift on."},
+    {"Keep Depths: River", "item~ grift_maps_off Keep_River",
+     "Ticked maps can come up in Greater Rifts, from the next rift on."},
+    {"Keep Depths: War", "item~ grift_maps_off Keep_War",
+     "Ticked maps can come up in Greater Rifts, from the next rift on."},
+    {"Leoric's Manor", "item~ grift_maps_off Leorics",
+     "Ticked maps can come up in Greater Rifts, from the next rift on."},
+    {"Moors", "item~ grift_maps_off Moors",
+     "Ticked maps can come up in Greater Rifts, from the next rift on."},
+    {"Pandemonium", "item~ grift_maps_off PandExt",
+     "Ticked maps can come up in Greater Rifts, from the next rift on."},
+    {"Pandemonium Fortress", "item~ grift_maps_off Fortress",
+     "Ticked maps can come up in Greater Rifts, from the next rift on."},
+    {"Root Caves", "item~ grift_maps_off RootCave",
+     "Ticked maps can come up in Greater Rifts, from the next rift on."},
+    {"Ruins of Zoltun Kulle", "item~ grift_maps_off ZoltRuins",
+     "Ticked maps can come up in Greater Rifts, from the next rift on."},
+    {"Snowy Forest", "item~ grift_maps_off Forest_Snow",
+     "Ticked maps can come up in Greater Rifts, from the next rift on."},
+    {"Westmarch", "item~ grift_maps_off Westmarch",
+     "Ticked maps can come up in Greater Rifts, from the next rift on."},
+    {"Worm Caves", "item~ grift_maps_off WormCaves",
+     "Ticked maps can come up in Greater Rifts, from the next rift on."},
+};
+
 
 // Whether a row's setting does anything with this renderer, which says what it draws
 // (d3_renderer_filters): 1 the picture filters (looks, ambient occlusion; both renderers),

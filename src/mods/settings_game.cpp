@@ -68,6 +68,12 @@ static float sRenderAspect()
            static_cast<float>(d3_mod_start_dim("render_size", 1, 900));
 }
 
+// The render size's shape, for src/mods/far_detail.cpp (issue 496).
+float D3ModRenderAspect()
+{
+    return sRenderAspect();
+}
+
 // The game's cameras keep their height of view whatever the screen's shape, so a screen
 // taller than 16:9 (16:10, the Steam Deck's) would see less to the sides. A camera drawing the
 // whole screen (its shape is the render size's; a UI picture of another shape is left alone)

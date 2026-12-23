@@ -2,7 +2,8 @@
 //
 // Profile 1 is the one local user the port always had: player 1 (the keyboard and first
 // controller) signs in with it at start-up, and its save folder is the one earlier versions
-// used, so nothing moves. D3_PLAYER_NAME sets its nickname.
+// used, so nothing moves. Its nickname is D3_PLAYER_NAME, else the name on profiles.txt's line
+// "1 - <name>" (the file is made with that line, unnamed, when it is first read), else "Player".
 //
 // Local co-op: when player 2, 3 or 4 joins, the game asks the Switch's user picker for an account
 // (ShowUserSelector, from GamerProfile::SignIn). The port answers with that player's own profile,
@@ -20,6 +21,7 @@
 #include "nn/nn_types.h"
 
 #include "compat/d3_mod_settings.h"
+#include "compat/d3_replace_file.h"
 #include "host/window.h"
 
 #include <mutex>
@@ -53,8 +55,8 @@ int ProfileOf(const nn::account::Uid & user)
 // cmake/DecompSources.cmake), or -1 when nothing said so.
 int g_signingIn = -1;
 
-// profiles.txt, in the save folder: one line a profile from 2 up, "<n> <controller key> <name>",
-// "-" for a key or name not given yet.
+// profiles.txt, in the save folder: one line a profile, "<n> <controller key> <name>", "-" for a
+// key or name not given yet. Profile 1's line only names it: player 1 has no controller binding.
 struct Profile
 {
     char key[80];
@@ -62,13 +64,15 @@ struct Profile
 };
 
 std::mutex g_profilesLock;
-Profile g_profiles[kProfiles + 1];  // by number, 2..kProfiles used
+Profile g_profiles[kProfiles + 1];  // by number, 1..kProfiles used
 bool g_profilesRead;
 
 void ProfilesPath(char * path, size_t size)
 {
     snprintf(path, size, "%s/profiles.txt", d3_save_dir());
 }
+
+void WriteProfiles(bool quiet = false);
 
 void ReadProfiles()
 {
@@ -83,6 +87,9 @@ void ReadProfiles()
     FILE * f = fopen(path, "r");
     if (!f)
     {
+        // Made now, with profile 1's line, so the file to name player 1 in is there to find. On
+        // the very first start the save folder may not be there yet; the next start makes it.
+        WriteProfiles(true);
         return;
     }
     char line[256];
@@ -90,17 +97,22 @@ void ReadProfiles()
     {
         int n = 0, used = 0;
         char key[80] = "";
-        if (line[0] == '#' || sscanf(line, "%d %79s %n", &n, key, &used) < 2 || n < 2 || n > kProfiles)
+        if (line[0] == '#' || sscanf(line, "%d %79s %n", &n, key, &used) < 2 || n < 1 || n > kProfiles)
         {
             continue;
         }
         Profile & profile = g_profiles[n];
-        snprintf(profile.key, sizeof profile.key, "%s", strcmp(key, "-") == 0 ? "" : key);
+        snprintf(profile.key, sizeof profile.key, "%s", strcmp(key, "-") == 0 || n == 1 ? "" : key);
         const char * name = used > 0 ? line + used : "";
         size_t length = strcspn(name, "\r\n");
         if (length >= sizeof profile.name)
         {
+            // Cut a long name at a whole UTF-8 character.
             length = sizeof profile.name - 1;
+            while (length > 0 && (static_cast<unsigned char>(name[length]) & 0xC0) == 0x80)
+            {
+                length--;
+            }
         }
         memcpy(profile.name, name, length);
         profile.name[length] = 0;
@@ -112,8 +124,9 @@ void ReadProfiles()
     fclose(f);
 }
 
-// Writes profiles.txt whole, through a new file, so a crash midway leaves the old one.
-void WriteProfiles()
+// Writes profiles.txt whole, through a new file, so a crash or a full drive midway leaves the
+// old one: without it each controller would be given a profile anew, perhaps another's save.
+void WriteProfiles(bool quiet)
 {
     char path[4200], temp[4300];
     ProfilesPath(path, sizeof path);
@@ -121,11 +134,16 @@ void WriteProfiles()
     FILE * f = fopen(temp, "w");
     if (!f)
     {
-        fprintf(stderr, "profiles: cannot write %s\n", temp);
+        if (!quiet)
+        {
+            fprintf(stderr, "profiles: cannot write %s\n", temp);
+        }
         return;
     }
-    fprintf(f, "# Local co-op: which controller plays which save profile (profile 1 is player 1's).\n"
-               "# <profile> <controller> <name>. Change a name here; delete a line to free its profile.\n");
+    fprintf(f, "# Save profiles: profile 1 is player 1's; local co-op remembers which controller plays\n"
+               "# which of the others. <profile> <controller> <name>. With the game closed, write a name in\n"
+               "# place of the last \"-\" to rename a profile; delete a line (not 1's) to free its profile.\n");
+    fprintf(f, "1 - %s\n", g_profiles[1].name[0] ? g_profiles[1].name : "-");
     for (int n = 2; n <= kProfiles; n++)
     {
         const Profile & profile = g_profiles[n];
@@ -134,11 +152,11 @@ void WriteProfiles()
             fprintf(f, "%d %s %s\n", n, profile.key[0] ? profile.key : "-", profile.name[0] ? profile.name : "-");
         }
     }
-    fclose(f);
-    remove(path);
-    if (rename(temp, path) != 0)
+    const bool failed = ferror(f) != 0;
+    if (fclose(f) != 0 || failed || !d3_replace_file(temp, path))
     {
-        fprintf(stderr, "profiles: cannot replace %s\n", path);
+        remove(temp);
+        fprintf(stderr, "profiles: cannot save %s; it stays as it was\n", path);
     }
 }
 
@@ -309,14 +327,11 @@ Result GetNickname(Nickname * out, const Uid & user)
 {
     memset(out, 0, sizeof(*out));
     const int n = ProfileOf(user);
-    if (n <= 1)
+    char variable[32] = "D3_PLAYER_NAME";
+    if (n > 1)
     {
-        const char * name = getenv("D3_PLAYER_NAME");
-        strncpy(out->name, name && *name ? name : "Player", sizeof(out->name) - 1);
-        return ResultSuccess();
+        snprintf(variable, sizeof variable, "D3_PLAYER_NAME_%d", n);
     }
-    char variable[32];
-    snprintf(variable, sizeof variable, "D3_PLAYER_NAME_%d", n);
     const char * name = getenv(variable);
     if (name && *name)
     {
@@ -326,11 +341,17 @@ Result GetNickname(Nickname * out, const Uid & user)
     {
         std::lock_guard<std::mutex> lock(g_profilesLock);
         ReadProfiles();
-        if (g_profiles[n].name[0])
+        const Profile & profile = g_profiles[n > 1 ? n : 1];
+        if (profile.name[0])
         {
-            strncpy(out->name, g_profiles[n].name, sizeof(out->name) - 1);
+            strncpy(out->name, profile.name, sizeof(out->name) - 1);
             return ResultSuccess();
         }
+    }
+    if (n <= 1)
+    {
+        strncpy(out->name, "Player", sizeof(out->name) - 1);
+        return ResultSuccess();
     }
     snprintf(out->name, sizeof(out->name), "Player %d", n);
     return ResultSuccess();
@@ -381,7 +402,10 @@ Result ShowUserSelector(Uid * out, const UserSelectionSettings & settings)
         taken++;
     }
     const char * mode = d3_mod_str("coop_saves");
-    const bool guest = mode && strcasecmp(mode, "guest") == 0;
+    // An AI hero always keeps its heroes (src/mods/ai_heroes.cpp).
+    char key[80];
+    const bool ai = player > 0 && d3_input_player_key(player, key, sizeof key) && strncmp(key, "ai:", 3) == 0;
+    const bool guest = mode && strcasecmp(mode, "guest") == 0 && !ai;
     int n = 0;
     if (!guest || taken == 0)
     {

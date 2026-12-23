@@ -8,7 +8,7 @@ Windows' linker cannot join objects that way, so here every symbol the sound obj
 define, apart from FMOD_* and the d3_* hooks, is renamed to d3snd_<name> in all of them
 (definitions and uses alike), and the result is one static archive.
 
-  sound_archive.py --objcopy X --nm X --ar X --out sound.a OBJECT...
+  sound_archive.py --objcopy X --nm X --ar X --out sound.a OBJECT... (or @FILE, one a line in UTF-8)
 """
 import argparse
 import shutil
@@ -17,7 +17,7 @@ from pathlib import Path
 
 
 def main():
-    ap = argparse.ArgumentParser()
+    ap = argparse.ArgumentParser(fromfile_prefix_chars="@")
     for tool in ("objcopy", "nm", "ar"):
         ap.add_argument("--" + tool, required=True)
     ap.add_argument("--out", required=True, type=Path)
@@ -28,7 +28,7 @@ def main():
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir(parents=True)
     rsp = a.out.with_suffix(".rsp")
-    rsp.write_text("\n".join('"' + o.replace("\\", "/") + '"' for o in a.objects) + "\n")
+    rsp.write_text("\n".join('"' + o.replace("\\", "/") + '"' for o in a.objects) + "\n", encoding="utf-8")
     listing = subprocess.run([a.nm, "-g", "--defined-only", "--format=just-symbols", "@" + str(rsp)],
                              capture_output=True, text=True, check=True).stdout
     defined = {l for l in listing.splitlines() if l and not l.endswith(":")}

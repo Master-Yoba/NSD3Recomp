@@ -16,6 +16,7 @@
 #include <string>
 #include <vector>
 
+#include "compat/d3_replace_file.h"
 #include "mods/loot.h"
 
 extern "C" const char * d3_save_dir(void);  // src/nn/fs/fs.cpp
@@ -177,12 +178,19 @@ void Save()
             fprintf(fp, "stat = %s\n", stats.c_str());
         }
     }
-    fclose(fp);
-    // On Windows rename() does not replace a file that is there, so that one goes first.
-    if (rename(temporary.c_str(), path.c_str()) != 0)
+    // A short write (a full disk) keeps the old wishlist rather than replacing it with part of one.
+    const bool written = !ferror(fp);
+    if (fclose(fp) != 0 || !written)
     {
-        remove(path.c_str());
-        rename(temporary.c_str(), path.c_str());
+        fprintf(stderr, "overlay: can't write %s\n", temporary.c_str());
+        remove(temporary.c_str());
+        return;
+    }
+    if (!d3_replace_file(temporary.c_str(), path.c_str()))
+    {
+        fprintf(stderr, "overlay: can't replace %s\n", path.c_str());
+        remove(temporary.c_str());
+        return;
     }
     struct stat st;
     if (stat(path.c_str(), &st) == 0)

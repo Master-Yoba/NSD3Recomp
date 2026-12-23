@@ -7,7 +7,77 @@ own computer from their Switch copy; iOS is sideload only and will never be on t
 as it is.
 
 
-## Latest release: v0.4.70
+## Latest release: v0.4.73
+
+Released on 2026-12-19. New since v0.4.72:
+
+- **F10 overlay in every language** ([#529](https://github.com/loremipsum1077/NSD3Recomp/issues/529)): Russian, Polish, Japanese,
+  Korean and Chinese text shows properly instead of as question marks. It uses your system's own
+  fonts; on Linux, Japanese, Korean and Chinese need a font such as Noto Sans CJK installed.
+- **Rare crash while loading** ([#532](https://github.com/loremipsum1077/NSD3Recomp/issues/532)): the game could crash at
+  random when it made a texture, such as the minimap's, just as a model was loading.
+- **Settings are safer:** `mods.txt` no longer loses settings when another program, such as a virus
+  scanner, holds it for a moment, when a line is very long, or when RecompLauncher saves at
+  nearly the same time.
+- **Hideout builder:** if it can't fully read your `layout.txt`, it keeps a copy as
+  `layout-before.txt` before saving over it.
+- **Item labels and larger text:** a label no longer shows the name or size of an earlier one, and a
+  stack that shrinks on the ground shows its new count.
+- **Graphics:** fixes for MSAA and soft particles on Windows and Linux, and for memory that was
+  never freed on macOS. These were found by reading the code, not from reports.
+
+Tested on Windows with PS4 and Switch data: save and Continue, a fight and a Nephalem rift with
+MSAA 4x and item labels on, settings kept after a restart, and (Switch data) F10 in Russian,
+Japanese, Korean and Chinese. Not tested: Polish and Russian PS4 copies, LAN, Linux (beyond a font
+check), macOS, Android and iOS.
+
+## v0.4.72
+
+Released on 2026-12-19. A hotfix for updating; the game itself is the same as in v0.4.71.
+
+- **Updating over an old folder** ([#523](https://github.com/loremipsum1077/NSD3Recomp/issues/523)): unpacking
+  a new release over an older one left behind source files the new one no longer has, and setup
+  then stopped with "subcommand failed". Setup now moves those files to `src/old-files` before it
+  builds. If v0.4.70 or v0.4.71 failed this way, unpack v0.4.72 over the same folder and press
+  **Set up** again.
+
+Unpacking next to the old folder and moving `recompdata` across still works as before.
+
+## v0.4.71
+
+Released on 2026-12-19. New since v0.4.70:
+
+- **Choose your rift maps** (Mods > World and Events, [#507](https://github.com/loremipsum1077/NSD3Recomp/issues/507)):
+  two new pages, Nephalem Rift Maps and Greater Rift Maps, list every map. Untick the ones you
+  don't want, starting with the next rift. Greater Rifts can also use Aqueducts, Catacombs, Ice
+  Caves, Sewers and Spider Caves, which the game itself never picks; tick them to bring them back.
+- **No experience** (Mods > Gameplay > Experience, [#502](https://github.com/loremipsum1077/NSD3Recomp/issues/502)):
+  the new choice None turns experience off, so a hero stays at their level and paragon level.
+  Rift reward and kill streak messages still show the experience you would have got.
+- **Item Durability** (Mods > User Interface, [#505](https://github.com/loremipsum1077/NSD3Recomp/issues/505)):
+  shows durability in the details of every item that can wear, not only badly worn ones.
+- **Camera pulled far back** ([#496](https://github.com/loremipsum1077/NSD3Recomp/issues/496)): shadows,
+  grass and the ground now reach the edges of the screen. Shadows get a little softer; Shadow
+  detail 2048 or 4096 helps. In thick fog, such as the Moors, the furthest camera can still show
+  little but fog, as before.
+- **Convert hero** ([#463](https://github.com/loremipsum1077/NSD3Recomp/issues/463)): Kanai's Cube powers and
+  its unlock now come along to the hero's new side. If you converted a hero with an older release
+  and the cube looks empty, choose the side the hero is already on to get the powers back.
+- **Safer saving:** profile saves, mod settings, statistics, the loot wishlist, hideouts, the touch
+  layout, the saved server list and co-op controller profiles are now written in full before they
+  replace the old file, so a crash or a full disk should no longer lose them.
+- **Fixes:** Shadow detail 2048 is kept after a restart. Changing an unrelated setting no longer
+  makes auto-cast fire early or interrupt Town Portal. Console bonus items aren't given twice after
+  turning that mod off and on. On macOS and Linux, a player who drops out of a LAN or online game
+  no longer ends it for the host. A damaged packed game file no longer stops the game from
+  starting, several memory errors in the sound code are fixed, and the saved list of prepared
+  shaders that prevents stutter survives a write that was cut short.
+
+Tested on Windows with PS4 and Switch data: save and Continue, no experience from kills, the
+durability line, and a Nephalem rift with only Moors ticked. Not tested: LAN, Linux, macOS,
+Android and iOS.
+
+## v0.4.70
 
 Released on 2026-12-18. New since v0.4.69:
 
@@ -1906,7 +1976,7 @@ passes on a clean checkout, not before. Last reviewed 2026-12-05.
 | 5 | In game | Create a hero, enter the first area, move and fight | Done: campaign played into Act V, Adventure Mode and rifts work |
 | 6 | Sound | Music, effects and voice play | Done, with reverb and effects; no voice priorities |
 | 7 | Keeps progress | Saves and settings survive a restart | Done |
-| 8 | Release quality | A full act played without a crash; packaged for players | In progress: releases for every system, installable from RecompLauncher; v0.4.70 released |
+| 8 | Release quality | A full act played without a crash; packaged for players | In progress: releases for every system, installable from RecompLauncher; v0.4.73 released |
 | 9 | More platforms | Linux, then Windows, then phones and tablets | In progress: Windows plays; Linux and the Steam Deck draw in a container, not yet played on real hardware (the Linux setup in v0.4.2 and v0.4.3 was broken, [#27](https://github.com/loremipsum1077/NSD3Recomp/issues/27), fixed in v0.4.4); Android (beta) reaches hero creation in the emulator; iOS (beta, sideload only) runs on an iPhone 18 Pro |
 
 ## 0. Foundations

@@ -7,9 +7,11 @@
 // A mounted folder holding data.d3pack is read from that archive first (src/host/pack.h).
 #include "compat/d3_host_malloc.h"
 #include "compat/d3_host_string.h"
+#include "compat/d3_replace_file.h"
 #include "host/pack.h"
 #include "host/startup.h"
 #include "host/zar.h"
+#include "nn/fs/save_file.h"
 #include "nn/nn_types.h"
 
 #include <dirent.h>
@@ -193,7 +195,7 @@ const HString * ListedAnyCase(const HString & path)
 #endif
 
 // "data:/a/b" -> "<folder of data>/a/b". False if the mount name is unknown.
-bool Resolve(const char * path, HString * out)
+bool Resolve(const char * path, HString * out, HString * root = nullptr)
 {
     static const bool trace = getenv("D3_FS_TRACE") != nullptr;
     const char * colon = strchr(path, ':');
@@ -216,6 +218,8 @@ bool Resolve(const char * path, HString * out)
     {
         rest++;
     }
+    if (root)
+        *root = it->second;
     *out = it->second + "/" + rest;
     if (!Listed().empty())
     {
@@ -483,6 +487,45 @@ Result MountAddOnContent(const char *, int, void *, unsigned long)
 
 }}  // namespace nn::fs
 
+// Ordinary profile saves are staged here, not in the generic nn::fs write or commit path.
+bool d3_write_profile_save(const char * path, const void * data, int size)
+{
+    if (size < 0 || OnReadOnlyMount(path))
+        return false;
+    HString destination, root;
+    if (!Resolve(path, &destination, &root))
+        return false;
+
+    // Keep unfinished data at the profile root: the hero reader enumerates every file under
+    // heroes/, regardless of extension. This writer never modifies the destination in place.
+    static std::atomic<unsigned long long> serial{0};
+    char name[80];
+    snprintf(name, sizeof name, ".d3-save-stage-%llx-%llx",
+             static_cast<unsigned long long>(std::chrono::steady_clock::now().time_since_epoch().count()),
+             serial.fetch_add(1, std::memory_order_relaxed));
+    const HString temp = root + "/" + name;
+    const int fd = open(temp.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_BINARY, 0600);
+    if (fd < 0)
+        return false;
+    int done = 0;
+    while (done < size)
+    {
+        errno = 0;
+        const ssize_t n = pwrite(fd, static_cast<const char *>(data) + done, size - done, done);
+        if (n < 0 && errno == EINTR)
+            continue;
+        if (n <= 0)
+            break;
+        done += static_cast<int>(n);
+    }
+    const bool closed = close(fd) == 0;
+    if (done == size && closed && d3_replace_file(temp.c_str(), destination.c_str()))
+        return true;
+    unlink(temp.c_str());
+    return false;
+}
+
+
 // An open file: a host file of its own, a stretch of a shared archive (src/host/pack.h), or a
 // file inside the PS4 copy's .zar (src/host/zar.h).
 struct HostFile {
@@ -611,7 +654,9 @@ static void PreloadThread()
             host = g_preloadQueue.front();
             g_preloadQueue.pop_front();
             auto it = g_preloads.find(host);
-            if (it == g_preloads.end())
+            // A file let go of before it was begun, then asked for again, is in the queue twice:
+            // read once, or the bytes of one reading would never be freed.
+            if (it == g_preloads.end() || it->second.started)
             {
                 continue;
             }

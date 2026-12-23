@@ -42,13 +42,16 @@ textures.)
 ## What you need
 
 - **Your PS4 copy of Diablo III: Reaper of Souls – Ultimate Evil Edition** (`CUSA00242`,
-  or the Brazilian `CUSA00243` or European `CUSA00433`), dumped from your own console: the **game folder** (the one
-  holding `eboot.bin` and `CPKs`) and its **update** to game version **2.7.7** (PS4 update
-  1.47 for `CUSA00242`). Together they are about 34 GB. The European copy is not tested
-  yet: see [issue 18](https://github.com/loremipsum1077/NSD3Recomp/issues/18). Neither is a real
-  Brazilian copy. This project doesn't explain how to dump a PS4 game, gives out no keys,
-  and nobody can give you the game files: use your own copy.
-- **About 25 GB free** where you put the release, on top of the PS4 copy itself.
+  Brazilian `CUSA00243`, European `CUSA00433`, or Polish and Russian `CUSA00434`), dumped
+  from your own console: the **game folder** (the one holding `eboot.bin` and `CPKs`) and
+  its **update** to game version **2.7.7** (PS4 update 1.47 for `CUSA00242`). Setup can
+  also accept **2.7.6** (1.46), without the final balance changes and fixes; see the
+  [update caveats](#troubleshooting). The copy and update are about 34 GB together.
+  Setup recognizes those title IDs, but that does not mean every region was play-tested;
+  see [issue 18](https://github.com/loremipsum1077/NSD3Recomp/issues/18). This project
+  doesn't explain how to dump a PS4 game or provide game files or keys.
+- **25 GiB free** where you put the release, in addition to space for the PS4 copy.
+  The converted files account for about 16 GB of the setup space.
 - **A graphics card with Vulkan 1.3**: any current NVIDIA, AMD or Intel driver, and the
   Steam Deck's.
 - **Windows 10 or 11**, or **x86-64 Linux** with glibc 2.35 or newer (SteamOS, Ubuntu 22.04,
@@ -83,10 +86,11 @@ the Switch folder instead and leave the update out:
 ```
 
 (`start /wait NSD3Recomp.exe --prepare --game="D:\Switch\Diablo III 2.7.7"` on Windows.) The
-setup checks that the program is 2.7.7, builds the game, and starts it once with no window
-so it meets its first shaders. It converts nothing, so it is quicker than a PS4 setup and needs
-about 2 GB free instead of 45. The game draws with the Switch's own shaders, translated as it
-meets them: a shader met for the first time is translated before the next start, so a new
+setup checks that the program is 2.7.7, builds the game, and translates shaders from
+the copy. If none are found, it starts the game once with no window to collect them.
+An already extracted Switch copy needs about 2 GiB free for setup instead of the
+PS4's 25 GiB; a `.nup` needs additional space to unpack. A new shader encountered
+during play is translated before the next start, so a new
 area can miss a few effects the first time you visit it. Keep the folder where it is: the game
 reads its archives from there, and the build reads `exefs/main`.
 
@@ -369,6 +373,12 @@ given in the order they join. Options > Multiplayer > **Local co-op saves** set 
 makes players 2-4 the game's guests instead, whose heroes aren't kept. Earlier versions signed
 every player in as player 1, so player 2 played player 1's heroes; those stay in the main save.
 
+**Your player name** (the account name, "Player" unless you change it, which other players
+see in co-op) is profile 1's line of the same `profiles.txt`, in `recompdata/saves/`: with the
+game closed, change `1 - -` to `1 - ` and your name, such as `1 - Wanderer`, and start the game
+again. The game makes the file when it first starts. A name longer than 32 letters is cut
+short, and `D3_PLAYER_NAME`, if set, wins over the file.
+
 | Keyboard | Switch controller |
 |---|---|
 | W A S D | Left stick |
@@ -405,12 +415,17 @@ RecompLauncher's data folder):
 |---|---|
 | `recompdata/saves/` | your heroes and settings, and `mods.txt` (the Mods menu's choices) |
 | `recompdata/logs/` | `d3.log` (the game's output; the last three runs are kept as `d3-1.log` and so on) and, on Linux, `setup.log` |
-| `recompdata/pack/` | the files converted from your PS4 copy (about 15 GB: textures and models) |
+| `recompdata/pack/` | the files converted from your PS4 copy (about 16 GB: textures and models) |
 | `recompdata/build/` | the built game |
 | `recompdata/cache/` | shaders translated while you play, so later runs are smoother |
 | `recompdata/work/` | a list of where your PS4 archives are, and the game data read from them |
 
-Back up `recompdata/saves/` to keep your heroes. **Deleting `recompdata`** resets the install:
+Back up `recompdata/saves/` to keep your heroes. Keep the backup private: the folder
+can contain `servers.txt` with remembered online room passcodes. For support, share only
+the relevant log excerpt after removing server addresses, keys, and passcodes, not
+the save folder or hosting files.
+
+**Deleting `recompdata`** resets the install:
 the next start sets everything up again from your PS4 copy.
 
 ## Updating to a new release
@@ -432,9 +447,9 @@ RecompLauncher does all of this for you.
 
 **Setup says a folder isn't the game.** Pick the dumped folder itself, the one holding
 `eboot.bin` and `CPKs` (for the update, the one holding `CPKs` and `Update`). The update
-must be the one to game version 2.7.7 (PS4 update 1.47 for `CUSA00242`): its `Update/CPKs`
-holds `Patch2_7_7.cpk`. The one before it, update 1.46 (game 2.7.6, `Patch2_7_6.cpk`), works
-too: every file 2.7.7 changed keeps 2.7.6's format, so the game runs on it, only without 2.7.7's
+should be the one to game version 2.7.7 (PS4 update 1.47 for `CUSA00242`): its `Update/CPKs`
+holds `Patch2_7_7.cpk`. Setup also accepts update 1.46 (game 2.7.6, `Patch2_7_6.cpk`)
+when the discovered copy has no 2.7.7 patch. With 2.7.6 data you won't have 2.7.7's
 last changes (legendary item and set bonus balance, a few skills, menus and text fixes). Setup
 says which one you have, and stops if the update is older than 1.46. The game alone, without its update
 (version 1.00, the base game as it came on the disc), can't be played: its data is in an older
@@ -450,10 +465,11 @@ and Act archives in `CPKs` and the update archives in `Update/CPKs`. It can keep
 `sce_sys/param.sfo`. If that file is missing or describes a patch, setup looks for the base
 archives before accepting the folder as the game. The game reads the archives of one language:
 American English (`enUS`), else British English (`enGB`, a European copy), else Brazilian
-Portuguese (`ptBR`, a Brazilian copy with no English archives). Setup stops if your copy has
-none of them, and lists the languages it found.
+Portuguese (`ptBR`, a Brazilian copy with no English archives), else Russian (`ruRU`).
+Setup stops if your copy has none of them, and lists the languages it found.
 When a parent contains a merged game with the 2.7.7 patch, setup uses that merged folder on
-its own. If you choose a separate update explicitly, it must also contain the 2.7.7 patch.
+its own. If you choose a separate update explicitly, don't pair a 2.7.6 update with
+a copy that already has 2.7.7 patches.
 
 **A PS4 copy kept as a `.zar`.** A game kept as one ZArchive file, as shadPS4 runs it
 (`CUSA00242.zar`, or `CUSA00433.zar`), works in place of its folder: pick the `.zar` as the
@@ -467,7 +483,7 @@ from your own decrypted dump with shadPS4 or Exzap's `zarchive` tool.
 **Setup stopped.** The last lines it printed say why; everything it printed is in
 `recompdata/logs/setup.log` on Linux, or in the console on Windows. Running setup again
 continues where it stopped. The most common causes are too little free space (it checks
-for about 40 GB before converting) and, on Linux, a FAT or exFAT drive.
+for 25 GiB free before converting a new PS4 pack) and, on Linux, a FAT or exFAT drive.
 
 **The picture is washed out or too bright.** Releases before commit `b649f2f` had this on
 Windows. Download the current release.
@@ -511,6 +527,9 @@ On NVIDIA cards older than the RTX 20 / GTX 16 series (GTX 10-series and before)
 are off by default, because they made those cards reset (issue 169). The first time each new
 effect or area is drawn may hitch briefly while its pipeline is built; this fades as the shader
 cache fills. `--set vulkan_gpl=1` turns them back on.
+They are also off by default on AMD's RX 9000 cards (RX 9070, 9060 and others of that series),
+which drew coloured dots, red speckles and black heroes with them on (issue 542), with the same
+brief hitches and the same `--set vulkan_gpl=1` to turn them back on.
 To help find what those cards get wrong, we may ask for a run with libraries back on and one of
 `gpl_optimize=1` (pipelines joined with full optimisation) or `gpl_whole=<hash>` (pipelines using
 that shader are built whole), for example

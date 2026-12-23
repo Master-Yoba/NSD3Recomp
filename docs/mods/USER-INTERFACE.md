@@ -16,7 +16,9 @@ with every filter on, so turning it on shows all labels at once.
 **Xbox Controller Buttons** (PS4 data, Xbox button layout) shows plain Xbox button letters on the skill bar and Skills menu, and Blizzard's green A on the pickup prompt over people and things.
 **PC Fonts** uses the game's Exo and Serif fonts for enemy names, floating damage numbers and pickup
 text instead of the console sans-serif one. (WIP) **Anointed Item Level** shows the item's real required
-level in parentheses when Anointed lowers it to 1 (`Required Level 1 (65)`). **Compact Inventory**
+level in parentheses when Anointed lowers it to 1 (`Required Level 1 (65)`). **Item Durability**
+(issue #505) shows the durability line in the details of every item that can wear; the console
+game shows it only once an item is badly worn (yellow) or broken (red). **Compact Inventory**
 shows five shorter rows at a time in the player, follower and stash lists and the BAG category
 tiles, instead of four; it applies live without a restart. The BAG Cosmetics categories keep
 their stock four full-height rows, and the rift entry lists are unaffected. **Menu Wrap**
@@ -33,7 +35,7 @@ The hero keeps moving and fighting while it is up. It is drawn from the HUD's co
 so it hides with the HUD in menus, and doesn't show with the Hide HUD mod. Menu Wrap is on by default (setting `menu_wrap`, build option
 `D3_MOD_MENU_WRAP`); the others are off by default;
 settings `buff_countdown`, `buff_countdown_color`, `buff_countdown_inside`, `xbox_art`, `pc_fonts`,
-`pcf_corner_info`, `pcf_corner_show_time`, `pcf_corner_time_format`, `anointed_item_level`,
+`pcf_corner_info`, `pcf_corner_show_time`, `pcf_corner_time_format`, `anointed_item_level`, `item_durability`,
 `compact_inventory`, `menu_wrap`, `item_labels`, `item_filter_gold`, `item_filter_crafting`,
 `item_filter_gems`, `item_filter_special`, `item_filter_inferior`, `item_filter_normal`,
 `item_filter_magic`, `item_filter_rare`, `item_filter_legendary`, `item_filter_set`,

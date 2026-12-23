@@ -18,3 +18,22 @@ BOOL IsAdventureModeLocked(const D3::Account::Digest & tAccountDigest, BOOL bHar
         return FALSE;
     if (bSeasonal)
 @@ end
+
+# AI heroes (setting ai_heroes; issue #552): one joins with the hero its profile played last, without
+# asking. When that hero can't be in this game (seasonal or not, hardcore, dead), the game would
+# take the player into the party and never show a hero; open the hero screens instead.
+@@ patch mod
+@@ find
+namespace Console { namespace UIOnlineActions {
+void SetGameParamsForHero(
+@@ replace
+bool D3ModAiHeroMustChoose(int32 nController);
+namespace Console { namespace UIOnlineActions {
+void SetGameParamsForHero(
+@@ end
+@@ patch mod
+@@ find
+    if (bForceChooseHero || !bHeroLoaded)
+@@ replace
+    if (bForceChooseHero || !bHeroLoaded || D3ModAiHeroMustChoose(nControllerIndex))
+@@ end

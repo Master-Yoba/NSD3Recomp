@@ -174,7 +174,8 @@ can back it up or give it to a friend.
 - **Start over**: close the game and delete `layout.txt`. The first layout comes back.
 - **Edit it by hand**: copy `layout-default.txt`, which is beside it, to `layout.txt` and change
   that. The top of [`src/mods/hideout.cpp`](../src/mods/hideout.cpp) explains each line. Changes are
-  read at the next start, and names your game does not have are skipped.
+  read at the next start, and names your game does not have are skipped. If some of the file could
+  not be used, the builder copies it to `layout-before.txt` before it first saves over it.
 - **Do not share `hideout/files`.** That folder holds data from your own copy of the game, and is
   made again at each start.
 

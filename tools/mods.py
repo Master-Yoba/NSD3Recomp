@@ -826,12 +826,17 @@ def finish_ps4(values, folders, archive=False, voices=None):
     if new:
         say(f"PS4 files: translating {len(new)} shader programs.")
         for i in range(0, len(new), 100):     # a few at a time: Windows limits a command's length
-            run([ps4shader_exe(), shaders, *new[i:i + 100]])
+            # Names in their folder: the tool reads its arguments in the PC's code page, which may
+            # not have the letters of the folder's name.
+            run([ps4shader_exe(), os.path.relpath(shaders, programs), *(g.name for g in new[i:i + 100])], cwd=programs)
     # The hand-written shaders (FXAA, gamma correction) go beside the translations.
     for f in programs.iterdir():
         if f.suffix in (".metal", ".spv", ".vk"):
             shutil.copy2(f, shaders / f.name)
     missing = [g for g in programs.glob("*.gnm") if not (shaders / (g.stem + wanted)).exists()]
+    if missing and len(missing) == len(list(programs.glob("*.gnm"))):
+        say("None of the shader programs could be translated, so the game would draw nothing.")
+        return False
     if missing:
         say(f"{len(missing)} shader programs have no translation; what they draw is left out.")
     say("PS4 files: building with the pack and the translated shaders.")
@@ -1160,7 +1165,7 @@ PAGE = r"""<!doctype html>
   <p id="themestate">Start the game to switch themes.</p>
   <div class="row" style="display:flex; gap:8px; margin-bottom:12px"><button data-theme="off">No theme</button><button data-theme="default">The build's theme</button></div>
   <div class="tablewrap"><table id="themes"></table></div>
-  <p class="note">The game switches within a second, on every hero in the game, and keeps the choice for the next start. With any theme on, the Altar of Rites and Visions of Enmity portals are on too, as in 2.7.7. Season 23's theme, followers that fight like heroes, is always on and has no switch.</p>
+  <p class="note">The game switches within a second, on every hero in the game, and keeps the choice for the next start. With any theme on, the Altar of Rites and Visions of Enmity portals are on too, as in 2.7.7, unless their own rows on Mods: World and events say otherwise. Season 23's theme, followers that fight like heroes, is always on and has no switch.</p>
 </section>
 
 <section data-panel="arenas" id="arenas" hidden>

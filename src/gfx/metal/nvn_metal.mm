@@ -319,7 +319,9 @@ id<MTLCommandBuffer> g_commands;
 id<MTLRenderCommandEncoder> g_pass;
 TextureState * g_color;
 TextureState * g_depth;
-TextureState * g_lastDepth;     // the last depth target drawn with (the picture filters' depth)
+// The last depth target drawn with (the picture filters' depth). The texture, not its TextureState:
+// the game may free that, on another thread too. Only the drawing thread sets it.
+id<MTLTexture> g_lastDepth;
 unsigned g_frame;
 id<MTLTexture> g_depthCopy, g_depthCopyOf;      // see CopyOfDepth
 unsigned g_drawIndex, g_drawsLastFrame;      // draws so far this frame, for D3_DRAW_SWEEP and D3_DRAW_LOG
@@ -1202,6 +1204,11 @@ int TextureInitialize(TextureState * t, const TextureDesc * b)
     }
 }
 
+// Cube maps as arrays (AsArray). A view keeps its cube map alive, so the table's weak key never
+// goes away by itself: TextureFinalize takes the entry out.
+NSMapTable<id<MTLTexture>, id<MTLTexture>> * g_cubeArrays;
+std::mutex g_cubeArraysLock;    // textures can be freed on another thread than the one drawing
+
 void TextureFinalize(TextureState * t)
 {
     if (t->metal)
@@ -1211,9 +1218,13 @@ void TextureFinalize(TextureState * t)
             EndPass();
             g_color = g_color == t ? nullptr : g_color;
             g_depth = g_depth == t ? nullptr : g_depth;
-            g_lastDepth = g_lastDepth == t ? nullptr : g_lastDepth;
         }
         DropMsaa(t);
+        @autoreleasepool
+        {
+            std::lock_guard<std::mutex> lock(g_cubeArraysLock);
+            [g_cubeArrays removeObjectForKey:Metal(t)];
+        }
         CFRelease(t->metal);
         t->metal = nullptr;
     }
@@ -1265,7 +1276,7 @@ void SetRenderTargets(void * cb, int numColors, TextureState * const * colors, c
         g_depth = depth;
         if (depth)
         {
-            g_lastDepth = depth;
+            g_lastDepth = Metal(depth);
         }
         if (getenv("D3_DRAW_LOG") && g_frame == static_cast<unsigned>(atoi(getenv("D3_DRAW_LOG"))))
         {
@@ -2193,11 +2204,10 @@ void * ActiveFunction(int stage)
     return g_usePs4 ? g_draw.program[stage]->ps4Function : g_draw.program[stage]->function;
 }
 
-// shadPS4 samples cube maps as six-layer 2D arrays.
-NSMapTable<id<MTLTexture>, id<MTLTexture>> * g_cubeArrays;
-
+// shadPS4 samples cube maps as six-layer 2D arrays (g_cubeArrays, above TextureFinalize).
 id<MTLTexture> AsArray(id<MTLTexture> cube)
 {
+    std::lock_guard<std::mutex> lock(g_cubeArraysLock);
     if (!g_cubeArrays)
     {
         g_cubeArrays = [NSMapTable weakToStrongObjectsMapTable];
@@ -3544,7 +3554,7 @@ id<MTLRenderPipelineState> FilterPipeline(NSString * fragment, MTLPixelFormat fo
 void PictureFilters(const D3SceneFilters & f)
 {
     id<MTLTexture> color = Metal(g_color);
-    id<MTLTexture> depth = Metal(g_depth) ? Metal(g_depth) : Metal(g_lastDepth);
+    id<MTLTexture> depth = Metal(g_depth) ? Metal(g_depth) : g_lastDepth;
     if (depth && (static_cast<int>(depth.width) < f.width || static_cast<int>(depth.height) < f.height))
     {
         depth = nil;        // not the scene's
@@ -3973,7 +3983,7 @@ void ShadowPass(id<MTLRenderPipelineState> pipeline, id<MTLTexture> target, bool
 void LightShadows(const D3LightShadows & s)
 {
     id<MTLTexture> color = Metal(g_color);
-    id<MTLTexture> depth = Metal(g_depth) ? Metal(g_depth) : Metal(g_lastDepth);
+    id<MTLTexture> depth = Metal(g_depth) ? Metal(g_depth) : g_lastDepth;
     if (!color || !depth || s.count <= 0 || s.strength <= 0)
     {
         return;
@@ -4358,7 +4368,7 @@ id<MTLTexture> GlowTexture(id<MTLTexture> have, MTLPixelFormat format, NSUIntege
 void SpellGlow(const D3SpellGlow & g, int phase)
 {
     id<MTLTexture> color = Metal(g_color);
-    id<MTLTexture> depth = Metal(g_depth) ? Metal(g_depth) : Metal(g_lastDepth);
+    id<MTLTexture> depth = Metal(g_depth) ? Metal(g_depth) : g_lastDepth;
     if (!color || !depth || g.strength <= 0 || g.width <= 0 || g.height <= 0)
     {
         g_glowReady = false;
@@ -4442,7 +4452,7 @@ void SpellGlow(const D3SpellGlow & g, int phase)
 void LightFog(const D3LightShadows & s)
 {
     id<MTLTexture> color = Metal(g_color);
-    id<MTLTexture> depth = Metal(g_depth) ? Metal(g_depth) : Metal(g_lastDepth);
+    id<MTLTexture> depth = Metal(g_depth) ? Metal(g_depth) : g_lastDepth;
     if (!color || !depth || s.count <= 0 || s.strength <= 0 || s.width <= 0 || s.height <= 0)
     {
         return;
@@ -4518,7 +4528,7 @@ void BounceLightDrawn(const D3SpellGlow & g)
 void BounceLight(const D3SpellGlow & g)
 {
     id<MTLTexture> color = Metal(g_color);
-    id<MTLTexture> depth = Metal(g_depth) ? Metal(g_depth) : Metal(g_lastDepth);
+    id<MTLTexture> depth = Metal(g_depth) ? Metal(g_depth) : g_lastDepth;
     if (!color || !depth || g.strength <= 0 || g.width <= 0 || g.height <= 0)
     {
         return;

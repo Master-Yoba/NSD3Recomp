@@ -36,6 +36,7 @@ TOKEN = re.compile(r'''
   | (?P<id>[A-Za-z_][A-Za-z0-9_]*)
 ''', re.X | re.S)
 MARKER = re.compile(r'^#\s*\d+\s+"(?:[^"\\]|\\.)*"((?:\s+\d+)*)\s*$')
+OCTAL = re.compile(r'\\(?:\\|([2-3][0-7]{2}))')
 INT_SUFFIX = re.compile(r'^((?:0[xX][0-9a-fA-F\']+|0[bB][01\']+|[0-9][0-9\']*))([uU]?[lL]|[lL][uU])$')
 
 
@@ -47,6 +48,15 @@ def rewrite_numbers(text):
     digits, suffix = m.groups()
     unsigned = 'U' if 'u' in suffix.lower() else ''
     return digits + unsigned + 'LL'
+
+
+def plain_marker(line):
+    """A line marker with the bytes of non-ASCII letters in its path as they are. The preprocessor
+    writes them as octal escapes (an accented e is \\303\\251), which newer clang (llvm-mingw's 23)
+    refuses to read back: "invalid escape sequence"."""
+    raw = OCTAL.sub(lambda m: chr(0xdc00 + int(m.group(1), 8)) if m.group(1) else m.group(0), line)
+    # The lone bytes, as surrogateescape has them, joined into letters again where they are UTF-8.
+    return raw.encode('utf-8', 'surrogateescape').decode('utf-8', 'surrogateescape')
 
 
 def rewrite(source):
@@ -64,7 +74,7 @@ def rewrite(source):
         if m:
             flush()
             user = '3' not in m.group(1).split()
-            out.append(line)
+            out.append(plain_marker(line))
         elif user:
             block.append(line)
         else:
