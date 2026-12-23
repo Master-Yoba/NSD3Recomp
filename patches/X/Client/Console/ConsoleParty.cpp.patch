@@ -124,8 +124,9 @@ void D3ModSharedStashForParty(D3::Account::SavedDefinition & tAccount, BOOL bHar
 @@ end
 
 # The network thread copies the hero's digest into the party list on every pass, while the main thread
-# empties and refills the digest's quest history (CHero::OnQuestHistoryUpdate). A list that grew during
-# the copy was written past the room made for it. The two now take turns. It's a bug in the original.
+# empties and refills the digest's quest history (CHero::OnQuestHistoryUpdate), with nothing to keep them
+# apart. The two now take turns. No crash is known to come from this: the one first blamed on it was
+# GfxVB.cpp.patch's. It's a bug in the original.
 @@ patch fix
 @@ find
 void PartyPlayer::Export(PartyMember & tMember, BOOL bDigests)

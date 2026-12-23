@@ -424,6 +424,63 @@ class DesertTests(unittest.TestCase):
             f.act = 200
             self.assertEqual(Desert().decide(f)[2] == 'town portal', home, zone)
 
+    def test_stays_with_the_catapult_through_a_long_wait(self):
+        pilot = Desert()
+        rows = 'V A3_dun_rmpt_Level02', 'Q 154436 6 1 0 0 0 Event_Ramparts_Catapult_Defend', *(f'R {i} 24' for i in range(16))
+        for tick in range(1000, 90000, 200):
+            at = 3193 + tick // 400 % 3 * 3, 3292 + tick // 600 % 4 * 3  # never quite still
+            reason = pilot.decide(frame(*rows, at=at, zone='a3Dun_rmpt_Level02', tick=tick))[2]
+            self.assertIn(reason, ('explore', 'approach marker'), tick)
+
+    def test_an_open_side_event_does_not_call_back_to_an_old_fight(self):
+        event = 'Q 368124 1 1 0 2 0 Event'
+        pilot = Desert()
+        fight = 'V A3_Bridge_01', 'Q 101756 18 1 0 0 0 Machines', 'T 101756 2 0 0 Captain', event
+        pilot.decide(frame(*fight, 'A 9 E 0 2996 778 0 Captain', 'L 9 5', at=(2994, 778), zone='A3_Battlefields_02', tick=20000))
+        f = frame(*fight, at=(2994, 778), zone='A3_Battlefields_02', tick=21000)
+        f.alive = False
+        pilot.decide(f)
+        pilot.dead = False  # mended
+        after = ('V A3_Battlefield_C', 'Q 101750 17 1 0 0 0 Siegebreaker', 'T 101750 6 0 0 a3Dun_Crater_Level_01', event,
+                 'D 5 A3_Battlefields_02 A3_Bridge_01', 'D 6 a3Dun_Crater_Level_01 A3_Dun_Crater_Level_01',
+                 'A 5 G 0 529 358 0 g_Portal_Ladder_Short_Orange', 'A 6 G 0 281 358 0 g_Portal_Rectangle_Orange', 'L 5 160', 'L 6 260')
+        reason = pilot.decide(frame(*after, at=(487, 200), zone='A3_Battlefields_03', tick=40000))[2]
+        self.assertEqual(reason, 'approach g_Portal_Rectangle_Orange')
+
+    def test_goes_back_to_a_boss_without_a_health_bar(self):
+        # First by what was seen in the fight alone (no hint for this step), then by the hint after a reload.
+        for quest, fought in ((99999, True), (74128, False)):
+            rows = (f'Q {quest} 26 1 0 0 0 Maghda', f'T {quest} 2 0 0 Maghda')
+            pilot = Desert()
+            lair = 'V A2_caOut_Cellar_Alcarnus_Main', *rows
+            if fought:
+                pilot.decide(frame(*lair, 'A 9 E 0 220 220 0 Maghda', 'L 9 20', at=(213, 208), zone='caOut_Cellar_Alcarnus_Main', tick=20000))
+                f = frame(*lair, at=(213, 208), zone='caOut_Cellar_Alcarnus_Main', tick=21000)
+                f.alive = False
+                pilot.decide(f)
+                self.assertEqual(pilot.fell[0], 'caOut_Cellar_Alcarnus_Main')
+                pilot.dead = False  # mended
+            out = 'V A2_caOUT_StingingWinds_Alcarnus_Tier2', 'Y A2_caOUT_StingingWinds_PreAlcarnus', *rows
+            door = 'D 5 caOut_Cellar_Alcarnus_Main A2_caOut_Cellar_Alcarnus_Main', 'A 5 G 0 886 1205 0 Boss_Portal_Maghda', 'L 5 40'
+            self.assertIn('Boss_Portal_Maghda', pilot.decide(frame(*out, *door, at=(900, 1240), zone='caOUT_Town', tick=40000))[2])
+
+    def test_takes_the_portal_tyrael_opened_not_a_side_gate(self):
+        rows = ('Y x1_Westm_Hub', 'Q 263851 15 1 0 0 0 x1_ToHeaven', 'T 263851 13 0 0 ReaperHeavenAttack')
+        def at(zone, area, x, y, *more, pilot=None, tick=20000):
+            f = frame('V ' + area, *rows, *more, at=(x, y), zone=zone, tick=tick)
+            f.act = 400
+            return (pilot or Desert()).decide(f)
+        portal = 'D 5 x1_Heaven_Pandemonium_Portal x1_Heaven_Pandemonium_Portal', 'A 5 G 0 374 755 0 x1_Heaven_PandemoniumPortal', 'L 5 60'
+        side = 'D 6 x1_westm_ScoundrelEvent x1_westm_ScoundrelEvent', 'A 6 G 0 440 750 0 x1_WestmHub_ScoundrelEventPortal', 'L 6 10'
+        town = 'X1_Westmarch_Hub', 'x1_Westm_Hub'
+        pilot = Desert()
+        self.assertIn('PandemoniumPortal', at(*town, 430, 750, *portal, *side, pilot=pilot)[2])
+        result = at(*town, 450, 790, *side, pilot=pilot, tick=24000)  # out of sight, but we know where it is
+        self.assertEqual(result[2], 'approach marker')
+        self.assertLess(abs(result[4] - (374+755j)), 1)
+        self.assertEqual(at('x1_westm_ScoundrelEvent', 'x1_westm_ScoundrelEvent', 600, 300)[2], 'town portal')
+        self.assertNotEqual(at('x1_Heaven_Pandemonium_Portal', 'x1_Heaven_Pandemonium_Portal', 580, 580)[2], 'town portal')
+
     def test_does_something_else_where_no_town_portal_opens(self):
         rows = ('V A2_dun_Cave_BloodVial_02', 'Y A2_caOUT_Boneyard_01', 'Q 57337 25 1 0 0 0 BlackSoulstone', 'T 57337 6 0 0 a2Dun_Zolt_Lobby')
         pilot, x, reasons = Desert(), 866, {}

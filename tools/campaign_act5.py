@@ -35,6 +35,10 @@ HINTS.update({
                    'doors': {'x1_Bog_01': (None, 0), 'x1_Catacombs_Level01': (None, 0), 'x1_Catacombs_Level02': (None, 0),
                              'x1_Adria_Boss_Arena': (None, 0)}},
     (257120, 115): {'home': True},  # Adria dead: Tyrael waits in Westmarch
+    # Tyrael has opened the portal to Pandemonium in the town, and the step waits for the hero to go through. The town's
+    # other gates lead to side events: a hero who took one spent minutes there and looking around the town.
+    (263851, 15): {'home': ('x1_Heaven_Pandemonium_Portal',), 'stay': 'x1_Heaven_Pandemonium_Portal',
+                   'doors': {'x1_Heaven_Pandemonium_Portal': (None, 0)}},
     # Pandemonium is reached by the portal in Westmarch, not by the town's other gates.
     **dict.fromkeys(((273790, n) for n in (35, 41, 1, 51, 11)),
                     {'stay': 'X1_Pand_Ext_GateOverlook',

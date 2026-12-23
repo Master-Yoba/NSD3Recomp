@@ -1,0 +1,25 @@
+# Patches to the decomp's src/X/Client/Gfx/GfxIB.cpp (docs/PATCHES.md).
+
+# The list of index buffers grows in steps and numbers its entries in 16 bits. Growing to 65,536, the
+# loop that fills the new entries never ended (the number wraps to 0) and wrote -1 and a number over
+# whatever lay behind them, until something crashed. It's a bug in the original: refuse that last step.
+# Definitions.cpp.patch drops old models long before that.
+@@ patch fix
+@@ find
+        ibid = gptGfxData->ptIBList->ElementNew();
+        if (eUsage == RESOURCEUSAGE_DYNAMIC)
+@@ replace
+        if (gptGfxData->ptIBList->dwFreeCount == 0 && gptGfxData->ptIBList->dwMaximumCount + gptGfxData->ptIBList->dwGrowSize > 0xffff) { gptGFXAPI->IBDispose(hib); return FALSE; } ibid = gptGfxData->ptIBList->ElementNew();
+        if (eUsage == RESOURCEUSAGE_DYNAMIC)
+@@ end
+
+@@ patch fix
+@@ find
+        ibid = gptGfxData->ptIBList->ElementNew();
+    }
+
+@@ replace
+        if (gptGfxData->ptIBList->dwFreeCount == 0 && gptGfxData->ptIBList->dwMaximumCount + gptGfxData->ptIBList->dwGrowSize > 0xffff) { gptGFXAPI->IBDispose(hib); return FALSE; } ibid = gptGfxData->ptIBList->ElementNew();
+    }
+
+@@ end

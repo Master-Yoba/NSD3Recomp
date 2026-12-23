@@ -34,6 +34,7 @@ HINTS = {
     (93396, 4): {'at': [1306+312j, 1353+426j]},
     (74128, 54): {'doors': {'Alcarnus_Main': (None, 886+1205j)}},
     (57335, 34): {'doors': {'a2dun_Aqd_Special_01': (None, 2791+4155j)}},
+    (74128, 26): {'stay': 'Alcarnus_Main', 'doors': {'Alcarnus_Main': (None, 886+1205j)}},  # back to Maghda if she beat us
     (74128, 5): {'at': [1300+920j, 1356+1292j]},
     (78264, 21): {'home': True},
     (78266, 2): {'doors': {'A2_Swr_FCauseWay_01': (None, 3568+1625j)}},
@@ -346,6 +347,7 @@ class Guide:
             if not f.marker and hint.get('round'):
                 ai.waypoints[steps, f.zone] = 0  # something was missed
             f.marker = f.marker or route[-1]
+            f.hold = bool(hint.get('hold')) and f.marker == route[-1]
         post = hint.get('post')
         at = self.posts.get(f.zone)
         if post and at is not None and not f.marker and abs(at - f.pos) > 25 and not any(a.name in self.names for a in f.actors):
@@ -398,12 +400,14 @@ class Desert(Scout):
     def decide(self, f):
         c = self.chapter
         c.camp, c.hub, c.out, c.post, c.pedlar, c.back = LAND.get(f.act, LAND[100])
-        if f.boss is not None:
-            self.lair = f.zone
+        if f.boss is not None or any(a.kind == 'E' and any(t[1] == KILL and t[4] == a.name for t in f.aims) for a in f.actors):
+            self.lair = f.zone  # not all of them show their health in a bar: Maghda doesn't
         if not f.alive:
             self.dead = True
             if self.lair == f.zone:
-                self.fell = f.zone, [q[:2] for q in f.quests if q[2] == 1]
+                # The story's step only: a side event stays open for the rest of the act, and would call us back in all of it.
+                story = {t[0] for t in f.aims}
+                self.fell = f.zone, [q[:2] for q in f.quests if q[2] == 1 and (q[0] in story or not story)]
         elif self.dead and self.vendor is None and not any(a.kind == 'E' and abs(a.pos - f.pos) < 32 for a in f.actors):
             # Back on our feet: to the smith, then back through the portal.
             if f.zone == c.camp or not self.portless or self.portless != f.zone or f.tick > self.retry:

@@ -639,8 +639,10 @@ class Chapter:
         self.cell_detour = False
         # These fixed cells are visible through walls. Approach the openings
         # only when the corresponding randomized remains have been spotted.
+        # With routes the planner finds the way into this one itself, and it isn't always this way.
+        by_hand = f.nav is None
         for pos in self.cells:
-            if abs(pos-(323+400j))<2 and abs(f.pos-pos)<120:
+            if by_hand and abs(pos-(323+400j))<2 and abs(f.pos-pos)<120:
                 x, y = (f.pos-pos).real, (f.pos-pos).imag
                 if y<-69:
                     self.cell_detour=True
@@ -678,7 +680,7 @@ class Chapter:
                 else:
                     f.marker=480+318j
 
-        if (any(abs(p-(323+400j))<2 for p in self.cells) and
+        if (by_hand and any(abs(p-(323+400j))<2 for p in self.cells) and
                 356<f.pos.real<510 and 342<f.pos.imag<435):
             self.cell_detour = True
             ai.retrace.clear()

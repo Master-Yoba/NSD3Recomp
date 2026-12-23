@@ -239,20 +239,30 @@ With a new level 1 hero in New Tristram:
 
 `--campaign 3` starts at Act III, and so on. The run ends with `Act V done` once Malthael is dead.
 
-One run from level 1 to Malthael's death had nobody helping. At 8 times speed it took 86 real minutes,
-with no deaths:
+Two runs from level 1 to Malthael's death had nobody helping, at 8 times speed. The first had no
+deaths, the second eight:
 
-| Reached | Real minutes | Level |
-| --- | --- | --- |
-| Skeleton King dead | 6 | 9 |
-| Act II | 17 | 16 |
-| Act III | 31 | 23 |
-| Act IV | 48 | 31 |
-| Act V | 56 | 34 |
-| Malthael dead | 86 | 41 |
+| Reached | Real minutes | Level | Real minutes | Level |
+| --- | --- | --- | --- | --- |
+| Skeleton King dead | 6 | 9 | 7 | 9 |
+| Act II | 17 | 16 | 17 | 17 |
+| Act III | 31 | 23 | 31 | 25 |
+| Act IV | 48 | 31 | 57 | 32 |
+| Act V | 56 | 34 | 65 | 35 |
+| Malthael dead | 86 | 41 | 90 | 42 |
 
-It is a single success on one random layout. Earlier tries the same day stalled in Act I or ended in a
-game crash; the causes found are fixed.
+Expect it to fail at times: the layouts change from game to game. Four other runs, between these two,
+did not finish by themselves. Their causes are fixed:
+
+- The client crashed early in Act V, with its list of vertex buffers full
+  (`patches/X/Client/Gfx/GfxVB.cpp.patch`).
+- Beaten by Maghda, the pilot did not go back to her.
+- It left the second catapult of Act III during the attack, and that event then never ends.
+- It turned back and forth before one cell of the jail in Act I. With that fixed, the same game went
+  on to Malthael's death.
+
+In the second run the pilot lost 11 minutes in Act III going back to an old battlefield. That is fixed
+too, but no whole run has used the fix yet.
 
 On a Mac, turn Game Mode off. While another game is full screen, macOS keeps the client and the pilot
 in its background tier. The game's clock runs on, but the hero walks at half speed and fights many

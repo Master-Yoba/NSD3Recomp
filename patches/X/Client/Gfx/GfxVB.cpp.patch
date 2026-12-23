@@ -1,0 +1,43 @@
+# Patches to the decomp's src/X/Client/Gfx/GfxVB.cpp (docs/PATCHES.md).
+
+# The list of vertex buffers grows in steps and numbers its entries in 16 bits. Growing to 65,536, the
+# loop that fills the new entries never ended (the number wraps to 0) and wrote -1 and a number over
+# whatever lay behind them, until something crashed. It's a bug in the original: refuse that last step.
+# Definitions.cpp.patch drops old models long before that.
+@@ patch fix
+@@ find
+        vbid = gptGfxData->ptVBList->ElementNew();
+        if (eUsage == RESOURCEUSAGE_DYNAMIC) {
+@@ replace
+        if (gptGfxData->ptVBList->dwFreeCount == 0 && gptGfxData->ptVBList->dwMaximumCount + gptGfxData->ptVBList->dwGrowSize > 0xffff) { gptGFXAPI->VBDispose(hvb); return FALSE; } vbid = gptGfxData->ptVBList->ElementNew();
+        if (eUsage == RESOURCEUSAGE_DYNAMIC) {
+@@ end
+
+@@ patch fix
+@@ find
+        vbid = gptGfxData->ptVBList->ElementNew();
+    }
+
+@@ replace
+        if (gptGfxData->ptVBList->dwFreeCount == 0 && gptGfxData->ptVBList->dwMaximumCount + gptGfxData->ptVBList->dwGrowSize > 0xffff) { gptGFXAPI->VBDispose(hvb); return FALSE; } vbid = gptGfxData->ptVBList->ElementNew();
+    }
+
+@@ end
+
+# How full the two lists are (Definitions.cpp.patch).
+@@ append fix
+#include <stdio.h>
+BOOL D3GfxBuffersCrowded(uint32 uMost)
+{
+    if (!gptGfxData || !gptGfxData->ptVBList || !gptGfxData->ptIBList)
+        return FALSE;
+    const uint32 uVB = gptGfxData->ptVBList->dwTotalCount, uIB = gptGfxData->ptIBList->dwTotalCount;
+    static BOOL s_fTold;
+    if ((uVB > uMost || uIB > uMost) && !s_fTold)
+    {
+        s_fTold = TRUE;
+        fprintf(stderr, "graphics: %u vertex and %u index buffers, dropping the models used longest ago\n", uVB, uIB);
+    }
+    return uVB > uMost || uIB > uMost;
+}
+@@ end

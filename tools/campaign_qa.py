@@ -46,6 +46,7 @@ class Frame:
         self.hero, self.level, self.alive = hero, int(level), bool(int(alive))
         self.act, self.zone, self.pins = None, "", []
         self.marker = None
+        self.hold = False  # wait at the marker, however long it takes
         self.free = None
         self.actors, self.quests, self.rays = [], [], {}
         self.dialog, self.potion, self.revive = 0, -1, 0
@@ -896,6 +897,8 @@ class Pilot:
         # Spend a bounded interval searching for an alternate approach.
         if abs(f.pos-self.last_zone)>32:
             self.last_zone, self.zone_time = f.pos, f.tick
+        if f.hold and f.marker is not None and abs(f.marker-f.pos) < 15:
+            self.zone_time = f.tick  # we are to stand here
         if f.tick-self.zone_time>22000 and not (actor and actor.kind=='E' and abs(delta)<10):
             self.zone_time = f.tick
             self.bypass_until = f.tick + 6500

@@ -382,6 +382,16 @@ class TestActOne(unittest.TestCase):
         self.ai.chapter.plan(self.ai, after)
         self.assertFalse(self.ai.chapter.cells)
 
+    def test_goes_the_planned_way_to_the_corner_cell(self):
+        # Steering for it by hand turned the hero round, step by step, where the way on is another one.
+        for x in (312, 314):
+            f = frame('W 0 trDun_Jail_Level01', 'Q 72801 17 1 3 0 0', 'N 3 1 137 321.2 401.2 0',
+                      'A 1 G 1 322.5 401 0 Ghost_Jail_Prisoner', 'L 1 137')
+            f.pos = x+361j
+            self.ai.chapter.plan(self.ai, f)
+            self.assertFalse(self.ai.chapter.cell_detour)
+            self.assertIsNone(f.marker)
+
     def test_caravan_confirmation_requires_final_step_and_proximity(self):
         for step, x, expected in ((1, 12, 1), (8, 40, 1), (8, 12, 0)):
             f = frame('W 0 trOUT_Town', 'U 1 6 0', f'Q 136656 {step} 1 0 0 0',

@@ -24,7 +24,8 @@ HINTS.update({
     (93595, 26): {'stay': RAMPART, 'doors': {RAMPART: (None, 0)}, 'round': True, 'at': {RAMPART: [2832+2690j]}},
     # The catapults: stay with the men who raise them.
     (154195, 6): {'smash': 3496+3431j, 'at': {'a3Dun_rmpt_Level02': [3498+3440j, 3506+3526j]}},
-    (154436, 6): {'at': {'a3Dun_rmpt_Level02': [3193+3297j]}},
+    # Whoever wanders off during the second one's attack finds it never ends.
+    (154436, 6): {'hold': True, 'at': {'a3Dun_rmpt_Level02': [3193+3297j]}},
     # Down through the Keep Depths. Azmodan speaks on the second floor.
     (93697, 20): {'doors': {'Keep_Level03': (None, 0), 'Keep_Level04': (None, 0)}},
     (93697, 18): {'stay': 'Keep_Level04', 'doors': {'Keep_Level03': (None, 0), 'Keep_Level04': (None, 0)}},
