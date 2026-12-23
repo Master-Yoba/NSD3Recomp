@@ -218,6 +218,30 @@ BOOL CPlayerCanUsePowerOnTarget(
     }
 @@ end
 
+# Rumble for every skill (setting skill_rumble, issue 530; src/mods/skill_rumble_cast.inc):
+# each skill a local player uses from the skill bar gives the controller a pulse.
+@@ patch mod
+@@ find
+BOOL CPlayerUsePowerOnTarget(
+    const RActor * ptPlayerRActor,
+@@ replace
+#include "@PROJECT_SOURCE_DIR@/src/mods/skill_rumble_cast.inc"
+BOOL CPlayerUsePowerOnTarget(
+    const RActor * ptPlayerRActor,
+@@ end
+
+@@ patch mod
+@@ find
+    if (bNotifyActivate)
+    {
+        LocalPlayerClamping::ClearInactiveFlagForController(ptPlayer->nControllerIndex, LocalPlayerClamping::AR_ABILITY_USED);
+@@ replace
+    sD3ModSkillRumbleCast(ptPlayer, *ptACD, snoPower, snoOriginalPower);
+    if (bNotifyActivate)
+    {
+        LocalPlayerClamping::ClearInactiveFlagForController(ptPlayer->nControllerIndex, LocalPlayerClamping::AR_ABILITY_USED);
+@@ end
+
 # AI heroes (setting ai_heroes, src/mods/ai_heroes.cpp): the A button also opens, talks and goes
 # through portals. A hero the port plays never does that.
 @@ patch mod

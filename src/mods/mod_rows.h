@@ -305,6 +305,8 @@ static const char * const kD3ModAccessibilityRows[][3] = {
      "The left stick does the right stick's job and the other way round, clicks too. For one-handed play."},
     {"Vibration", "set vibration normal=Normal|light=Light|strong=Strong|off=Off",
      "How strongly the controller rumbles when the game shakes it."},
+    {"Rumble for every skill", "on skill_rumble",
+     "Every skill and its hits rumble the controller, bigger skills harder. Vibration sets the strength."},
     {"Text size", "set* text_size 0=normal|2=larger|4=largest",
      "Draws menu and HUD text bigger (next start). Labels with no room for it stay at their usual size."},
     {"Subtitle size", "set subtitle_size normal=Normal|large=Large|huge=Huge",

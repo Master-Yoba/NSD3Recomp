@@ -37,6 +37,13 @@ Options brought over from Diablo IV's accessibility settings:
   rumbles where the console game made it rumble (hits, explosions, quakes), at that strength.
   Earlier releases never rumbled. Unset is Normal. Needs a controller SDL can rumble (Xbox,
   PlayStation, Switch Pro and most others). It changes at once.
+- **Rumble for every skill** (setting `skill_rumble`, on or off): the game only gives a few
+  skills rumble. With this on, every skill on the skill bar gives a short pulse when used and
+  another when it hits (issue #530). Longer cooldowns and higher costs feel stronger, and so do
+  critical hits and hitting several enemies at once. Light skills used over and over fade to
+  about half until you pause for a second or two. The game's own rumble stays, and Vibration sets the strength of
+  both (Off turns both off). Damage over time isn't felt, and pets' hits only while you are
+  using skills yourself. `src/mods/skill_rumble.inc`. It changes at once.
 - **Sticky target lock** (setting `sticky_target_lock`): the Target lock button (on L in the
   Switch layout, L2 in the PlayStation/Xbox one; [Controls](CONTROLS.md) moves it) locks on
   with one press and lets go with the next, instead of only while it is held. The lock still
