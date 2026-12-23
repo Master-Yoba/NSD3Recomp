@@ -35,6 +35,7 @@
 #include "X/Client/UserInterface/UI.h"
 #include "X/Common/ActorCommon.h"
 #include "X/Common/ActorCommonData.h"
+#include "X/Common/ActorCommonDataSwig.h"
 #include "X/Common/Attributes/FastAttribute.h"
 #include "X/Common/Definitions/HeroDefinition.h"
 #include "X/Common/Definitions/PowerDefinition.h"
@@ -51,7 +52,7 @@
 #include "X/Common/SNO/SNOFiles.h"
 #include "X/Common/WorldPlace.h"
 
-#include "host/window.h"
+#include "../host/window.h"
 
 #include <ctype.h>
 #include <math.h>
