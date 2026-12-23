@@ -3,6 +3,14 @@ name: Clean setup smoke (no game data)
 on:
   pull_request:
     branches: [dev]
+    # Docs-only changes skip this. The example scripts are built into the game, so they count as code.
+    paths:
+      - "**"
+      - "!**.md"
+      - "!docs/**"
+      - "docs/scripts/*.lua"
+      - "!LICENSE*"
+      - "!.github/ISSUE_TEMPLATE/**"
   workflow_dispatch:
 
 permissions:
