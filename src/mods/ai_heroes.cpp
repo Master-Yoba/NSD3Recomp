@@ -60,6 +60,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include <atomic>
 #include <chrono>
 #include <string>
 #include <unordered_map>
@@ -83,6 +84,12 @@ BOOL IsActiveForController(const int32 nControllerIndex);
 BOOL CanReviveAtCorpse(const int32 nControllerIndex);
 void OnButton4(const int32 nControllerIndex);
 } }  // X/Client/UserInterface/Console/UIConsoleMultiplayerDeathMenu.cpp
+namespace UIJoinRift {
+BOOL IsActive();
+void OnButton1(const UIID & id, const int32 nControllerIndex);
+}  // X/Client/UserInterface/Console/UIConsoleJoinRift.cpp
+BOOL PlayersAreLocalToEachOther(const Player & tPlayer0, const Player & tPlayer1);  // X/Common/Player.cpp
+BOOL ACDWarpToACD(ActorCommonData & tACDToWarp, const ActorCommonData & tACDTarget, const PlayerWarpReason eReason, float flMinWarpRadius);  // X/Common/World.cpp
 int32 PlayerGetNumAvailableSkillSlots(const ActorCommonData & tACDPlayer);  // X/Common/Player.cpp
 uint32 CGameGetPredictedServerTime();
 void MessageSendToServer(GameMessageType eType, void * pMessage, uint32 dwMessageSize, const Player * ptPlayer);
@@ -122,6 +129,12 @@ Slot g_slots[kSlots];             // by controller, 1-3 used
 int g_nDrive;                     // the controller the person plays, 0-3
 unsigned g_nPlayed;               // the controllers the port plays, a bit each
 unsigned g_nPresent;              // the AI heroes in the game, a bit each
+
+// For the server's thread: which heroes are AI heroes, by controller, and which of them the port
+// plays, so that they gather their own loot.
+std::atomic<uint64_t> g_arHeroIds[kSlots];
+std::atomic<unsigned> g_nGather;
+std::atomic<int> g_nLeadNow;  // the controller of the hero the person plays; -1 without AI heroes
 
 int ControllerOf(int nHero)       // AI hero 1-3
 {
@@ -750,6 +763,20 @@ void JoinAndLeave(int nWanted, int64_t nNow)
     }
 }
 
+// The Greater Rift prompt asks every player: the ones nobody holds a controller for say yes.
+void AcceptRift(unsigned nPresent, int64_t nNow)
+{
+    static int64_t s_nNext;
+    if (!UIJoinRift::IsActive() || nNow < s_nNext)
+        return;
+    s_nNext = nNow + 1000;
+    for (int c = 0; c < kSlots; ++c)
+    {
+        if (c != g_nDrive && (c == 0 || (nPresent >> c & 1)) && !(c > 0 && d3_input_has_controller(c)))
+            UIJoinRift::OnButton1(GetUIIDNone(), c);
+    }
+}
+
 // Whose controller the person's is now.
 int Drive(unsigned nPads)
 {
@@ -804,6 +831,17 @@ void D3ModAiHeroesUpdate()
     g_nDrive = Drive(nPads);
     d3_ai_players(nPads, g_nDrive);
     g_nPresent = nPresent;
+    const bool bAllLocal = nPresent && AllLocal();
+    unsigned nGather = 0;
+    for (int c = 1; c < kSlots; ++c)
+    {
+        const bool bAi = bAllLocal && (nPresent >> c & 1) && !d3_input_has_controller(c);
+        const Player * pt = bAi ? PlayerGetByControllerIndex(c) : NULL;
+        g_arHeroIds[c] = pt ? pt->uHeroId : 0;
+        nGather |= (unsigned)(pt && c != g_nDrive) << c;
+    }
+    g_nGather = CGameLoadingScreenIsEnabled() ? 0 : nGather;
+    g_nLeadNow = bAllLocal && !CGameLoadingScreenIsEnabled() ? g_nDrive : -1;
 
     // While anything holds the game up, or somebody from another machine plays, the pads stay idle.
     // The person's own hero is played only while they play an AI hero.
@@ -824,6 +862,7 @@ void D3ModAiHeroesUpdate()
         return;
     }
     g_nPlayed = nPlayed;
+    AcceptRift(nPresent, nNow);
     if (!bLook || bScreen || !ptLeader->IsInWorld() || CGameInScriptedSequence())
         return;
     int nStanding = 0;
@@ -854,6 +893,72 @@ void D3ModAiHeroesUpdate()
             FillSkills(*ptPlayer, *ptHero);
         }
         Think(*ptPlayer, *ptHero, *ptLeader, tMind, nNow, 9.f + 3.f * nPlace++);
+    }
+}
+
+// AI hero 1-3 for its hero's id, 0 for anybody else's. Any thread.
+int D3ModAiHeroOfId(uint64_t uHeroId)
+{
+    for (int c = 1; uHeroId && c < kSlots; ++c)
+    {
+        if (g_arHeroIds[c] == uHeroId)
+            return kSlots - c;
+    }
+    return 0;
+}
+
+int D3ModAiHeroOf(const Player * ptPlayer)
+{
+    return ptPlayer ? D3ModAiHeroOfId(ptPlayer->uHeroId) : 0;
+}
+
+// Whether AI hero <nHero> gathers what drops for it (src/mods/salvage.cpp): not while the person
+// plays it. Any thread.
+bool D3ModAiHeroGathers(int nHero)
+{
+    return nHero > 0 && nHero < kSlots && (g_nGather >> ControllerOf(nHero) & 1);
+}
+
+// Each server update (D3ModCheatsUpdate): a hero the port plays that is in another world than the
+// person's for two seconds is brought there. A Town Portal takes every local hero along by starting
+// the same recall on each, and skips one that already has; a skill used at that moment stops the
+// hero's own recall, and it stayed behind.
+void D3ModAiHeroesServerUpdate()
+{
+    static uint32 s_dwApart[kSlots];
+    const int nLead = g_nLeadNow;
+    if (nLead < 0)
+        return;
+    Player * ptLead = NULL;
+    for (Player * pt = PlayerGetFirstInGame(); pt; pt = PlayerGetNextInGame(pt))
+    {
+        if (pt->nControllerIndex == nLead && pt->uHeroId && (nLead == 0 || g_arHeroIds[nLead] == pt->uHeroId))
+            ptLead = pt;
+    }
+    ActorCommonData * ptTo = ptLead ? ACDTryToGet(ptLead->idPlayerACD) : NULL;
+    if (!ptTo || !ptTo->IsInWorld() || ptTo->IsLoading())
+        return;
+    const uint32 dwNow = GameGetServerTime();
+    for (Player * pt = PlayerGetFirstInGame(); pt; pt = PlayerGetNextInGame(pt))
+    {
+        const int c = pt->nControllerIndex;
+        if (pt == ptLead || c < 0 || c >= kSlots || !PlayersAreLocalToEachOther(*pt, *ptLead) || (c != 0 && !(g_nGather >> c & 1)))
+            continue;
+        ActorCommonData * ptHero = ACDTryToGet(pt->idPlayerACD);
+        if (!ptHero || !ptHero->IsAlive() || ptHero->IsLoading() || ptHero->GetPlace().idSWorld == ptTo->GetPlace().idSWorld)
+        {
+            s_dwApart[c] = 0;
+        }
+        else if (!s_dwApart[c] || dwNow < s_dwApart[c])
+        {
+            s_dwApart[c] = dwNow;
+        }
+        else if (dwNow - s_dwApart[c] >= 120)
+        {
+            s_dwApart[c] = 0;
+            const BOOL bDone = ACDWarpToACD(*ptHero, *ptTo, WARP_COMPANION, 5.0f);
+            fprintf(stderr, "ai heroes: player %d was in another world: %s\n", c + 1, bDone ? "brought along" : "can't be brought along");
+        }
     }
 }
 

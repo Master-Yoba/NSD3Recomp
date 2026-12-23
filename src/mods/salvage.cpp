@@ -30,6 +30,7 @@
 //     Salvage Legendaries for other classes
 //     quality = legendary, set
 //     class = other                       # items this hero's class can't use (mine: ones it can)
+//     hero = wizard, ai 1                 # who picks it up: a class, me, ai, ai 1-3
 //     type != Ring, Amulet                # the game's item type names: Weapon, Armor, Jewelry,
 //                                         # Sword, Helm, Boots... (a type's children count)
 //     sockets = 0                         # sockets, compared like level
@@ -72,11 +73,14 @@
 #include "loot.h"
 #include "X/Common/ActorCommonData.h"
 #include "X/Common/ActorInventory.h"
+#include "X/Common/Actors/ActorEffectCommon.h"
 #include "X/Common/Crafting/Salvage.h"
 #include "X/Common/Definitions/GameBalanceDefinition.h"
 #include "X/Common/GameBalance.h"
+#include "X/Common/Game.h"
 #include "X/Common/Items.h"
 #include "X/Common/Player.h"
+#include "X/Common/ThreadGlobals.h"
 
 #include <ctype.h>
 #include <stdio.h>
@@ -96,6 +100,15 @@
 extern "C" const char * d3_save_dir(void);  // src/nn/fs/fs.cpp
 namespace SSalvage { BOOL TrySalvage(Player & tPlayer, ActorCommonData & tACDItem); }  // X/Server/Crafting/SSalvage.cpp
 BOOL ItemMeetsOwnerClassRestrictions(const GBID gbidItem, const PlayerClass ePlayerClass, BOOL bCheckLegendaryClassDropWeight);  // X/Common/Items.cpp
+PickupResponse ACDInventoryCanPickup(const ActorCommonData & tACDPickee, const ActorCommonData & tACDItem, BOOL bTryStashFirst, PickupResult * ptResult, BOOL bTryStashOnly, BOOL bAllowAutoEquip);  // X/Common/ActorInventory.cpp
+PickupResponse SACDInventoryPickup(const ACDID idACDPickee, const ACDID idACDItem, const EffectType ePickupEffect, const BOOL fAddToDirtyItemList, const BOOL bTryStashFirst, ACDID * idACDStackDest, BOOL bPlayEffects, BOOL bTryStashOnly, BOOL bPickedUpViaCompanion, BOOL bAllowAutoEquip);
+BOOL PlayersAreLocalToEachOther(const Player & tPlayer0, const Player & tPlayer1);  // X/Common/Player.cpp
+BOOL ACDIsParticipatingInTieredLootRun(const ActorCommonData & tACD);
+DataIDMemoryPool * MemoryPoolsGetDATAIDListPool();  // X/Sigma/MemoryPools.cpp
+void ACDsIntersectSphere(const WorldPlace & tPlace, const WorldDistance wdRadius, const ACDID idACDIgnore, XPooledDataIDList & listACDs, uint32 dwSphereTreeFlags);  // X/Common/Actors/ActorCollision.cpp
+int D3ModAiHeroOf(const Player * ptPlayer);  // src/mods/ai_heroes.cpp
+int D3ModAiHeroOfId(uint64_t uHeroId);
+bool D3ModAiHeroGathers(int nHero);
 extern "C" __attribute__((weak)) void d3_overlay_toast(const char * szText, float flSeconds);  // src/host/overlay.cpp
 
 namespace {
@@ -124,6 +137,16 @@ struct Filter
     std::vector<GBID> items, notItems;              // "item =": the data's names
     std::vector<std::string> itemNames, notItemNames;  // and the names as shown, lower case
     std::vector<int> stats, notStats;               // "stat =": indexes into D3ModLoot::kStats
+    unsigned heroes = 0;     // "hero =": who picks it up, HeroBits; 0 anybody
+    bool bNotHero = false;   // "not hero"
+};
+
+// "hero =" in a block: the person's own hero, any AI hero, one of them, or a hero of a class.
+enum HeroBits
+{
+    H_CLASS = 1 << 0,  // and the next six, by PlayerClass
+    H_ME = 1 << 8,
+    H_AI = 1 << 9,     // and the next three for AI hero 1-3
 };
 
 // The attributes each of loot.h's stats comes from, in kStats' order: an item has the stat when
@@ -245,6 +268,34 @@ unsigned sQualityMask(const std::string & value, int nLine)
     return mask;
 }
 
+unsigned sHeroMask(const std::string & value, int nLine)
+{
+    static const struct { const char * sz; unsigned nBits; } kHeroes[] = {
+        {"demonhunter", H_CLASS << 0}, {"barbarian", H_CLASS << 1}, {"wizard", H_CLASS << 2}, {"witchdoctor", H_CLASS << 3},
+        {"monk", H_CLASS << 4}, {"crusader", H_CLASS << 5}, {"necromancer", H_CLASS << 6}, {"me", H_ME},
+        {"ai", H_AI << 1 | H_AI << 2 | H_AI << 3}, {"ai1", H_AI << 1}, {"ai2", H_AI << 2}, {"ai3", H_AI << 3},
+    };
+    unsigned mask = 0;
+    for (const std::string & h : sList(value))
+    {
+        std::string s;
+        for (char c : h) if (c != ' ' && c != '_') s += (char)tolower((unsigned char)c);
+        unsigned nBits = 0;
+        for (const auto & t : kHeroes) if (s == t.sz) nBits = t.nBits;
+        if (!nBits) fprintf(stderr, "salvage: line %d: unknown hero '%s'\n", nLine, h.c_str());
+        mask |= nBits;
+    }
+    return mask;
+}
+
+// The bits a hero answers to.
+unsigned sHeroBits(const ActorCommonData & tHero)
+{
+    const PlayerClass eClass = PlayerGetPlayerClass(&tHero);
+    const int nAi = D3ModAiHeroOf(PlayerGetByACD(tHero.id));
+    return (eClass >= 0 && eClass < 7 ? H_CLASS << eClass : 0u) | (nAi ? H_AI << nAi : H_ME);
+}
+
 void sRule(Filter & f, std::string key, std::string op, const std::string & value, int nLine)
 {
     std::string k;
@@ -272,6 +323,13 @@ void sRule(Filter & f, std::string key, std::string op, const std::string & valu
     {
         const int n = !strcasecmp(value.c_str(), "mine") ? 1 : !strcasecmp(value.c_str(), "other") ? 2 : 0;
         f.cls = bNot && n ? 3 - n : n;
+    }
+    else if (k == "hero")
+    {
+        // A name that is wrong must not turn the block into one for everybody.
+        const unsigned mask = sHeroMask(value, nLine);
+        f.heroes = mask ? mask : 1u << 31;
+        f.bNotHero = bNot && mask;
     }
     else if (k == "level") sCompare(f.levelMin, f.levelMax, op, atoi(value.c_str()));
     else if (k == "sockets") sCompare(f.socketsMin, f.socketsMax, op, atoi(value.c_str()));
@@ -521,8 +579,16 @@ bool sNamed(const ActorCommonData & tItem, const std::vector<GBID> & gbids, cons
     return false;
 }
 
+// Whether the block's "hero" line is about this hero. "hero = wizard, ai 1" is either.
+bool sForHero(const Filter & f, const ActorCommonData & tHero)
+{
+    const unsigned nHero = sHeroBits(tHero);
+    return !f.heroes || (f.bNotHero ? !(f.heroes & nHero) : (f.heroes & nHero) != 0);
+}
+
 bool sMatches(const Filter & f, const ActorCommonData & tItem, const ActorCommonData & tOwner, unsigned q, int nAncient)
 {
+    if (f.heroes && !sForHero(f, tOwner)) return false;
     if (!f.items.empty() && !sNamed(tItem, f.items, f.itemNames)) return false;
     if (!f.notItems.empty() && sNamed(tItem, f.notItems, f.notItemNames)) return false;
     if (f.qualities ? !(f.qualities & q) : (!f.keep && (q & (Q_LEGENDARY | Q_SET)) != 0)) return false;
@@ -661,21 +727,23 @@ const Filter * sWished(const ActorCommonData & tItem, const ActorCommonData & tO
     return NULL;
 }
 
-// True to salvage; <why> says which block or row decided.
-bool sDecide(const ActorCommonData & tItem, const ActorCommonData & tOwner, unsigned q, int nAncient, std::string & why)
+enum Verdict { V_NONE, V_KEEP, V_SALVAGE };
+
+// What the player chose for the item; <why> says which block or row decided.
+Verdict sJudge(const ActorCommonData & tItem, const ActorCommonData & tOwner, unsigned q, int nAncient, std::string & why)
 {
     why = "nothing matched";
     if (!tItem.IsItem() || !ItemIsEquippable(tItem) || tItem.AttributesGetInt(ATTRIBUTE_TRANSMOG_GBID) != (int32)GBID_NONE)
     {
         why = "not salvageable gear or transmogged";
-        return false;
+        return V_KEEP;
     }
     {
         std::lock_guard<std::mutex> lock(gLock);
         if (const Filter * pWish = sWished(tItem, tOwner, q, nAncient))
         {
             why = "wishlist [" + pWish->name + "]";
-            return false;
+            return V_KEEP;
         }
         if (d3_mod_on("salvage_filters"))
         {
@@ -684,7 +752,7 @@ bool sDecide(const ActorCommonData & tItem, const ActorCommonData & tOwner, unsi
                 if (f.on && sMatches(f, tItem, tOwner, q, nAncient))
                 {
                     why = std::string(f.keep ? "Keep" : "Salvage") + " block [" + f.name + "]";
-                    return !f.keep;
+                    return f.keep ? V_KEEP : V_SALVAGE;
                 }
             }
         }
@@ -692,16 +760,27 @@ bool sDecide(const ActorCommonData & tItem, const ActorCommonData & tOwner, unsi
     if (sRarityRow(q, nAncient) >= 2)
     {
         why = "Loot Filter rarity row";
-        return true;
+        return V_SALVAGE;
     }
     const int nRow = d3_mod_int("auto_salvage", 0);
     const unsigned rowMask = nRow >= 3 ? (Q_INFERIOR | Q_NORMAL | Q_MAGIC | Q_RARE) : nRow == 2 ? (Q_INFERIOR | Q_NORMAL | Q_MAGIC) : nRow == 1 ? (Q_INFERIOR | Q_NORMAL) : 0;
     if ((rowMask & q) && nAncient == 0)
     {
         why = "Auto salvage row";
-        return true;
+        return V_SALVAGE;
     }
-    return false;
+    if (sRarityRow(q, nAncient) == 1)
+    {
+        why = "Loot Filter rarity row";
+        return V_KEEP;
+    }
+    return V_NONE;
+}
+
+// True to salvage.
+bool sDecide(const ActorCommonData & tItem, const ActorCommonData & tOwner, unsigned q, int nAncient, std::string & why)
+{
+    return sJudge(tItem, tOwner, q, nAncient, why) == V_SALVAGE;
 }
 
 // The overlay's list of legendary and set items (D3ModLootCatalog).
@@ -778,7 +857,8 @@ void sBuildCatalog()
 // Server thread, right after a hero (or its pet) picks up an item: salvaged at the next update.
 void D3ModAutoSalvageQueue(ACDID idACDOwner, ACDID idACDItem)
 {
-    if (!sAnySalvage())
+    // What the person picks up while playing an AI hero, such as something handed over, stays.
+    if (!sAnySalvage() || D3ModAiHeroOf(PlayerGetByACD(idACDOwner)))
     {
         return;
     }
@@ -812,7 +892,7 @@ bool D3ModAutoSalvageGround(ACDID idACDPickee, ACDID idACDItem)
         ptPlayer = ptPickee->GetPetOwnerPlayer();
     }
     ActorCommonData * ptOwner = ptPlayer ? ACDTryToGet(ptPlayer->idPlayerACD) : NULL;
-    if (!ptOwner)
+    if (!ptOwner || D3ModAiHeroOf(ptPlayer))
     {
         return false;
     }
@@ -833,10 +913,185 @@ bool D3ModAutoSalvageGround(ACDID idACDPickee, ACDID idACDItem)
     return true;
 }
 
+namespace {
+
+// AI heroes' loot (setting ai_hero_loot, issue 552). In local co-op the game rolls each drop for one
+// player, for that player's class, and puts the hero's id on the item. An AI hero gathers what
+// dropped for it and nothing else, and the filter is asked while the item still lies there:
+// salvaged, its materials go to the person; kept, it goes in the AI hero's bag. An item that has
+// been in a bag before, so was dropped by somebody, is never touched.
+struct Lying
+{
+    uint32 dwNext = 0;     // the game time to look at it (again)
+    bool bNoRoom = false;  // it was to be kept, and the bag was full
+};
+std::unordered_map<int, Lying> gLying;  // by item; server thread
+
+// The person whose AI hero this is.
+Player * sPersonOf(const Player & tAi)
+{
+    Player * ptPerson = NULL;
+    for (Player * pt = PlayerGetFirstInGame(); pt; pt = PlayerGetNextInGame(pt))
+    {
+        if (!D3ModAiHeroOf(pt) && PlayersAreLocalToEachOther(*pt, tAi) && (!ptPerson || pt->nControllerIndex < ptPerson->nControllerIndex))
+        {
+            ptPerson = pt;
+        }
+    }
+    return ptPerson;
+}
+
+// Whether the player set up anything that says what this hero should keep. Without that, "Filter
+// only" would salvage every legendary.
+bool sHasKeeps(const ActorCommonData & tHero)
+{
+    if (d3_mod_int("loot_legendary", 0) == 1 || d3_mod_int("loot_set", 0) == 1) return true;
+    std::lock_guard<std::mutex> lock(gLock);
+    if (sWishlistOn())
+    {
+        for (const Filter & f : gWishlist) if (f.on && sForHero(f, tHero)) return true;
+    }
+    if (d3_mod_on("salvage_filters"))
+    {
+        for (const Filter & f : gFilters) if (f.on && f.keep && sForHero(f, tHero)) return true;
+    }
+    return false;
+}
+
+void sToast(const std::string & text)
+{
+    fprintf(stderr, "ai heroes: %s\n", text.c_str());
+    if (d3_overlay_toast) d3_overlay_toast(text.c_str(), 4.0f);
+}
+
+void sGatherItem(int nHero, ActorCommonData & tHero, Player & tPerson, ActorCommonData & tItem, int nMode, uint32 dwNow, Lying & tLying)
+{
+    const unsigned q = sQualityOf(tItem);
+    const int nAncient = (int)ItemGetAncientRank(tItem);
+    const bool bGood = (q & (Q_LEGENDARY | Q_SET)) != 0 || nAncient > 0;
+    std::string why;
+    Verdict eVerdict = sJudge(tItem, tHero, q, nAncient, why);
+    const bool bChosen = eVerdict == V_KEEP;
+    PickupResult tResult;
+    const bool bRoom = ACDInventoryCanPickup(tHero, tItem, FALSE, &tResult, FALSE, !ACDIsParticipatingInTieredLootRun(tHero)) == PICKUP_RESPONSE_OK;
+    if (eVerdict == V_NONE)
+    {
+        if (bRoom && tResult.tNewLocation.eSlot >= SLOT_PLAYER_BODYSLOT_START && tResult.tNewLocation.eSlot < SLOT_PLAYER_BODYSLOT_END)
+        {
+            eVerdict = V_KEEP;
+            why = "worn in an empty slot";
+        }
+        else if (nAncient > 0 || (bGood && (nMode < 2 || !sHasKeeps(tHero))))
+        {
+            eVerdict = V_KEEP;
+            why = nAncient > 0 ? "ancient" : nMode < 2 ? "legendary or set" : "nothing says what to keep";
+        }
+        else
+        {
+            eVerdict = V_SALVAGE;
+            why = "nothing keeps it";
+        }
+    }
+    char szHero[32];
+    snprintf(szHero, sizeof szHero, "AI hero %d", nHero);
+    if (sLog()) sLogItem(tItem, q, nAncient, (std::string(szHero) + (eVerdict == V_KEEP ? " keeps: " : " salvages: ") + why).c_str());
+    const std::string sName = ItemGetDisplayName(tItem.hGB.gbid).str();
+    tLying.dwNext = dwNow + 600;
+    if (eVerdict == V_SALVAGE)
+    {
+        D3ModSalvageFromGround(tPerson, tItem);
+        return;
+    }
+    if (!bRoom)
+    {
+        static uint32 s_dwSaid;
+        tLying.bNoRoom = true;
+        if ((bGood || bChosen) && (!s_dwSaid || dwNow < s_dwSaid || dwNow - s_dwSaid > 3600))
+        {
+            s_dwSaid = dwNow;
+            sToast(std::string(szHero) + "'s bag is full: " + sName + " stays on the ground");
+        }
+        return;
+    }
+    if (SACDInventoryPickup(tHero.id, tItem.id, EFFECT_PLAY_PICKUP_SOUND, TRUE, FALSE, NULL, FALSE, FALSE, FALSE, TRUE) == PICKUP_RESPONSE_OK &&
+        (bGood || bChosen))
+    {
+        sToast(std::string(szHero) + " picked up " + sName);
+    }
+}
+
+void sGather()
+{
+    static unsigned s_nTick;
+    const int nMode = d3_mod_int("ai_hero_loot", 0);
+    if (nMode <= 0 || s_nTick++ % 15 != 0)
+    {
+        return;
+    }
+    if (gLying.size() > 500) gLying.clear();
+    const uint32 dwNow = GameGetServerTime();
+    for (Player * pt = PlayerGetFirstInGame(); pt; pt = PlayerGetNextInGame(pt))
+    {
+        const int nHero = D3ModAiHeroOf(pt);
+        ActorCommonData * ptHero = nHero && D3ModAiHeroGathers(nHero) ? ACDTryToGet(pt->idPlayerACD) : NULL;
+        Player * ptPerson = ptHero && ptHero->IsAlive() && ptHero->IsInWorld() ? sPersonOf(*pt) : NULL;
+        if (!ptPerson)
+        {
+            continue;
+        }
+        std::vector<ACDID> items;
+        {
+            XPooledDataIDList listACDs(MemoryPoolsGetDATAIDListPool());
+            ACDsIntersectSphere(ptHero->GetPlace(), 40.0f, ptHero->id, listACDs, 4);
+            for (POS pos = listACDs.GetHeadPosition(); pos;) items.push_back((ACDID)listACDs.GetNext(pos));
+        }
+        for (ACDID id : items)
+        {
+            ActorCommonData * ptItem = ACDTryToGet(id);
+            if (!ptItem || !ptItem->IsItem() || !ptItem->IsInWorld() || !ItemIsEquippable(*ptItem) || ptItem->GetAssignedHeroID() != pt->uHeroId ||
+                ptItem->AttributesGetInt(ATTRIBUTE_PICKED_UP_TIME) || (ptItem->dwFlags & (1 << ACD_IS_BEING_PICKED_UP)))
+            {
+                continue;
+            }
+            Lying & tLying = gLying[(int)id];
+            if (!tLying.dwNext || tLying.dwNext > dwNow + 600)
+            {
+                tLying = Lying();
+                tLying.dwNext = dwNow + 60;  // long enough to be seen
+            }
+            else if (dwNow >= tLying.dwNext)
+            {
+                sGatherItem(nHero, *ptHero, *ptPerson, *ptItem, nMode, dwNow, tLying);
+            }
+        }
+    }
+}
+
+}  // namespace
+
+// Server thread: whether a hero walking over an item leaves it, whatever Pick up everything and the
+// rarity rows say: an AI hero takes no loot that way (it would be the person's), and the person's
+// hero leaves gear an AI hero is about to gather, unless that one's bag is full.
+bool D3ModAiHeroLeaves(const ActorCommonData & tPicker, const ActorCommonData & tItem)
+{
+    if (D3ModAiHeroOf(PlayerGetByACD(tPicker.id)))
+    {
+        return true;
+    }
+    if (d3_mod_int("ai_hero_loot", 0) <= 0 || !ItemIsEquippable(tItem) || tItem.AttributesGetInt(ATTRIBUTE_PICKED_UP_TIME) ||
+        !D3ModAiHeroGathers(D3ModAiHeroOfId(tItem.GetAssignedHeroID())))
+    {
+        return false;
+    }
+    const auto it = gLying.find((int)tItem.id);
+    return it == gLying.end() || !it->second.bNoRoom;
+}
+
 // Each server update (D3ModCheatsUpdate).
 void D3ModAutoSalvageUpdate()
 {
     sReadFilters(d3_mod_on("salvage_filters") != 0, sWishlistOn());
+    sGather();
     int nAsked = 1;
     if (gCatalogState.compare_exchange_strong(nAsked, 2))
     {

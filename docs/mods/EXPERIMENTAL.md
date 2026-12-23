@@ -34,17 +34,38 @@ How settings are saved, restarts and `mods.txt`: [How mods work](SETTINGS.md).
     dungeon (the game's rule for co-op), so let them in first. Set to Off, they leave.
   - **Gear and skills**: **Play as** (`ai_hero_control`) moves your controller to an AI hero, and
     its inventory, skills and paragon open as they do for you. To hand over an item, drop it and
-    pick it up as the AI hero. Your own hero plays by itself meanwhile. The setting goes back to
+    pick it up as the AI hero; the Loot Filter doesn't salvage what an AI hero picks up that way. Your own hero plays by itself meanwhile. The setting goes back to
     your hero when the game starts. Empty skill slots are filled with starter skills; the skills
     you choose are kept.
   - **What they do**: fight what is near you, keep their distance if they are ranged, step out of
     dangerous ground, drink potions and follow you. A fallen one gets up after ten seconds; when
     you fall and one still stands, press X (Ally) to get up beside it. When everybody is down you
-    decide. They don't open chests, pick up gear or talk to people. The camera follows you, and one
-    that falls off the screen is brought back.
+    decide. They don't open chests or talk to people. The camera follows you, and one that falls off
+    the screen, or is left behind in another area, is brought to you.
+  - **Greater Rifts**: they need no keystone and accept the prompt by themselves. Your own hero
+    still needs and pays one. The game's other rules stay: every hero must be level 70.
+  - **Loot** (**AI heroes' loot**, setting `ai_hero_loot`, off by default): in local co-op each drop
+    is rolled for one player, for that player's class, so gear for an AI hero's class does drop.
+    With this on, each AI hero gathers the weapons, armour and jewellery that dropped for it. It
+    never takes yours, nor anything somebody dropped or handed over, and nothing already in its bag
+    is ever salvaged. The [Loot Filter](LOOT-FILTER.md) decides (wishlist, `salvage.txt`, rarity
+    rows, Auto salvage): what it keeps goes in the AI hero's bag, what it salvages turns into
+    materials for you, not for the AI hero. When the filter says nothing about an item:
+    - **Keep legendaries** (1): legendary, set, ancient and primal items are kept, the rest is
+      salvaged.
+    - **Filter only** (2): only ancient and primal items are kept, the rest is salvaged. If nothing
+      says what that hero should keep (no wishlist entry, no Keep block that is on, and neither
+      **Legendary items** nor **Set items** on **Pick Up**), legendary and set items are kept.
+    - Either way, an item for a slot where the hero wears nothing is put on.
+
+    To say what to keep for one hero, give a block in `salvage.txt` a `hero` line, such as
+    `hero = wizard` or `hero = ai 1`. A message shows when an AI hero keeps something good, and when
+    its bag is full; what it would have kept then stays on the ground. Use **Play as** to look
+    through its bag and put things on.
   - **Good to know**: this is co-op to the game, so monsters get co-op health and the Templar,
     Scoundrel and Enchantress stay home. AI heroes save in profiles of their own, apart from your
     heroes and stash. A real controller always takes its slot first. They do nothing while somebody
     from another machine is in the game. The mouse still aims from your own hero, so use a
     controller or the keyboard to play an AI hero.
-  `src/mods/ai_heroes.cpp`.
+  `src/mods/ai_heroes.cpp`; loot in `src/mods/salvage.cpp`; keystones through
+  `X/Common/NephalemRiftCommon.cpp`.

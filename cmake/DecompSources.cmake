@@ -1724,7 +1724,7 @@ d3_patch_source("${_ui}/UIConsoleInventoryFilters.cpp"
 # Kind: port.
 d3_patch_source("X/Common/ActorCommonData.cpp"
     --replace "            ItemIsAutoPickup(*ptACDItem) &&"
-              "            (ItemIsAutoPickup(*ptACDItem) || (!ptACDItem->AttributesGetInt(ATTRIBUTE_NO_AUTO_PICKUP) && (${_qol_AutoPickupAll} || (${_qol_AutoPickup} && (ItemIsLegendary(ptACDItem->hGB.gbid) || ItemIsSetItem(ptACDItem->hGB.gbid))) || [&]() { bool D3ModLootAutoPickup(const ActorCommonData &, const ActorCommonData &)$<SEMICOLON> return !IsPet() && D3ModLootAutoPickup(*this, *ptACDItem)$<SEMICOLON> }()))) &&"
+              "            (ItemIsAutoPickup(*ptACDItem) || (!ptACDItem->AttributesGetInt(ATTRIBUTE_NO_AUTO_PICKUP) && ![&]() { bool D3ModAiHeroLeaves(const ActorCommonData &, const ActorCommonData &)$<SEMICOLON> return D3ModAiHeroLeaves(*this, *ptACDItem)$<SEMICOLON> }() && (${_qol_AutoPickupAll} || (${_qol_AutoPickup} && (ItemIsLegendary(ptACDItem->hGB.gbid) || ItemIsSetItem(ptACDItem->hGB.gbid))) || [&]() { bool D3ModLootAutoPickup(const ActorCommonData &, const ActorCommonData &)$<SEMICOLON> return !IsPet() && D3ModLootAutoPickup(*this, *ptACDItem)$<SEMICOLON> }()))) &&"
     # AutoPickupAll: standing on common items with a full bag says nothing; legendary, set and
     # the game's own auto-pickup items (gold, globes) still say the bag is full.
     --replace "                if (eResponse != PICKUP_RESPONSE_OK && eResponse != PICKUP_RESPONSE_OWNED_BY_OTHER)"

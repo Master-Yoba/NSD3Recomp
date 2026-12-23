@@ -1,0 +1,32 @@
+# Patches to the decomp's src/X/Common/NephalemRiftCommon.cpp (docs/PATCHES.md).
+
+# AI heroes (setting ai_heroes; issue #552) enter Greater Rifts without a keystone, and none is
+# taken from them. Everybody else needs and pays their own (src/mods/ai_heroes.cpp).
+@@ patch mod
+@@ find
+#include "NephalemRiftCommon.h"
+@@ replace
+#include "NephalemRiftCommon.h"
+struct Player;
+int D3ModAiHeroOf(const Player * ptPlayer);
+@@ end
+
+@@ patch mod
+@@ find
+extern "C" BOOL sub_710051ac90(Player * ptPlayer)
+{
+@@ replace
+extern "C" BOOL sub_710051ac90(Player * ptPlayer)
+{
+    if (D3ModAiHeroOf(ptPlayer))
+    {
+        return TRUE;
+    }
+@@ end
+
+@@ patch mod
+@@ find
+    return sub_710051abb0(ptPlayer) > 0;
+@@ replace
+    return sub_710051abb0(ptPlayer) > 0 || D3ModAiHeroOf(ptPlayer);
+@@ end
