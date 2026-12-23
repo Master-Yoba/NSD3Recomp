@@ -14,9 +14,10 @@
 // dialog belongs to an AI hero (choosing its hero when it joins) the controller is that hero's too.
 //
 // What an AI hero does, most urgent first: drinks a potion when hurt, comes back when too far away
-// (one screen holds everybody), leaves dangerous ground, backs off when nearly dead, helps a
-// fallen hero up, fights what is near the leader, follows. kRules says how to use the skills that
-// need care; RuleOf works the others out from what the game says about them.
+// (one screen holds everybody), leaves dangerous ground, backs off when nearly dead, fights
+// what is near the leader, follows. Nobody can help a fallen hero up in local co-op: it gets up
+// itself, beside somebody who still stands (the death menu's "Ally"). kRules says how to use the
+// skills that need care; RuleOf works the others out from what the game says about them.
 //
 // The camera and the "too far apart" rules of local co-op see the played hero as the active one
 // and the AI heroes as players who put their controller down (D3ModAiHeroActivity, in the
@@ -107,7 +108,6 @@ struct Mind
     int nHeld = -1;
     int64_t nDress = 0;
     int64_t nFell = 0;
-    bool bUse = false;            // the A button may open, talk and help up now
 };
 
 struct Slot
@@ -422,7 +422,6 @@ void Think(Player & tPlayer, ActorCommonData & tHero, ActorCommonData & tLeader,
 
     // The most useful enemy: near this hero and the leader, elites and the weakened first.
     ActorCommonData * ptFoe = NULL;
-    ActorCommonData * ptFallen = NULL;
     float flBest = 1e9f, flAwayX = 0, flAwayY = 0;
     int nClose = 0;
     std::vector<Hazard> arHazards;
@@ -438,11 +437,7 @@ void Think(Player & tPlayer, ActorCommonData & tHero, ActorCommonData & tLeader,
             continue;
         const float d = hypotf(tAt.wp.x - p.x, tAt.wp.y - p.y);
         if (PlayerGetByACD(a->id))
-        {
-            if (!a->IsAlive() && d < 45)
-                ptFallen = a;
             continue;
-        }
         if (!a->IsMonster())
         {
             const float flRadius = d < 60 && !a->IsItem() ? HazardRadius(a->GetActorSNO()) : 0;
@@ -534,7 +529,6 @@ void Think(Player & tPlayer, ActorCommonData & tHero, ActorCommonData & tLeader,
     const float flDanger = Danger(arHazards, p.x, p.y);
     // The sturdy ones stay in and fight until it costs them something.
     const bool bSturdy = !bRanged && flHealth > .7f;
-    tMind.bUse = false;
 
     if (flFar > 36)
     {
@@ -578,15 +572,6 @@ void Think(Player & tPlayer, ActorCommonData & tHero, ActorCommonData & tLeader,
         Leg(tPlayer, tHere, dx, dy);
         if (!press(choose(true)))
             press(choose(false));
-    }
-    else if (ptFallen && nClose < 3 && flHealth > .5f && Danger(arHazards, ptFallen->GetPlace().wp.x, ptFallen->GetPlace().wp.y) == 0)
-    {
-        if (!toward(ptFallen->GetPlace(), 5))
-        {
-            dx = dy = 0;
-            tMind.bUse = true;
-            nButton = PadOf(0);
-        }
     }
     else if (ptFoe)
     {
@@ -659,8 +644,8 @@ void Think(Player & tPlayer, ActorCommonData & tHero, ActorCommonData & tLeader,
     d3_ai_pad(tPlayer.nControllerIndex, x, y, nButton);
 }
 
-// A fallen AI hero gives the others ten seconds to help it up, then gets up at its body, when the
-// game allows that and somebody still stands. With everybody down the person decides.
+// A fallen AI hero gets up after ten seconds, as "Ally" in the death menu does, when the game
+// allows that and somebody still stands. With everybody down the person decides.
 void Fallen(int nController, Mind & tMind, int64_t nNow, bool bStanding)
 {
     if (!tMind.nFell)
@@ -910,5 +895,5 @@ bool D3ModAiHeroMustChoose(int32 nController)
 // chest, a portal or a person must not use it.
 bool D3ModAiHeroMayUse(int32 nController)
 {
-    return !D3ModAiHeroPlayed(nController) || g_minds[nController].bUse;
+    return !D3ModAiHeroPlayed(nController);
 }

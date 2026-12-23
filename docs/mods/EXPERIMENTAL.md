@@ -38,10 +38,10 @@ How settings are saved, restarts and `mods.txt`: [How mods work](SETTINGS.md).
     your hero when the game starts. Empty skill slots are filled with starter skills; the skills
     you choose are kept.
   - **What they do**: fight what is near you, keep their distance if they are ranged, step out of
-    dangerous ground, drink potions, help fallen heroes up and follow you. If nobody helps one up it
-    gets up at its body after ten seconds. When everybody is down you decide. They don't open
-    chests, pick up gear or talk to people. The camera follows you, and one that falls off the
-    screen is brought back.
+    dangerous ground, drink potions and follow you. A fallen one gets up after ten seconds; when
+    you fall and one still stands, press X (Ally) to get up beside it. When everybody is down you
+    decide. They don't open chests, pick up gear or talk to people. The camera follows you, and one
+    that falls off the screen is brought back.
   - **Good to know**: this is co-op to the game, so monsters get co-op health and the Templar,
     Scoundrel and Enchantress stay home. AI heroes save in profiles of their own, apart from your
     heroes and stash. A real controller always takes its slot first. They do nothing while somebody
