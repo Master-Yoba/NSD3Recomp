@@ -127,6 +127,15 @@ int ControllerOf(int nHero)       // AI hero 1-3
     return kSlots - nHero;
 }
 
+// The players whose controller the port plays, a bit each.
+unsigned Pads()
+{
+    unsigned nPads = 0;
+    for (int c = 1; c < kSlots; ++c)
+        nPads |= (unsigned)g_slots[c].bMine << c;
+    return nPads;
+}
+
 // How a skill is used.
 enum Use
 {
@@ -698,6 +707,8 @@ void JoinAndLeave(int nWanted, int64_t nNow)
             fprintf(stderr, "ai heroes: AI hero %d joins as player %d\n", nHero, c + 1);
             t.bMine = true;
             t.nAsked = nNow;
+            // Before the join, as it signs the player in at once and picks the profile by this key.
+            d3_ai_players(Pads(), g_nDrive);
             Console::UIOnlineActions::LocalPlayerJoin(c, d3_mod_on("ai_hero_choose"));
             return;
         }
@@ -764,10 +775,10 @@ void D3ModAiHeroesUpdate()
         s_nNext = nNow + 50;
         JoinAndLeave(nWanted, nNow);
     }
-    unsigned nPads = 0, nPresent = 0;
+    const unsigned nPads = Pads();
+    unsigned nPresent = 0;
     for (int c = 1; c < kSlots; ++c)
     {
-        nPads |= (unsigned)g_slots[c].bMine << c;
         nPresent |= (unsigned)(g_slots[c].bMine && PlayerGetByControllerIndex(c)) << c;
     }
     g_nDrive = Drive(nPads);
