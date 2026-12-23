@@ -13,3 +13,20 @@
 @@ replace
 "EasterEggWorldEnabled", d3_mod_start_has("events", "CowLevel") != 0)
 @@ end
+
+# The Altar of Rites and Visions of Enmity (settings altar_of_rites and visions_of_enmity, issue
+# 535): the game marks these two "always on", so any theme or event brings them whatever its
+# config says. They become ordinary buffs, and src/mods/theme.cpp (sStore) turns each on or off.
+@@ patch mod
+@@ find
+"ConsoleUI:CommunityBuff_DarkAlchemy", TRUE);
+@@ replace
+"ConsoleUI:CommunityBuff_DarkAlchemy", FALSE);
+@@ end
+
+@@ patch mod
+@@ find
+"ConsoleUI:CommunityBuff_NestingPortals", TRUE);
+@@ replace
+"ConsoleUI:CommunityBuff_NestingPortals", FALSE);
+@@ end

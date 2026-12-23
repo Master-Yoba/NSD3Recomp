@@ -689,10 +689,11 @@ static const char * const kD3ModWorldRows[][3] = {
      "Kanai's Cube can open swarm rifts."},
     {"Theme: sanctified items (27, 34, 40)", "item theme SanctifiedItems",
      "Sanctified legendaries, with an extra angelic power, become available."},
-    {"Theme: Altar of Rites (28)", "item theme DarkAlchemy",
-     "The Altar of Rites. With any theme on it comes on too, as in 2.7.7."},
-    {"Theme: nesting portals (29)", "item theme NestingPortals",
-     "Visions of Enmity portals. With any theme on they come on too, as in 2.7.7."},
+    // These two come with every theme in 2.7.7, so they have settings of their own (issue 535).
+    {"Altar of Rites (28)", "set altar_of_rites -1=with any theme|1=on|0=off",
+     "Its powers change at once; the altar itself appears or goes in your next game. Off keeps your broken seals for later."},
+    {"Visions of Enmity (29)", "set visions_of_enmity -1=with any theme|1=on|0=off",
+     "Portals to the Visions of Enmity. The game gives them with any theme or the Anniversary event."},
 };
 
 // Rift maps (issue 507, src/mods/rift_maps.cpp): the maps of the Nephalem and Greater Rift

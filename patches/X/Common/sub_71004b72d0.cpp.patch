@@ -23,3 +23,72 @@ static inline int32 sDarkAlchemySealCount(const ActorCommonData & tACD); void D3
     }
     return TRUE;
 @@ end
+
+# The Altar of Rites turned off (setting altar_of_rites 0, issue 535): the game looks at a hero's
+# broken seals themselves, not at whether the altar is on, for the bonuses that aren't plain
+# passives: potions at full life, no level requirement, longer and richer massacres, rested
+# experience, and the last seal's primal. With the setting off they see no broken seals
+# (src/mods/theme.cpp, D3ModAltarNodes). The altar's screen still shows them.
+@@ patch mod
+@@ find
+extern "C" BOOL sub_71004b72d0(const ActorCommonData & tACD)
+{
+    return (tACD.AttributesGetInt(ATTRIBUTE_DARK_ALCHEMY_UNLOCKED_NODES) & 0x1c000000) != 0;
+@@ replace
+uint32 D3ModAltarNodes(uint32); extern "C" BOOL sub_71004b72d0(const ActorCommonData & tACD)
+{
+    return (D3ModAltarNodes(tACD.AttributesGetInt(ATTRIBUTE_DARK_ALCHEMY_UNLOCKED_NODES)) & 0x1c000000) != 0;
+@@ end
+
+@@ patch mod
+@@ find
+    return (ptACD->AttributesGetInt(ATTRIBUTE_DARK_ALCHEMY_UNLOCKED_NODES) & 4) ? 1 : nLevel;
+@@ replace
+    return (D3ModAltarNodes(ptACD->AttributesGetInt(ATTRIBUTE_DARK_ALCHEMY_UNLOCKED_NODES)) & 4) ? 1 : nLevel;
+@@ end
+
+@@ patch mod
+@@ find
+    if (ptACDPlayer->AttributesGetInt(ATTRIBUTE_DARK_ALCHEMY_UNLOCKED_NODES) & 1)
+        return nValue << 1;
+@@ replace
+    if (D3ModAltarNodes(ptACDPlayer->AttributesGetInt(ATTRIBUTE_DARK_ALCHEMY_UNLOCKED_NODES)) & 1)
+        return nValue << 1;
+@@ end
+
+@@ patch mod
+@@ find
+    if (ptACDPlayer->AttributesGetInt(ATTRIBUTE_DARK_ALCHEMY_UNLOCKED_NODES) & 1)
+        return flValue + flValue;
+@@ replace
+    if (D3ModAltarNodes(ptACDPlayer->AttributesGetInt(ATTRIBUTE_DARK_ALCHEMY_UNLOCKED_NODES)) & 1)
+        return flValue + flValue;
+@@ end
+
+@@ patch mod
+@@ find
+    return (ptACD->AttributesGetInt(ATTRIBUTE_DARK_ALCHEMY_UNLOCKED_NODES) >> 29) & 1;
+@@ replace
+    return (D3ModAltarNodes(ptACD->AttributesGetInt(ATTRIBUTE_DARK_ALCHEMY_UNLOCKED_NODES)) >> 29) & 1;
+@@ end
+
+@@ patch mod
+@@ find
+    return (ptACD->AttributesGetInt(ATTRIBUTE_DARK_ALCHEMY_UNLOCKED_NODES) >> 1) & 1;
+@@ replace
+    return (D3ModAltarNodes(ptACD->AttributesGetInt(ATTRIBUTE_DARK_ALCHEMY_UNLOCKED_NODES)) >> 1) & 1;
+@@ end
+
+@@ patch mod
+@@ find
+    if (tACD.AttributesGetInt(ATTRIBUTE_DARK_ALCHEMY_UNLOCKED_NODES) & 2)
+@@ replace
+    if (D3ModAltarNodes(tACD.AttributesGetInt(ATTRIBUTE_DARK_ALCHEMY_UNLOCKED_NODES)) & 2)
+@@ end
+
+@@ patch mod
+@@ find
+        if (ptACD->AttributesGetInt(ATTRIBUTE_DARK_ALCHEMY_UNLOCKED_NODES) & 2)
+@@ replace
+        if (D3ModAltarNodes(ptACD->AttributesGetInt(ATTRIBUTE_DARK_ALCHEMY_UNLOCKED_NODES)) & 2)
+@@ end

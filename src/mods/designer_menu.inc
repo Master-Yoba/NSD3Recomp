@@ -360,7 +360,8 @@ void ConsoleListDataSource::UpdateItemUI(const UIConsoleListBox & tListBox, cons
 
 // Season themes (src/mods/theme.cpp). The first three rows choose the whole list; each row
 // after them is one theme, toggled on or off on its own, so several stack (issue 99). A
-// theme that came back in later seasons has one row, with every season it was in.
+// theme that came back in later seasons has one row, with every season it was in. The Altar of
+// Rites and Visions of Enmity come with every theme, so each has a setting of its own (issue 535).
 static LPCSTR const sgarThemes[][2] = {
     {"Themes: all off", "theme off"},
     {"Themes: the build's", "theme default"},
@@ -378,8 +379,8 @@ static LPCSTR const sgarThemes[][2] = {
     {"25, 30, 36: soul shards", "theme +SoulShards"},
     {"26: swarm rifts", "theme +SwarmRifts"},
     {"27, 34, 40: sanctified items", "theme +SanctifiedItems"},
-    {"28: Altar of Rites", "theme +DarkAlchemy"},
-    {"29: nesting portals", "theme +NestingPortals"},
+    {"28: Altar of Rites", "set altar_of_rites -1=with any theme|1=on|0=off"},
+    {"29: Visions of Enmity", "set visions_of_enmity -1=with any theme|1=on|0=off"},
 };
 
 // ---- Season themes (the Game page) ----

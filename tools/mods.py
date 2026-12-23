@@ -1165,7 +1165,7 @@ PAGE = r"""<!doctype html>
   <p id="themestate">Start the game to switch themes.</p>
   <div class="row" style="display:flex; gap:8px; margin-bottom:12px"><button data-theme="off">No theme</button><button data-theme="default">The build's theme</button></div>
   <div class="tablewrap"><table id="themes"></table></div>
-  <p class="note">The game switches within a second, on every hero in the game, and keeps the choice for the next start. With any theme on, the Altar of Rites and Visions of Enmity portals are on too, as in 2.7.7. Season 23's theme, followers that fight like heroes, is always on and has no switch.</p>
+  <p class="note">The game switches within a second, on every hero in the game, and keeps the choice for the next start. With any theme on, the Altar of Rites and Visions of Enmity portals are on too, as in 2.7.7, unless their own rows on Mods: World and events say otherwise. Season 23's theme, followers that fight like heroes, is always on and has no switch.</p>
 </section>
 
 <section data-panel="arenas" id="arenas" hidden>
