@@ -190,7 +190,7 @@ before can still stall it.
   stall it. Read the last action in `pilot.log` alongside the latest
   observation and screenshot. This is not a general full-game solver.
 
-Run `python3 -B tools/test_campaign_qa.py -v` and `test_campaign_scout.py` for
+Run `python3 -B tools/test_campaign_qa.py -v`, `test_campaign_scout.py` and `test_campaign_act2.py` for
 synthetic decision tests.
 
 ## Act II
@@ -225,6 +225,44 @@ Four runs in a row from different saves, at 8 times speed with nobody helping: 1
 
 `echo floor >> act` in the observation directory writes the known floor to `floor` and everything
 that exists in the world to `monsters`.
+
+## Acts III to V
+
+`--act-three`, `--act-four` and `--act-five` do the same from a save that has just finished the act
+before. They share Act II's pilot; `tools/campaign_act3.py` to `campaign_act5.py` add only hints.
+
+## The whole game
+
+With a new level 1 hero in New Tristram:
+
+    python3 -B tools/campaign_qa.py <observation directory> --campaign --seconds 200000 --real-minutes 300
+
+`--campaign 3` starts at Act III, and so on. The run ends with `Act V done` once Malthael is dead.
+
+One run from level 1 to Malthael's death had nobody helping. At 8 times speed it took 86 real minutes,
+with no deaths:
+
+| Reached | Real minutes | Level |
+| --- | --- | --- |
+| Skeleton King dead | 6 | 9 |
+| Act II | 17 | 16 |
+| Act III | 31 | 23 |
+| Act IV | 48 | 31 |
+| Act V | 56 | 34 |
+| Malthael dead | 86 | 41 |
+
+It is a single success on one random layout. Earlier tries the same day stalled in Act I or ended in a
+game crash; the causes found are fixed.
+
+On a Mac, turn Game Mode off. While another game is full screen, macOS keeps the client and the pilot
+in its background tier. The game's clock runs on, but the hero walks at half speed and fights many
+times slower. `xcrun gamepolicyctl game-mode status` tells whether it is on. A client with a hidden
+window can be slowed down too: `SDL_MAC_BACKGROUND_APP=1` keeps it from counting as an app with a
+window.
+
+A town portal needs the hero to stand still, and any press starts it over. The pilot first fights
+whoever is close, then leaves the hero alone until it opens. A stone portal takes about six real
+seconds whatever the clock's speed.
 
 ## List the story quests
 

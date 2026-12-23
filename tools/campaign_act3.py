@@ -52,5 +52,5 @@ HINTS.update({
                     'doors': {'Crater_Level_03': (None, 0), 'Azmodan': (None, 0)}}),
     (101758, 5): {'home': True},
     (101758, 39): {'home': True, 'stay': KEEP},
-    **dict.fromkeys(((101758, n) for n in (46, 34, 36)), {'stay': 'Hub_Adria_Tower', 'use': 'event47_BigPortal', 'at': {'a3dun_Hub_Adria_Tower': [124+102j]}, 'doors': dict.fromkeys((KEEP, ARMORY, 'Hub_Adria_Tower'), (None, 0))}),
+    **dict.fromkeys(((101758, n) for n in (46, 34, 36)), {'home': (ARMORY, 'Hub_Adria_Tower'), 'stay': 'Hub_Adria_Tower', 'use': 'event47_BigPortal', 'at': {'a3dun_Hub_Adria_Tower': [124+102j]}, 'doors': dict.fromkeys((KEEP, ARMORY, 'Hub_Adria_Tower'), (None, 0))}),
 })

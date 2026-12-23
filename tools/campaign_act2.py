@@ -65,13 +65,14 @@ BREEDERS = {'MistressofPain': 'a3dun_Crater_ST_Level04B'}  # and where they are
 
 # Enemies so wide that we are stopped well short of their middle, and from how far to strike them.
 # The Siegebreaker can pin us in a corner from 12.
-WIDE = {'Ballista': 24, 'Trebuchet': 24, 'SiegebreakerDemon': 14, 'Corruption_HellRift_Monster': 24}
+WIDE = {'Ballista': 24, 'Trebuchet': 24, 'SiegebreakerDemon': 14, 'Corruption_HellRift_Monster': 24,
+        'Garden_Corruption_Monster': 24, 'Hellportal_Pillar': 24}
 campaign_qa.WIDE_NAMES = WIDE  # these take long by right: never set aside as out of reach
 
 
-# Enemies nothing needs killed, that only cost a long walk round them: the growths in the Gardens of Hope,
-# and the pillar in a hell rift, which kept us from the rift's guard beside it.
-SPARE = ('Garden_Corruption_Monster', 'Hellportal_Pillar')
+# Two kinds can wait: the growths in the Gardens of Hope only cost a long walk, until everywhere else has been
+# searched, for one can fill the only way on. The pillar in a hell rift keeps us from the rift's guard beside it,
+# but the rift stays open while either stands.
 
 
 def wide(f, a):
@@ -84,6 +85,8 @@ PLACES = {}
 # Per act: the camp, its name on the map, the open land around it, and in the camp the waypoint,
 # the pedlar and where the portal back opens.
 LAND = {100: ('caOUT_RefugeeCamp', 'A2_caOut_CT_RefugeeCamp_Hub', 'caOUT_Town', 325+291j, 286+276j, 310+273j)}
+
+SMITHS = {100: 270+225j, 200: 323+415j, 300: 323+415j, 400: 536+712j}  # about where each camp's works
 
 
 def region(area):
@@ -100,6 +103,7 @@ class Guide:
         self.stage, self.started = None, 0
         self.names, self.worlds = set(), set()
         self.visited = {}
+        self.chosen = None  # world, door, place and until when: the way out we settled on
         self.signs = set()
         self.shopped = 0
         self.seen = {}
@@ -189,7 +193,8 @@ class Guide:
             self.names.add(hint['use'])
         self.names |= set(hint.get('kill', ()))
         self.worlds = {a[4] for a in left if a[1] == WORLD} | {w for _, w in f.afar}
-        if hint.get('home') and f.zone != self.camp:
+        home = hint.get('home')  # or the places besides the camp to stay in
+        if home and f.zone != self.camp and not (home is not True and any(p in f.zone for p in home)):
             self.worlds.add(self.camp)
         if ai.fell and ai.fell[0] != f.zone and set(ai.fell[1]) & set(steps):
             self.worlds.add(ai.fell[0])  # back to the boss who beat us: the step only says to kill him
@@ -239,7 +244,19 @@ class Guide:
             # Searched everything here. Try the way to the place we have been least.
             ways = {a.ident: self.ways[a.ident][0] for a in f.actors if a.ident in self.ways}
             least = min((self.visited.get(w, 0) for w in ways.values()), default=0)
-            self.doors = {i for i, w in ways.items() if self.visited.get(w, 0) == least}
+            ways = {i: w for i, w in ways.items() if self.visited.get(w, 0) == least}
+            # Keep to one: the walk there may take it out of sight, and another way out would turn us back.
+            world, chosen, at, until = self.chosen or (None, None, None, 0)
+            seen = any(a.ident == chosen for a in f.actors)
+            if world != f.world or f.tick >= until or not seen and abs(at - f.pos) < 10:
+                others = [a for a in f.actors if a.ident in ways and (a.ident != chosen or len(ways) == 1)]
+                door = min(others, key=lambda a: f.walk.get(a.ident, 1e9), default=None)
+                self.chosen = door and (f.world, door.ident, door.pos, f.tick + 120000)
+                seen = bool(door)
+            if self.chosen and seen:
+                self.doors = {self.chosen[1]}
+            elif self.chosen:
+                f.marker = self.chosen[2]
         # A town with no door out (Act IV): back the way we came, by the portal we left by, or else by the waypoint.
         portal = next((a for a in f.actors if a.name == 'hearthPortal'), None)
         if f.act == 300 and f.zone == self.camp and portal and ai.vendor is None and self.worlds - {self.camp}:
@@ -248,9 +265,9 @@ class Guide:
         # The step's waypoint is in another piece of the desert: to camp, and from there by the map.
         # Westmarch too: its Pandemonium portal is gone after a reload, but the waypoint goes there.
         far = (f.act == 100 or f.act in (300, 400) and f.zone == self.camp) and f.areas and not hint.get('walk') and f.areas[0] != self.hub and not self.doors
-        if far and f.zone == self.out and region(f.area) != region(f.areas[0]) and ai.fit(f):
+        if far and f.zone == self.out and region(f.area) != region(f.areas[0]) and ai.free(f):
             return 0j, ai.pulse('town portal', 14, 7500), 'town portal'
-        if hint.get('walk') and f.zone == self.out and region(f.area) == 'oasis' and ai.fit(f):
+        if hint.get('walk') and f.zone == self.out and region(f.area) == 'oasis' and ai.free(f):
             return 0j, ai.pulse('town portal', 14, 7500), 'town portal'
         if far and f.zone == self.camp:
             f.marker = self.post
@@ -265,17 +282,13 @@ class Guide:
         # The fortress's portals stand on a dais the hero stops 17 short of.
         door = next((a for a in f.actors if a.ident in self.doors and abs(a.pos - f.pos) < (19 if 'fortress' in f.zone else 13)), None)
         if door and 'Stone' in door.name and abs(door.pos - f.pos) < 8:
-            if not getattr(self, 'stone', None) or self.stone[0] != door.ident:
-                self.stone = door.ident, f.tick
-            if f.tick - self.stone[1] < 20000:
-                ai.idle_since = f.tick  # closing menus would say no
-            return 0j, ai.pulse('stone', 0, 3000), 'use door ' + door.name  # asks first; the second press says yes
+            return 0j, ai.stone(f), 'use door ' + door.name
         if door:
             return door.pos - f.pos, ai.pulse('door', 0, 500), 'use door ' + door.name
-        if hint.get('leave') and f.zone not in (self.camp, self.out) and not any(w in f.zone for w in self.worlds) and ai.fit(f):
+        if hint.get('leave') and f.zone not in (self.camp, self.out) and not any(w in f.zone for w in self.worlds) and ai.free(f):
             return 0j, ai.pulse('town portal', 14, 7500), 'town portal'
         # A side cave, while we know where to look outside.
-        if f.zone not in (self.camp, self.out) and any(at for _, at in hint.get('doors', {}).values()) and ai.fit(f) \
+        if f.zone not in (self.camp, self.out) and any(at for _, at in hint.get('doors', {}).values()) and ai.free(f) \
                 and not any(p in f.zone or p in f.area for p in hint['doors']):
             return 0j, ai.pulse('town portal', 14, 7500), 'town portal'
         boss = next((a for a in f.actors if a.name == 'Belial'), None)
@@ -339,7 +352,7 @@ class Guide:
             f.marker = at  # out of sight, so back where he stands guard
         if f.marker or any(a.ident in self.doors or a.ident in self.people or a.name in self.names for a in f.actors):
             return
-        if self.camp in self.worlds and f.zone != self.camp and ai.fit(f):
+        if self.camp in self.worlds and f.zone != self.camp and ai.free(f):
             return 0j, ai.pulse('town portal', 14, 7500), 'town portal'
 
     def priority(self, ai, f, a, d):
@@ -377,6 +390,7 @@ class Desert(Scout):
         self.dead = False  # since the gear was last mended: every death wears it, and broken gear gives nothing
         self.leaving = self.portless = None  # when a portal trip began; where none would open
         self.retry = 0
+        self.asked = self.barred = None  # world, first and last tick of asking for a portal; until when not to ask again
         self.healing = False  # on the way to a well
         self.wells = set()  # those seen, by place: they are listed only from close by
         self.lair = self.fell = None  # where we last met a boss; where one beat us, and the steps we were at
@@ -402,6 +416,13 @@ class Desert(Scout):
             if any(h['post'] in a.name for h in HINTS.values() if 'post' in h):
                 c.posts[f.zone] = a.pos  # before it is left out as not worth fighting
         result = super().decide(f)
+        if result[2] == 'town portal' and self.vendor is None:
+            if not self.asked or self.asked[0] != f.world or f.tick - self.asked[2] > 30000:
+                self.asked = f.world, f.tick, f.tick
+            self.asked = *self.asked[:2], f.tick
+            if f.tick - self.asked[1] > 50000:
+                # None opens while anything still fights us, however far off: look for it, or for another way out.
+                self.asked, self.barred = None, f.tick + 60000
         # A boss's arena has healing wells. Worn down with the potion used up, run for one: he hits harder than we heal.
         seen = {(f.world, a.pos) for a in f.actors if a.name.startswith('HealthWell')}
         self.wells = seen | {w for w in self.wells if w[0] == f.world and abs(w[1] - f.pos) > 30}  # one used up is gone
@@ -414,7 +435,9 @@ class Desert(Scout):
         return result
 
     def reachable(self, f, a):
-        if any(n in a.name for n in SPARE):
+        if 'Garden_Corruption_Monster' in a.name and not (f.nav and f.nav[3]):
+            return False
+        if 'Hellportal_Pillar' in a.name and any('MalletDemon' in b.name for b in f.actors):
             return False
         if wide(f, a) or a.kind == 'E' and any(n in a.name for n in WIDE) and f.walk.get(a.ident, ANY) < 1.8 * abs(a.pos - f.pos) + 16:
             return True
@@ -422,6 +445,10 @@ class Desert(Scout):
 
     def fit(self, f, clear=30):
         return not any(a.kind == 'E' and abs(a.pos - f.pos) < clear and not any(n in a.name for n in BARRED) for a in f.actors)
+
+    def free(self, f):
+        """Is it worth asking for a town portal?"""
+        return f.tick >= (self.barred or 0) and self.fit(f)
 
     def sell(self, f):
         """Sell what is marked as junk to the pedlar in the camp, and go back if we left for that."""
@@ -435,10 +462,11 @@ class Desert(Scout):
             if f.zone != self.chapter.camp:
                 self.leaving = self.leaving or f.tick
                 if f.tick - self.leaving > 40000:  # no portal opens in a boss's arena: mend later, when one can
+                    self.leaving = None
                     self.portless, self.retry = f.zone, f.tick + 150000  # or a fight broke the cast off: try again later
                     return then(None, 0j, -1, 'no portal here')
                 return 0j, self.pulse('vendor portal', 14, 7500), 'town portal'
-            self.vendor, self.back = 'shop', True
+            self.vendor, self.back = 'shop', self.leaving is not None  # already in the camp, the next step may be here too
         if f.zone != self.chapter.camp:
             return then(None, 0j, -1, 'resume campaign')
         if self.vendor == 'shop':
@@ -458,7 +486,11 @@ class Desert(Scout):
         wait = 6000  # about three quarters of a second at the 8x clock
         if self.vendor == 'smith' and since > wait:
             smith = next((a for a in f.actors if a.name == 'PT_Blacksmith'), None)
+            spot = SMITHS.get(f.act, SMITHS[100])
+            if not smith and abs(spot - f.pos) > 12 and since < 60000:  # he walks up and down, at times out of sight
+                return spot - f.pos, -1, 'look for smith'
             if not smith:
+                self.dead = False  # or we would ask for ever
                 return then('return' if self.back else None, 0j, -1, 'no smith')
             if abs(smith.pos - f.pos) > 5:
                 return smith.pos - f.pos, -1, 'approach smith'

@@ -7,7 +7,7 @@ and replaces the screenshot reviews with the game's own item comparison.
 import cmath
 from dataclasses import replace
 
-from campaign_qa import Pilot
+from campaign_qa import BARRED, Pilot
 
 # Best first; the client uses the first one the hero has learned. "@11" asks for the rune
 # that comes at level 11. After the Icy Veins levelling build: Rend for the damage, Ground
@@ -45,6 +45,26 @@ class Scout(Pilot):
         self.menus = self.map_until = 0
         self.holding = self.pressed = (-1, 0)
         self.explore_now = False
+        self.casting = None  # when, where and how fit we asked for a town portal
+        self.wanted = -1  # when a town portal was last wanted
+        self.guard = None  # who stands in its way
+        self.brawl = -10**9, -10**9  # since when, and last, we fought them for it
+
+    def pulse(self, action, pad, delay):
+        if pad == 14:
+            self.wanted = self.now
+            if self.guard:
+                return -1
+        return super().pulse(action, pad, delay)
+
+    def foe(self, f):
+        """Who is close enough to break off a town portal, unless fighting them has not helped."""
+        first, last = self.brawl
+        if not f.alive or f.tick - last < 60000 and f.tick - first > 40000:
+            return None
+        near = [a for a in f.actors if a.kind == 'E' and abs(a.pos - f.pos) < 25 and not any(n in a.name for n in BARRED)
+                and (f.nav is None or self.reachable(f, a))]
+        return min(near, key=lambda a: abs(a.pos - f.pos), default=None)
 
     def record(self, f):
         return 0  # the planner remembers the floor
@@ -134,6 +154,20 @@ class Scout(Pilot):
         return walk is not None and walk < 1.8 * d + 16
 
     def decide(self, f):
+        # A town portal opens after 5500 ticks of standing still, or twice that when the computer cannot keep up
+        # with the clock. A step aside, or any press, starts it over, and those come around often enough to stop
+        # every single try.
+        if self.casting:
+            since, world, hp = self.casting
+            if f.tick - since < 20000 and f.world == world and f.alive and not f.dialog and f.hp >= hp and not self.foe(f):
+                return 0j, 14 if f.tick < since + 140 else -1, 'town portal', 0, 0j, 0, ANY
+            self.casting = None
+        result = self.steer(f)
+        if result[1] == 14:
+            self.casting = f.tick, f.world, f.hp
+        return result
+
+    def steer(self, f):
         if f.nav is None:
             return (*super().decide(f), 0, 0j, 0, ANY)
         vector, button, *rest = self.think(f)
@@ -200,7 +234,14 @@ class Scout(Pilot):
             near = abs(door.pos - f.pos) < 9
             return door.pos - f.pos, self.pulse('leave', 0, 550) if near else -1, 'leave side cave' if wrong else 'leave false crypt', 0 if near else 3, door.pos, 0, ANY
         self.explore_now = False
+        self.guard = self.foe(f)
         vector, button, reason = super().decide(f)
+        if self.guard and self.wanted == f.tick:
+            first, last = self.brawl
+            self.brawl = first if f.tick - last < 60000 else f.tick, f.tick
+            vector = self.guard.pos - f.pos
+            button, reason = (-1, 'approach ') if abs(vector) > 9 else (self.pulse('brawl', 0, 300), 'fight ')
+            reason += self.guard.name
         mode, goal, roll, level = 0, 0j, 0, ANY
         for a in f.actors:
             if height[id(a)] != a.z and reason.split(maxsplit=1)[-1] == a.name and (
@@ -229,7 +270,7 @@ class Scout(Pilot):
         wedged = f.tick - self.held - 8000
         if wedged > 0 and wedged % 40000 < 30000 and f.alive and not f.dialog and not any(n in f.zone for n in STAGES):
             # A leap can land behind a fence. Try every way out in turn, with a leap when there is one.
-            if wedged % 40000 > 15000 and not any(a.kind == 'E' and abs(a.pos - f.pos) < 25 for a in f.actors):
+            if wedged % 40000 > 15000 and f.tick >= (getattr(self, 'barred', 0) or 0) and not any(a.kind == 'E' and abs(a.pos - f.pos) < 25 for a in f.actors):
                 return 0j, self.pulse('way out', 14, 7500), 'town portal', 0, 0j, 0, ANY
             leap = next((pad for pad, ok, name in f.skills if ok and name.endswith('Leap')), -1)
             if leap >= 0 and f.tick >= self.holding[1] + 400:

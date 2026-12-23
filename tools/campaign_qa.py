@@ -153,6 +153,7 @@ class Pilot:
         self.pending = 0
         self.compare_at = 0
         self.skips = 0
+        self.leaving_by_stone = 0, -10000, 0  # first and last tick at it, presses made
         self.fought = {}  # enemy -> when we began on it, when we last swung
         self.choice = None
         self.junk = 0
@@ -192,6 +193,23 @@ class Pilot:
             return -1
         self.last_press[action] = self.now
         return pad
+
+    def stone(self, f):
+        """The button that leaves by a stone portal we stand at. It asks first, then the hero stands for about 6 seconds.
+
+        Those seconds are real ones however fast the game's clock runs, and any press breaks them off.
+        """
+        start, last, done = self.leaving_by_stone
+        if f.tick - last > 3000 or f.tick - start > 65000:
+            start, done = f.tick, 0
+        self.idle_since = f.tick  # closing menus would say no
+        steps = (0, 1), (5000, 0), (11000, 0)  # close whatever is open, ask, say yes
+        button = -1
+        if done < len(steps) and f.tick - start >= steps[done][0]:
+            button = steps[done][1]
+            done += 1
+        self.leaving_by_stone = start, f.tick, done
+        return button
 
     def follow(self, f, key, points):
         # Ordered landmarks on the fixed outdoor roads. Don't turn around
@@ -613,7 +631,7 @@ class Pilot:
         cemetery = smith == 37 and f.pos.real > 1750 and f.pos.imag > 1550
         if smith == 37 and not cemetery and any(a.name=='Dungeon_Stone_Portal' and abs(a.pos-f.pos)<8 for a in f.actors):
             self.crypt_exit = True
-            return 0j,self.pulse('stone',0,6500),'return from dead end'
+            return 0j,self.stone(f),'return from dead end'
         if cemetery and self.crypt_exit and all(abs(f.pos-p)>16 for p in self.crypts):
             self.crypts.append(f.pos)
             self.crypt_exit = False
@@ -1213,6 +1231,20 @@ def run(folder, seconds, act_one=False, fast=True, real_minutes=0, act_two=False
     return 1
 
 
+STAGES = {}, {'act_one': True}, {'act_two': True}, {'act_three': True}, {'act_four': True}, {'act_five': True}
+
+
+def campaign(folder, seconds, real_minutes=0, play=run, first=1):
+    """One hero from level 1, or the start of a later act, to Malthael. The first of Act I's halves has no name of its own."""
+    end = time.monotonic() + seconds
+    for stage in STAGES[first if first > 1 else 0:]:
+        print('BEGIN', *(stage or ['skeleton_king']), flush=True)
+        code = play(folder, max(0, end - time.monotonic()), real_minutes=real_minutes, **stage)
+        if code:
+            return code
+    return 0
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('folder', type=Path)
@@ -1222,9 +1254,13 @@ if __name__ == '__main__':
     parser.add_argument('--act-three', action='store_true')
     parser.add_argument('--act-four', action='store_true', help='runs until Diablo is dead or the act changes')
     parser.add_argument('--act-five', action='store_true', help='runs until Malthael is dead')
+    parser.add_argument('--campaign', type=int, nargs='?', const=1, choices=range(1, 6), metavar='ACT',
+                        help='all five acts in one go, from level 1 or from the act given')
     parser.add_argument('--classic', action='store_true', help='the first pilot, for comparison')
     parser.add_argument('--real-minutes', type=float, default=0,
                         help='give up once the whole run, both halves, has taken this long')
     args = parser.parse_args()
+    if args.campaign:
+        raise SystemExit(campaign(args.folder, args.seconds, args.real_minutes, first=args.campaign))
     raise SystemExit(run(args.folder, args.seconds, args.act_one, not args.classic, args.real_minutes,
                          args.act_two, args.act_three, args.act_four, args.act_five))

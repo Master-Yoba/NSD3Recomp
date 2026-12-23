@@ -1,6 +1,7 @@
 import unittest
 
 from campaign_act2 import Desert
+import campaign_act3  # noqa: F401
 import campaign_act4  # noqa: F401  the town of Act IV
 import campaign_act5  # noqa: F401
 from campaign_qa import Frame
@@ -30,6 +31,16 @@ class DesertTests(unittest.TestCase):
         f = frame(*quest, at=(3561, 1420), tick=4000)
         pilot.decide(f)
         self.assertLess(f.marker.imag, 1420)
+
+    def test_keeps_to_one_way_out_when_it_goes_out_of_sight(self):
+        head = ('V somewhere', 'Q 57335 999 1 0 0 0 ZoltunKulleBlood', 'D 5 one A2_one', 'D 6 two A2_two')
+        near, far = ('A 5 G 0 50 10 0 g_Portal_Circle_Orange', 'L 5 300'), ('A 6 G 0 10 60 0 g_Portal_Circle_Blue', 'L 6 900')
+        pilot, zone = Desert(), 'a2dun_somewhere'
+        pilot.decide(frame(*head, zone=zone))
+        self.assertEqual(pilot.decide(frame(*head, *near, *far, zone=zone, tick=200, sweeps=1))[2], 'approach g_Portal_Circle_Orange')
+        f = frame(*head, *far, zone=zone, tick=300, sweeps=1)
+        self.assertNotIn('Blue', pilot.decide(f)[2])
+        self.assertEqual(f.marker, 50+10j)
 
     def test_opens_a_shut_door_on_the_way_to_the_portal(self):
         rows = ('V a2dun_Aqd_Oasis_Level00', 'Q 57335 60 1 0 0 0 ZoltunKulleBlood', 'T 57335 13 0 0 KillThief',
@@ -133,8 +144,10 @@ class DesertTests(unittest.TestCase):
     def test_walks_past_the_gardens_growths_but_breaks_the_rift_one(self):
         rows = ('V A4_dun_Garden_of_Hope_01', 'Y A4_dun_Garden_of_Hope_01', 'Q 113910 42 1 0 0 0 Heaven_RestorationOfHope',
                 'T 113910 13 0 0 HellPortalActivated')
-        for name, reason in (('a4dun_Garden_Corruption_Monster', None), ('a4dun_Garden_Corruption_HellRift_Monster', 'fight ')):
-            f = frame(*rows, f'A 5 E 0 628 867 0 {name}', 'L 5 25', at=(631, 887), zone='a4dun_Garden_of_Hope_01')
+        # Nor past one, when everywhere else has been searched: it may be in the only way on.
+        for name, sweeps, reason in (('a4dun_Garden_Corruption_Monster', 0, None), ('a4dun_Garden_Corruption_Monster', 1, 'fight '),
+                                     ('a4dun_Garden_Corruption_HellRift_Monster', 0, 'fight ')):
+            f = frame(*rows, f'A 5 E 0 628 867 0 {name}', 'L 5 25', at=(631, 887), zone='a4dun_Garden_of_Hope_01', sweeps=sweeps)
             f.act = 300
             got = Desert().decide(f)[2]
             if reason:
@@ -142,12 +155,23 @@ class DesertTests(unittest.TestCase):
             else:
                 self.assertNotIn(name, got)
 
+    def test_climbs_the_spire_instead_of_going_back_to_the_gardens(self):
+        rows = ('V A4_dun_Garden3_SpireEntrance', 'Y a4dun_spire_exterior', 'Q 114901 24 1 0 0 0 Heaven_CorruptedArch', 'T 114901 7 0 0 Izual_Center_Trigger',
+                'D 5 a4dun_Spire_Level_00 A4_dun_Spire_00', 'A 5 G 0 365 368 0 g_Portal_ArchTall_Orange',
+                'D 6 a4dun_Garden_of_Hope_Random A4_dun_Garden_of_Hope_02', 'A 6 G 0 420 480 0 g_Portal_HeavenTeal')
+        f = frame(*rows, at=(400, 465), zone='a4dun_Garden3_SpireEntrance')
+        f.act = 300
+        self.assertEqual(Desert().decide(f)[2], 'approach g_Portal_ArchTall_Orange')
+
     def test_goes_for_the_rift_guard_not_its_pillar(self):
         rows = ('V A4_dun_Hell_Portal_01', 'Q 113910 44 1 0 0 0 Heaven_RestorationOfHope', 'T 113910 13 0 0 HellPortalClosed',
                 'A 5 E 0 669 822 0 a4dun_Garden_Hellportal_Pillar', 'L 5 28', 'A 6 E 0 640 870 0 MalletDemon_A_Unique_01', 'L 6 40')
         f = frame(*rows, at=(680, 845), zone='a4dun_Hell_Portal_01', sweeps=3)
         f.act = 300
         self.assertIn('MalletDemon_A_Unique_01', Desert().decide(f)[2])
+        f = frame(*rows[:-2], at=(680, 840), zone='a4dun_Hell_Portal_01', sweeps=3)  # and once he is dead, for the pillar
+        f.act = 300
+        self.assertEqual(Desert().decide(f)[2], 'fight a4dun_Garden_Hellportal_Pillar')
 
     def test_goes_back_to_the_pillar_when_the_rift_guard_is_out_of_sight(self):
         rows = ('V A4_dun_Hell_Portal_01', 'Q 113910 44 1 0 0 0 Heaven_RestorationOfHope', 'T 113910 13 0 0 HellPortalClosed')
@@ -357,6 +381,60 @@ class DesertTests(unittest.TestCase):
         f = frame(*rows, at=(299, 299), zone='x1_Adria_Boss_Arena_02')
         f.act = 400
         self.assertIn('portal', Desert().decide(f)[2].lower())
+
+    def test_leaves_a_stone_portal_alone_while_it_carries_the_hero_off(self):
+        rows = ('V A2_dun_Zolt_Blood02_Level01_Part1', 'Q 57335 24 1 0 0 0 ZoltunKulleBlood', 'T 57335 1 0 0 -', 'T 57335 1 1 0 -',
+                'T 57335 3 0 0 a2dun_Zolt_Blood_Container', 'T 57335 3 0 0 a2dun_Zolt_Blood_Container_02',
+                'D 5 caOUT_Town A2_caOUT_Boneyard_01', 'A 5 G 0 480 290 0 Dungeon_Stone_Portal')
+        pilot, pressed, held = Desert(), [], -1
+        for tick in range(20000, 140000, 100):
+            _, button, reason, *_ = pilot.decide(frame(*rows, at=(480, 295), zone='a2dun_Zolt_Blood02', tick=tick))
+            self.assertEqual(reason, 'use door Dungeon_Stone_Portal')
+            if button >= 0 and held != button:
+                pressed.append((tick, button))
+            held = button
+        # Close what is open, ask, say yes, and nothing for the 46000 it took in the game at 8x. Then once more.
+        self.assertEqual([b for _, b in pressed], [1, 0, 0, 1, 0, 0])
+        self.assertGreater(pressed[3][0] - pressed[2][0], 50000)
+
+    def test_walks_to_where_the_smith_works_when_he_is_out_of_sight(self):
+        def at(x, y, tick, *rows):
+            return pilot.decide(frame('V A2_caOut_CT_RefugeeCamp_Hub', *rows, at=(x, y), zone='caOUT_RefugeeCamp', tick=tick))
+        pilot = Desert()
+        pilot.dead = True
+        at(313, 278, 20000)
+        self.assertEqual(at(313, 278, 27000)[2], 'look for smith')
+        self.assertEqual(at(290, 245, 29000, 'A 5 N 0 272 204 0 PT_Blacksmith')[2], 'approach smith')
+        self.assertEqual(at(272, 222, 31000)[2], 'no smith')  # and no second try
+        self.assertFalse(pilot.dead)
+
+    def test_comes_back_by_portal_only_from_a_shop_trip_that_began_outside(self):
+        for outside in (True, False):
+            pilot = Desert()
+            pilot.vendor, pilot.now = 'outbound', 20000
+            if outside:
+                self.assertEqual(pilot.sell(frame(zone='caOUT_Town', tick=20000))[2], 'town portal')
+            pilot.sell(frame(zone='caOUT_RefugeeCamp', tick=26000, at=(313, 278)))
+            self.assertEqual((pilot.vendor, pilot.back), ('shop', outside))
+
+    def test_goes_home_from_the_crater_once_azmodan_is_dead(self):
+        rows = ('Q 101758 46 1 0 0 0 Azmodan', 'T 101758 6 0 0 a3Dun_Keep_Hub_Inn', 'T 101758 6 0 0 a3dun_Hub_Adria_Tower')
+        for zone, home in (('a3Dun_Crater_Level_02', True), ('a3dun_Hub_Adria_Tower', False), ('a3Dun_Keep_Hub_Inn', False)):
+            f = frame('V somewhere', *rows, at=(900, 700), zone=zone, tick=20000)
+            f.act = 200
+            self.assertEqual(Desert().decide(f)[2] == 'town portal', home, zone)
+
+    def test_does_something_else_where_no_town_portal_opens(self):
+        rows = ('V A2_dun_Cave_BloodVial_02', 'Y A2_caOUT_Boneyard_01', 'Q 57337 25 1 0 0 0 BlackSoulstone', 'T 57337 6 0 0 a2Dun_Zolt_Lobby')
+        pilot, x, reasons = Desert(), 866, {}
+        for tick in range(20000, 150000, 200):
+            reasons[tick] = pilot.decide(frame(*rows, at=(x, 470), zone='a2Dun_Cave_BloodVial_02', tick=tick))[2]
+            x += 2 * (reasons[tick] == 'search')
+        self.assertEqual(reasons[20000], 'town portal')
+        first = next(t for t in reasons if reasons[t] == 'search')
+        self.assertLess(first, 90000)
+        again = next(t for t in reasons if t > first and reasons[t] == 'town portal')
+        self.assertGreaterEqual(again - first, 40000)
 
     def test_goes_back_down_to_lorath_in_adrias_arena(self):
         rows = ('V x1_Bog_01', 'Y x1_Catacombs_Level02', 'Q 257120 78 1 0 0 0 x1_Adria', 'T 257120 0 0 0 x1_Catacombs_AdriaDead',

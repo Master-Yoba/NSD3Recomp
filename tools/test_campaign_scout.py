@@ -96,6 +96,25 @@ class ScoutTests(unittest.TestCase):
         seen = {pilot.decide(frame('M 300 200 0', tick=tick))[2] for tick in range(100, 60000, 100)}
         self.assertTrue({'break out', 'town portal'} <= seen)
 
+    def test_fights_who_is_close_before_a_town_portal(self):
+        rows = 'W 0 trDun_Crypt_SkeletonKingCrown_02', 'Q 72221 54 1 0 0 0 x'
+        foe = 'A 5 E 0 14 10 0 Skeleton_A'
+        pilot = Scout()
+        self.assertEqual(pilot.decide(frame(*rows, foe))[2], 'fight Skeleton_A')
+        result = pilot.decide(frame(*rows, tick=5000))
+        self.assertEqual(result[1:3], (14, 'town portal'))
+        # One that cannot be killed does not keep us from asking for ever.
+        pilot = Scout()
+        self.assertIn(14, {pilot.decide(frame(*rows, foe, tick=tick))[1] for tick in range(100, 60000, 100)})
+
+    def test_leaves_a_town_portal_time_to_open(self):
+        pilot = Scout()
+        done = [(tick, *pilot.decide(frame('M 300 200 0', tick=tick))[:2]) for tick in range(100, 400000, 100)]
+        asked = [i for i, (tick, _, button) in enumerate(done) if button == 14 and done[i - 1][2] != 14]
+        self.assertGreater(len(asked), 5)
+        for i in asked[:-1]:
+            self.assertEqual({d[1:] for d in done[i + 2:i + 199]}, {(0j, -1)})  # no step, no press
+
     def test_plain_client_keeps_the_first_pilot_behaviour(self):
         f = frame('M 300 200 0')
         f.nav = None

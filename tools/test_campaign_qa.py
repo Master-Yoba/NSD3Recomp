@@ -3,7 +3,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from campaign_qa import TIMED_OUT, Frame, Pilot, gear_choice, real_time_left, run
+from campaign_qa import TIMED_OUT, Frame, Pilot, campaign, gear_choice, real_time_left, run
 
 
 def frame(*rows, tick=10000, hp=100, hero='Barbarian_Male', world=1, alive=1):
@@ -42,9 +42,12 @@ class TestCampaign(unittest.TestCase):
 
     def test_return_stone_channels_without_movement(self):
         f = frame('Q 72221 37 1 0 0 0 Smith', 'A 9 G 0 12 12 0 Dungeon_Stone_Portal')
-        self.assertEqual(self.ai.decide(f)[:2], (0j, 0))
-        f.tick += 3200
-        self.assertEqual(self.ai.decide(f)[:2], (0j, -1))
+        seen = []
+        for _ in range(600):  # one minute: close what is open, ask, say yes, and stand still
+            seen.append(self.ai.decide(f)[:2])
+            f.tick += 100
+        self.assertEqual({v for v, _ in seen}, {0j})
+        self.assertEqual([b for _, b in seen if b >= 0], [1, 0, 0])
 
     def test_crypt_exit_is_not_a_new_entrance(self):
         smith = 'Q 72221 37 1 0 0 0 Smith'
@@ -421,6 +424,20 @@ class TestActOne(unittest.TestCase):
             self.assertEqual(run(folder, 1, True), 1)
             (folder/'butcher').write_text('26021 2 4 4')
             self.assertEqual(run(folder, 1, True), 0)
+
+    def test_all_five_acts_in_order_until_one_fails(self):
+        acts = ['act_one', 'act_two', 'act_three', 'act_four', 'act_five']
+        for bad, code in ((None, 0), ('act_three', 3)):
+            seen = []
+
+            def play(folder, seconds, real_minutes, **stage):
+                seen.extend(stage)
+                return 3 if bad in stage else 0
+            self.assertEqual(campaign(None, 100, 5, play), code)
+            self.assertEqual(seen, acts[:3] if bad else acts)
+        seen = []
+        campaign(None, 100, 5, play, first=2)  # and from a later act
+        self.assertEqual(seen, acts[1:3])
 
 
 if __name__ == '__main__':
