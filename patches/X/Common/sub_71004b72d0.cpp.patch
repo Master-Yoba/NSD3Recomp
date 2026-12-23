@@ -1,0 +1,25 @@
+# Patches to the decomp's src/X/Common/sub_71004b72d0.cpp (docs/PATCHES.md).
+
+# Bounty caches at the Altar of Rites (setting altar_bounty_cache, issue 551): the seal that
+# costs a Challenge Rift Cache takes a Horadric Cache when the hero has no Challenge Rift
+# Cache (src/mods/cheats.cpp, D3ModAltarCache). The altar's screen, the check and the payment
+# all get their costs from sub_71004b7340, so changing the cost there covers the three.
+@@ patch mod
+@@ find
+static inline int32 sDarkAlchemySealCount(const ActorCommonData & tACD);
+@@ replace
+static inline int32 sDarkAlchemySealCount(const ActorCommonData & tACD); void D3ModAltarCache(const ActorCommonData & tACD, Unk4b8080 & tCost);
+@@ end
+
+@@ patch mod
+@@ find
+            requirement.unk_20 += entry.unk_38;
+        }
+    }
+    return TRUE;
+@@ replace
+            D3ModAltarCache(actor, entry); requirement.unk_20 += entry.unk_38;
+        }
+    }
+    return TRUE;
+@@ end
