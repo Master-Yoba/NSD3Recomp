@@ -3,7 +3,11 @@
 name: Retry Mac jobs
 
 on:
+  workflow_run:
+    workflows: ["Release", "Clean setup smoke (no game data)", "Tool tests (source only)"]
+    types: [completed]
   schedule:
+    # A second chance for runs the trigger above missed. GitHub often starts timers hours late.
     - cron: "11,41 * * * *"
   workflow_dispatch:
     inputs:
@@ -23,7 +27,10 @@ concurrency:
 
 jobs:
   retry:
-    if: github.repository == 'loremipsum1077/NSD3Recomp'
+    if: >-
+      github.repository == 'loremipsum1077/NSD3Recomp' &&
+      (github.event_name != 'workflow_run' ||
+      contains(fromJSON('["failure","cancelled"]'), github.event.workflow_run.conclusion))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
