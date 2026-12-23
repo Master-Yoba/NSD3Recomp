@@ -11,3 +11,15 @@
             if (d3_ps4_lan_active())
                 fprintf(stderr, "ps4lan: cannot read game message %d\n", (int)tHeader.eType);
 @@ end
+
+# The client remembers the last end-of-tick message so that the next heartbeat can fill in its
+# dwTickNext. It forgot a message it had used up only while the game was paused, but the clock can also
+# pass the last one in play (the soft pause message, as when the map opens, adds to dwMaxGameTime),
+# most easily with a fast clock. The next heartbeat then wrote through a list position already freed: into another message,
+# or a crash in ClientReceiveHeartbeat. It's a bug in the original.
+@@ patch fix
+@@ find
+            if (fSoftPaused && sgptClientGlobals->posLastHeartBeat == tIncoming.GetHeadPosition()) sgptClientGlobals->posLastHeartBeat = NULL;
+@@ replace
+            if (sgptClientGlobals->posLastHeartBeat == tIncoming.GetHeadPosition()) sgptClientGlobals->posLastHeartBeat = NULL;
+@@ end
