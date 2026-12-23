@@ -66,6 +66,8 @@ namespace Console { namespace Online {
 extern CommunityBuffs stCommunityBuffs;  // X/Client/Console/LobbyService.cpp
 } }
 
+void ACDInventoryEquipmentOrSkillChanged(ActorCommonData & tACD);  // X/Common/ActorInventory.cpp
+
 namespace {
 
 struct SeasonTheme
@@ -438,6 +440,8 @@ BOOL sStore(const std::string & sKeys, const std::string & sEvents, const std::s
     return bEvent;
 }
 
+bool sbAppliedOff = false;  // the Altar of Rites was off when the heroes last had their powers
+
 void sApply(const std::string & sKeys)
 {
     std::vector<ACDID> arAltar;  // the heroes the Altar of Rites was on for
@@ -454,7 +458,9 @@ void sApply(const std::string & sKeys)
     }
 
     const std::string sEvents = sEventKeys();
+    const bool bWasOff = sbAppliedOff;
     const BOOL bEvent = sStore(sKeys, sEvents, sWanted());
+    sbAppliedOff = sgbAltarOff;
 
     for (Player * ptPlayer = PlayerGetFirstInGame(); ptPlayer != NULL; ptPlayer = PlayerGetNextInGame(ptPlayer))
     {
@@ -471,6 +477,12 @@ void sApply(const std::string & sKeys)
             if (bHad != (ptACD->AttributesGetInt(FastAttribKey(ATTRIBUTE_DARK_ALCHEMY_POWERS_UNLOCKED)) != 0))
             {
                 ptACD->ApplyAllPassives(FALSE);
+            }
+            // Gear above the hero's level counts or not with the seal that lifts the requirement: the
+            // game's own look over worn items, on its next update, adds or takes their stats.
+            if (bWasOff != sgbAltarOff)
+            {
+                ACDInventoryEquipmentOrSkillChanged(*ptACD);
             }
         }
     }
