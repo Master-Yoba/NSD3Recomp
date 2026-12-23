@@ -13,12 +13,15 @@ on:
   push:
     branches: [dev]
     tags: ["v*"]
+    # Docs-only changes skip this. The example scripts are built into the game, so they count as code.
     # Not checked for tags: a tag always builds.
-    paths-ignore:
-      - "**.md"
-      - "docs/**"
-      - "LICENSE*"
-      - ".github/ISSUE_TEMPLATE/**"
+    paths:
+      - "**"
+      - "!**.md"
+      - "!docs/**"
+      - "docs/scripts/*.lua"
+      - "!LICENSE*"
+      - "!.github/ISSUE_TEMPLATE/**"
   workflow_dispatch:
     inputs:
       decomp_ref:
