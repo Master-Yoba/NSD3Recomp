@@ -265,6 +265,8 @@ void ScriptedMouse()
 Uint32 g_tapUntil[64];
 uint64_t g_mouseButtons;  // world holds, independent of timed menu taps and physical buttons
 int g_mouseStickX, g_mouseStickY;
+int g_qaX, g_qaY, g_qaButton, g_qaRollX, g_qaRollY;
+Uint32 g_qaUntil;
 
 int MouseButtonOf(Uint8 sdlButton)
 {
@@ -310,6 +312,15 @@ std::atomic<bool> g_ps4Data{false};
 int Clamp(int value)
 {
     return value > 32767 ? 32767 : value < -32767 ? -32767 : value;
+}
+
+// Scripted input keeps to the game's clock when a campaign test quickens it, down to the
+// couple of frames a press needs to be seen at all.
+extern "C" double d3_clock_speed(void);
+Uint32 QaMs(Uint32 ms)
+{
+    const double speed = d3_clock_speed();
+    return speed == 1 ? ms : std::max<Uint32>(40, static_cast<Uint32>(ms / speed));
 }
 
 // Scripted input, for testing without a person: D3_INPUT_SCRIPT="5:A 8.5:PLUS 12:B"
@@ -438,8 +449,8 @@ uint64_t FileButtons()
             g_hotkeys |= kFileKeys[line[1] - '1'];
             pthread_mutex_unlock(&g_lock);
         }
-        pressUntil = now + 100;
-        releaseUntil = now + 350;
+        pressUntil = now + QaMs(100);
+        releaseUntil = now + QaMs(350);
     }
     fclose(f);
     return 0;
@@ -845,6 +856,14 @@ void Sample()
     if (!d3_overlay_is_open() && !g_typing && !KeysChoosing())
     {
         s.buttons |= g_mouseButtons;
+    }
+    if (g_qaUntil && !SDL_TICKS_PASSED(SDL_GetTicks(), g_qaUntil))
+    {
+        s.leftX = Clamp(s.leftX + g_qaX);
+        s.leftY = Clamp(s.leftY + g_qaY);
+        s.rightX = Clamp(s.rightX + g_qaRollX);
+        s.rightY = Clamp(s.rightY + g_qaRollY);
+        if (g_qaButton >= 0) s.buttons |= 1ull << g_qaButton;
     }
     s.leftX = Clamp(s.leftX + g_mouseStickX);
     s.leftY = Clamp(s.leftY + g_mouseStickY);
@@ -1818,6 +1837,25 @@ void d3_mouse_buttons(uint64_t buttons)
 {
     pthread_mutex_lock(&g_lock);
     g_mouseButtons = buttons;
+    pthread_mutex_unlock(&g_lock);
+}
+
+extern "C" void d3_campaign_qa_pad(int x, int y, int button, int active)
+{
+    pthread_mutex_lock(&g_lock);
+    g_qaX = x;
+    g_qaY = y;
+    g_qaButton = button;
+    if (!active) g_qaRollX = g_qaRollY = 0;
+    g_qaUntil = active ? (SDL_GetTicks() + QaMs(120)) | 1 : 0;
+    pthread_mutex_unlock(&g_lock);
+}
+
+extern "C" void d3_campaign_qa_dodge(int x, int y)
+{
+    pthread_mutex_lock(&g_lock);
+    g_qaRollX = x;
+    g_qaRollY = y;
     pthread_mutex_unlock(&g_lock);
 }
 

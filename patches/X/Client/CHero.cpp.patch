@@ -75,3 +75,19 @@ int32 nNew = ptACDPlayer->AttributesGetInt(FastAttribKey(ATTRIBUTE_SHARED_STASH_
 @@ replace
 int32 nNew = ptACDPlayer->AttributesGetInt(FastAttribKey(ATTRIBUTE_SHARED_STASH_SLOTS)); if (nNew == 910 && nExisting > 910) { ptACDPlayer->AttributesSetInt(FastAttribKey(ATTRIBUTE_SHARED_STASH_SLOTS), nExisting); nNew = nExisting; } if (nNew < nExisting) { return FALSE; } }
 @@ end
+
+# The network thread copies this digest at any time (see ConsoleParty.cpp.patch).
+@@ patch fix
+@@ find
+    tDigest.clear_quest_history();
+@@ replace
+    Blizzard::Lock::ScopedMutex tDigestLock(Console::Online::HeroDigestMutex()); tDigest.clear_quest_history();
+@@ end
+
+@@ patch fix
+@@ find
+#include "Console/Online.h"
+@@ replace
+#include "Console/Online.h" /* its lock is in ConsoleParty.cpp.patch */
+namespace Console { namespace Online { Blizzard::Lock::RMutex & HeroDigestMutex(); } }
+@@ end

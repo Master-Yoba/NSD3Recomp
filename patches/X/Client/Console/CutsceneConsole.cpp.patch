@@ -1,0 +1,22 @@
+# Patches to the decomp's src/X/Client/Console/CutsceneConsole.cpp (docs/PATCHES.md).
+
+# When a film's pictures end before its sound, the decode thread waits for the sound buffer to
+# drain. With no sound device (or muted) the buffer drains by the clock, which the main thread
+# moves on, and the main thread may by then be waiting for one more picture: neither ever gets
+# there, and the game hangs. With nobody to hear the rest, the film is over with its pictures.
+@@ patch port
+@@ find
+void sDupeLastFrame()
+{
+@@ replace
+namespace SoundManager { BOOL GetGlobalMute(); BOOL IsInitialized(); }
+void sDupeLastFrame()
+{
+@@ end
+
+@@ patch port
+@@ find
+            if (CutsceneConsole::s_ptCutscene->bAudioFinished && bVideoFinished)
+@@ replace
+            if (bVideoFinished && (CutsceneConsole::s_ptCutscene->bAudioFinished || SoundManager::GetGlobalMute() || !SoundManager::IsInitialized()))
+@@ end

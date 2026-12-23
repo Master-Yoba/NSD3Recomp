@@ -116,3 +116,22 @@
 
             if (fFirstPendingOnStack)
 @@ end
+
+# Models stay loaded until memory runs short, however many vertex and index buffers they hold. After
+# about an hour of new areas those lists were full (65,536 at most), which crashed the game (GfxVB.cpp.patch).
+# Loading a model now first drops what was used longest ago, the way the game does when memory runs short.
+@@ patch fix
+@@ find
+    int32 nIterationCount = 1000;
+    BOOL fShouldPurge = CacheManagerShouldPurge(dwEstNewElementSize, fWillCreateInstance);
+@@ replace
+    if (GetGroup() == APPEARANCE_SNO && D3GfxBuffersCrowded(48000)) { if (fNeedsUnlock) UnlockMapChange(); for (int32 i = 0; i < 512 && D3GfxBuffersCrowded(46000) && CacheManagerPurge(TRUE); i++) {} if (fNeedsUnlock) LockMapChange(); } int32 nIterationCount = 1000;
+    BOOL fShouldPurge = CacheManagerShouldPurge(dwEstNewElementSize, fWillCreateInstance);
+@@ end
+
+@@ patch fix
+@@ find
+BOOL GroupDefinition::AutoPurgeIfNeeded(
+@@ replace
+BOOL D3GfxBuffersCrowded(uint32 uMost); BOOL GroupDefinition::AutoPurgeIfNeeded(
+@@ end
