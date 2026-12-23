@@ -506,6 +506,8 @@ static const char * const kD3ModGameplayRows[][3] = {
      "How long a Nephalem Rift stays open after Orek closes it. Applies from the next game."},
     {"Free Kanai's Cube recipes", "item qol FreeCube",
      "Cube recipes keep their materials and gold."},
+    {"Bounty caches at the Altar of Rites", "on altar_bounty_cache",
+     "The seal that costs a Challenge Rift Cache takes a Horadric Cache if you have no Challenge Rift Cache."},
     {"Gem upgrades always succeed", "item qol GemUpgrade",
      "Legendary gem upgrades at Urshi never fail."},
     {"Gem upgrades go to rank 150", "item qol GemMax",
