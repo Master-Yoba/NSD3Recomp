@@ -352,6 +352,14 @@ static const char * const kD3ModStatusRows[][3] = {
 static const char * const kD3ModExperimentalRows[][3] = {
     {"Classless hero", "on classless",
      "Experimental. Use every class's skills: in Skills, page past the last category. They cost your own resource."},
+    {"AI heroes", "set ai_heroes 0=Off|1=1|2=2|3=3",
+     "Experimental. Heroes of any class that play beside you by themselves, like followers. Each joins a few seconds into a game; the first time you make or choose its hero. They keep their own gear and level."},
+    {"Play as", "set ai_hero_control 0=Your hero|1=AI hero 1|2=AI hero 2|3=AI hero 3",
+     "Moves your controller to an AI hero, to change its gear and skills in the usual menus. Yours plays by itself meanwhile."},
+    {"AI heroes' loot", "set ai_hero_loot 0=Leave|1=Keep legendaries|2=Filter only",
+     "AI heroes pick up the gear that drops for them and salvage what the Loot Filter doesn't keep; you get the materials. Keep legendaries always keeps those too. Filter only keeps just the filter's, and ancients."},
+    {"Choose AI heroes each time", "on ai_hero_choose",
+     "Asks which hero each AI hero should be when it joins, instead of the one it played last."},
 };
 
 // Mods: Scripts (issue 73, src/mods/scripts.cpp): players' own Lua scripts in <save>/scripts.

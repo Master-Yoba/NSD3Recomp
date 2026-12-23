@@ -217,3 +217,12 @@ BOOL CPlayerCanUsePowerOnTarget(
         }
     }
 @@ end
+
+# AI heroes (setting ai_heroes, src/mods/ai_heroes.cpp): the A button also opens, talks and goes
+# through portals. A hero the port plays never does that.
+@@ patch mod
+@@ find
+    BOOL bCheckForHostiles = tInput.tBufControllerData.eInputButton == 0;
+@@ replace
+    bool D3ModAiHeroMayUse(int32); BOOL bCheckForHostiles = tInput.tBufControllerData.eInputButton == 0 && D3ModAiHeroMayUse(tInput.tBufControllerData.nControllerIndex);
+@@ end

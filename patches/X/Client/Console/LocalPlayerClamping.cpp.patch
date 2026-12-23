@@ -1,0 +1,39 @@
+# Patches to the decomp's src/X/Client/Console/LocalPlayerClamping.cpp (docs/PATCHES.md).
+
+# AI heroes (setting ai_heroes, src/mods/ai_heroes.cpp): on one screen, a player who has put the
+# controller down no longer holds the camera and is brought along instead. A hero the port plays
+# always counts as that, and the one the person plays never does.
+@@ patch mod
+@@ find
+#include <float.h>
+@@ replace
+#include <float.h>
+bool D3ModAiHeroPlayed(int32 nController);
+int D3ModAiHeroActivity(int32 nController);
+@@ end
+
+@@ patch mod
+@@ find
+    if (tPlayerState.m_eActivity == PA_ACTIVE)
+    {
+        m_nNumberOfActivePlayers++;
+@@ replace
+    if (tPlayerState.m_eActivity != PA_NOT_CONNECTED && ptACDPlayer && ptACDPlayer->IsAlive())
+    {
+        const int nActivity = D3ModAiHeroActivity(nControllerIndex);
+        if (nActivity)
+            tPlayerState.m_eActivity = nActivity == 1 ? PA_ACTIVE : PA_INACTIVE;
+    }
+    if (tPlayerState.m_eActivity == PA_ACTIVE)
+    {
+        m_nNumberOfActivePlayers++;
+@@ end
+
+@@ patch mod
+@@ find
+    if (eReason == AR_MOVEMENT && IsBeingDragged(nControllerIndex))
+@@ replace
+    if (D3ModAiHeroPlayed(nControllerIndex))
+        return;
+    if (eReason == AR_MOVEMENT && IsBeingDragged(nControllerIndex))
+@@ end

@@ -30,6 +30,7 @@ pages set the same things.
 | amiibo rewards (Legendary Portal Device; with PS4 data, set up with your Switch copy too) | amiibo | [Gameplay](mods/GAMEPLAY.md) |
 | Nephalem Glory without picking up its globes | Nephalem Glory always on | [Gameplay](mods/GAMEPLAY.md) |
 | The Templar, Scoundrel and Enchantress out together | All followers at once | [Gameplay](mods/GAMEPLAY.md) |
+| A follower of any class, with its own gear and skills | AI heroes | [Experimental](mods/EXPERIMENTAL.md) |
 | God mode, one-hit kills, no resource cost, faster levels, no experience | Hero takes no damage / One-hit kills / Unlimited resource / Experience | [Gameplay](mods/GAMEPLAY.md) |
 | Critical Hit Chance and Damage past the game's caps | No critical hit caps | [Gameplay](mods/GAMEPLAY.md) |
 | The Altar of Rites without Challenge Rifts | Bounty caches at the Altar of Rites | [Gameplay](mods/GAMEPLAY.md) |
@@ -40,7 +41,7 @@ pages set the same things.
 | Change controller buttons or keys | Controls / Keyboard and Mouse | [Controls](mods/CONTROLS.md), [Keyboard and Mouse](mods/KEYBOARD-AND-MOUSE.md) |
 | Lifetime statistics: kills by monster, deaths, gold, rifts, damage, skills | the F10 menu's Statistics page | [Statistics](mods/STATISTICS.md) |
 
-Not there yet: a bigger backpack (#103) and more than one follower at a time (#107).
+Not there yet: a bigger backpack (#103).
 
 - [Showcase](#showcase)
 - [The mods](#the-mods): one page for each page of the Mods menu
@@ -98,7 +99,7 @@ Every row explains itself in the box below the list while it is chosen (issue #5
 | [User Interface](mods/USER-INTERFACE.md) | Buff countdown, status, item labels, map overlay, menu wrap and the other HUD and menu rows |
 | [Auto-cast Skills](mods/AUTO-CAST-SKILLS.md) | Skills that cast by themselves |
 | [Loot Filter](mods/LOOT-FILTER.md) | Pick up or salvage by rarity, the wishlist, auto pickup, Auto salvage and `salvage.txt` filters |
-| [Experimental](mods/EXPERIMENTAL.md) | Unfinished mods, such as the classless hero |
+| [Experimental](mods/EXPERIMENTAL.md) | Unfinished mods, such as the classless hero and AI heroes |
 | [Scripts](mods/SCRIPTS.md) (beta) | Your own mods as Lua scripts, loaded while the game runs, with examples |
 | [Statistics](mods/STATISTICS.md) (F10 menu only) | Lifetime counts for each hero: kills, deaths, gold, rifts, damage, skills |
 | [Options > Video and Multiplayer](mods/VIDEO-AND-MULTIPLAYER.md) | The PC's display settings, upscaling and anti-aliasing, button prompts, text size, LAN play (the game's own Options pages) |
