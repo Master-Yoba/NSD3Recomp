@@ -922,7 +922,8 @@ bool D3ModAiHeroGathers(int nHero)
 // Each server update (D3ModCheatsUpdate): a hero the port plays that is in another world than the
 // person's for two seconds is brought there. A Town Portal takes every local hero along by starting
 // the same recall on each, and skips one that already has; a skill used at that moment stops the
-// hero's own recall, and it stayed behind.
+// hero's own recall, and it stayed behind. So is one that has been too far away for three seconds,
+// such as behind a wall or a gap the person's hero jumped over.
 void D3ModAiHeroesServerUpdate()
 {
     static uint32 s_dwApart[kSlots];
@@ -945,7 +946,14 @@ void D3ModAiHeroesServerUpdate()
         if (pt == ptLead || c < 0 || c >= kSlots || !PlayersAreLocalToEachOther(*pt, *ptLead) || (c != 0 && !(g_nGather >> c & 1)))
             continue;
         ActorCommonData * ptHero = ACDTryToGet(pt->idPlayerACD);
-        if (!ptHero || !ptHero->IsAlive() || ptHero->IsLoading() || ptHero->GetPlace().idSWorld == ptTo->GetPlace().idSWorld)
+        bool bSameWorld = false, bFar = false;
+        if (ptHero)
+        {
+            const WorldPlace tIs = ptHero->GetPlace(), tLead = ptTo->GetPlace();
+            bSameWorld = tIs.idSWorld == tLead.idSWorld;
+            bFar = bSameWorld && hypotf(tIs.wp.x - tLead.wp.x, tIs.wp.y - tLead.wp.y) > 50;
+        }
+        if (!ptHero || !ptHero->IsAlive() || ptHero->IsLoading() || (bSameWorld && !bFar))
         {
             s_dwApart[c] = 0;
         }
@@ -953,11 +961,11 @@ void D3ModAiHeroesServerUpdate()
         {
             s_dwApart[c] = dwNow;
         }
-        else if (dwNow - s_dwApart[c] >= 120)
+        else if (dwNow - s_dwApart[c] >= (bFar ? 180u : 120u))
         {
             s_dwApart[c] = 0;
             const BOOL bDone = ACDWarpToACD(*ptHero, *ptTo, WARP_COMPANION, 5.0f);
-            fprintf(stderr, "ai heroes: player %d was in another world: %s\n", c + 1, bDone ? "brought along" : "can't be brought along");
+            fprintf(stderr, "ai heroes: player %d was %s: %s\n", c + 1, bFar ? "too far away" : "in another world", bDone ? "brought along" : "can't be brought along");
         }
     }
 }

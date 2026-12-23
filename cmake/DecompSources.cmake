@@ -1704,7 +1704,8 @@ d3_patch_source("${_ui}/UIConsoleStartupFlow.cpp"
 # AnySlot: armour and jewellery in any armour or jewellery slot (not the hands).
 # NoUniqueEquip: wear more than one of a unique-equipped legendary, such as two of a ring.
 # AutoPickup: walking over legendary and set items picks them up, like gold; AutoPickupAll: any
-# item. Items the hero drops are marked so they stay on the ground.
+# item. Items the hero drops are marked so they stay on the ground, and while there are AI heroes
+# (issue 552) all of them are, so that those know what somebody dropped.
 # Kind: port.
 d3_patch_source("X/Common/ActorInventory.cpp"
     --replace "    if (!ItemIsAllowedInSlot(tInvLoc.eSlot, pItemTypeDef))"
@@ -1716,7 +1717,7 @@ d3_patch_source("X/Common/ActorInventory.cpp"
     --replace "                (gbidLinkedPowerOutter != GBID_NONE || gbidLinkedPowerInner != GBID_NONE))"
               "                !${_qol_NoUniqueEquip} && (gbidLinkedPowerOutter != GBID_NONE || gbidLinkedPowerInner != GBID_NONE))"
     --replace "        if (ItemIsAutoPickup(tACDItem))"
-              "        if (ItemIsAutoPickup(tACDItem) || ${_qol_AutoPickupAll} || (${_qol_AutoPickup} && (ItemIsLegendary(tACDItem.hGB.gbid) || ItemIsSetItem(tACDItem.hGB.gbid))) || [&]() { bool D3ModLootAutoPickup(const ActorCommonData &, const ActorCommonData &)$<SEMICOLON> return D3ModLootAutoPickup(tACDWantingToDrop, tACDItem)$<SEMICOLON> }())")
+              "        if (ItemIsAutoPickup(tACDItem) || ${_qol_AutoPickupAll} || (${_qol_AutoPickup} && (ItemIsLegendary(tACDItem.hGB.gbid) || ItemIsSetItem(tACDItem.hGB.gbid))) || [&]() { bool D3ModLootAutoPickup(const ActorCommonData &, const ActorCommonData &)$<SEMICOLON> return D3ModLootAutoPickup(tACDWantingToDrop, tACDItem)$<SEMICOLON> }() || []() { bool D3ModAiHeroesDropMark()$<SEMICOLON> return D3ModAiHeroesDropMark()$<SEMICOLON> }())")
 # Kind: port.
 d3_patch_source("${_ui}/UIConsoleInventoryFilters.cpp"
     --replace "    if (!ACDInventoryItemAllowedInThisSlotType(ptACDItem->hGB.gbid, eSlot)) return FALSE$<SEMICOLON>"

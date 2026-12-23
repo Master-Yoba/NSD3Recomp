@@ -964,6 +964,13 @@ void sToast(const std::string & text)
     if (d3_overlay_toast) d3_overlay_toast(text.c_str(), 4.0f);
 }
 
+// Whether a hero dropped the item: the game's mark, set by D3ModAiHeroesDropMark, or it has been in
+// a bag (a mark that wearing it wipes).
+bool sWasDropped(const ActorCommonData & tItem)
+{
+    return tItem.AttributesGetInt(ATTRIBUTE_NO_AUTO_PICKUP) || tItem.AttributesGetInt(ATTRIBUTE_PICKED_UP_TIME);
+}
+
 void sGatherItem(int nHero, ActorCommonData & tHero, Player & tPerson, ActorCommonData & tItem, int nMode, uint32 dwNow, Lying & tLying)
 {
     const unsigned q = sQualityOf(tItem);
@@ -1049,7 +1056,7 @@ void sGather()
         {
             ActorCommonData * ptItem = ACDTryToGet(id);
             if (!ptItem || !ptItem->IsItem() || !ptItem->IsInWorld() || !ItemIsEquippable(*ptItem) || ptItem->GetAssignedHeroID() != pt->uHeroId ||
-                ptItem->AttributesGetInt(ATTRIBUTE_PICKED_UP_TIME) || (ptItem->dwFlags & (1 << ACD_IS_BEING_PICKED_UP)))
+                sWasDropped(*ptItem) || (ptItem->dwFlags & (1 << ACD_IS_BEING_PICKED_UP)))
             {
                 continue;
             }
@@ -1078,13 +1085,33 @@ bool D3ModAiHeroLeaves(const ActorCommonData & tPicker, const ActorCommonData & 
     {
         return true;
     }
-    if (d3_mod_int("ai_hero_loot", 0) <= 0 || !ItemIsEquippable(tItem) || tItem.AttributesGetInt(ATTRIBUTE_PICKED_UP_TIME) ||
+    if (d3_mod_int("ai_hero_loot", 0) <= 0 || !ItemIsEquippable(tItem) || sWasDropped(tItem) ||
         !D3ModAiHeroGathers(D3ModAiHeroOfId(tItem.GetAssignedHeroID())))
     {
         return false;
     }
     const auto it = gLying.find((int)tItem.id);
     return it == gLying.end() || !it->second.bNoRoom;
+}
+
+// Whether everything a hero drops is marked as dropped (X/Common/ActorInventory.cpp, patched).
+bool D3ModAiHeroesDropMark()
+{
+    return d3_mod_int("ai_heroes", 0) > 0;
+}
+
+// Whether an item goes to the hero who picks it up and not to the one it is reserved for
+// (sGetPickeeForItem, patched): something handed over to or by an AI hero, or what one left lying
+// because its bag was full.
+bool D3ModAiHeroHandOver(const ActorCommonData & tItem, const Player * ptOwner, const Player * ptOperator)
+{
+    if (!ptOwner || !ptOperator || !PlayersAreLocalToEachOther(*ptOwner, *ptOperator) ||
+        !(D3ModAiHeroOf(ptOwner) || D3ModAiHeroOf(ptOperator)))
+    {
+        return false;
+    }
+    const auto it = gLying.find((int)tItem.id);
+    return sWasDropped(tItem) || (it != gLying.end() && it->second.bNoRoom);
 }
 
 // Each server update (D3ModCheatsUpdate).

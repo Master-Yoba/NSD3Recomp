@@ -60,7 +60,9 @@ How settings are saved, restarts and `mods.txt`: [How mods work](SETTINGS.md).
 
     To say what to keep for one hero, give a block in `salvage.txt` a `hero` line, such as
     `hero = wizard` or `hero = ai 1`. A message shows when an AI hero keeps something good, and when
-    its bag is full; what it would have kept then stays on the ground. Use **Play as** to look
+    its bag is full; what it would have kept then stays on the ground, where your hero can take it.
+    With the setting off, an item of theirs that you pick up goes in their bag, as in any local
+    co-op game. Use **Play as** to look
     through its bag and put things on.
   - **Good to know**: this is co-op to the game, so monsters get co-op health and the Templar,
     Scoundrel and Enchantress stay home. AI heroes save in profiles of their own, apart from your
