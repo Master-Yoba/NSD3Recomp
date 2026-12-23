@@ -68,6 +68,7 @@ namespace Console { namespace UIOnlineActions {
 BOOL CanLocalPlayerJoin();
 BOOL IsLocalJoinInProgress();
 void LocalPlayerJoin(int32 nControllerIndex, BOOL bForceChooseHero);
+void SetGameParamsForHero(const D3::Account::SavedDefinition & tAccount, const D3::Hero::SavedDefinition & tHero, Online::GameParams & tParams);
 } }  // X/Client/UserInterface/Console/OnlineActions.cpp
 namespace Console { namespace Screens {
 BOOL IsScreenSetOpen();
@@ -327,8 +328,31 @@ bool Leg(const Player & tPlayer, WorldPlace tPlace, float & dx, float & dy)
     return false;
 }
 
+// The latest skill of the kind of <snoLike> that a hero of <nLevel> has and doesn't use, or SNO_NONE.
+SNO LearnedLike(const Player & tPlayer, SNO snoKit, SNO snoLike, int nLevel)
+{
+    const ActiveSkillEntry * ptLike = SkillKitGetMatchingActiveSkillEntry(snoKit, snoLike);
+    if (!ptLike)
+        return SNO_NONE;
+    ScopedSkillKitDefinitionLockR pdefKit(snoKit);
+    const int nCount = pdefKit->serActiveSkillEntries.dwSize / sizeof(ActiveSkillEntry);
+    const ActiveSkillEntry * ptBest = NULL;
+    for (int i = 0; i < nCount; ++i)
+    {
+        const ActiveSkillEntry & t = pdefKit->arActiveSkillEntries[i];
+        if (t.eCategoryNew != ptLike->eCategoryNew || t.nMasteryReq > nLevel || (ptBest && t.nMasteryReq <= ptBest->nMasteryReq))
+            continue;
+        bool bUsed = false;
+        for (int nSlot = 0; nSlot < 6; ++nSlot)
+            bUsed = bUsed || tPlayer.tHeroStateData.tSavedData.tActiveSkills[nSlot].snoSkill == t.snoPower;
+        if (!bUsed)
+            ptBest = &t;
+    }
+    return ptBest ? ptBest->snoPower : SNO_NONE;
+}
+
 // Puts a starter skill in an empty slot, one at a time, with the request the Skills menu sends.
-// Never over a skill the person chose.
+// A hero too young for that one gets the latest of its kind. Never over a skill the person chose.
 void FillSkills(Player & tPlayer, const ActorCommonData & tHero)
 {
     static const char * const kStart[7][6] = {
@@ -348,16 +372,18 @@ void FillSkills(Player & tPlayer, const ActorCommonData & tHero)
     {
         if (tPlayer.tHeroStateData.tSavedData.tActiveSkills[i].snoSkill != SNO_NONE)
             continue;
-        const SNO snoPower = SNOFileLookupGUID(POWER_SNO, kStart[nClass][i]);
+        SNO snoPower = SNOFileLookupGUID(POWER_SNO, kStart[nClass][i]);
         const ActiveSkillEntry * ptEntry = snoPower == SNO_NONE ? NULL : SkillKitGetMatchingActiveSkillEntry(tHero.GetSkillKit(), snoPower);
-        if (!ptEntry || ptEntry->nMasteryReq > nLevel)
+        if (ptEntry && ptEntry->nMasteryReq > nLevel)
+            snoPower = LearnedLike(tPlayer, tHero.GetSkillKit(), snoPower, nLevel);
+        if (!ptEntry || snoPower == SNO_NONE)
             continue;
         AssignSkillMessage tMessage;
         memset(&tMessage, 0, sizeof tMessage);
         tMessage.snoPower = snoPower;
         tMessage.nRuneType = -1;
         tMessage.nSlot = i;
-        fprintf(stderr, "ai heroes: player %d learns %s\n", tPlayer.nControllerIndex + 1, kStart[nClass][i]);
+        fprintf(stderr, "ai heroes: player %d learns %s\n", tPlayer.nControllerIndex + 1, SNOToString(POWER_SNO, snoPower).str());
         MessageSendToServer(CMSG_TRY_ASSIGN_SKILL_TO_SLOT, &tMessage, sizeof tMessage, &tPlayer);
         return;
     }
@@ -687,6 +713,15 @@ void JoinAndLeave(int nWanted, int64_t nNow)
     else if (!s_nInGameSince)
         s_nInGameSince = nNow;
 
+    // One at a time: a join that starts before the last player's setup is done leaves that player
+    // without the "setup done" mark, and the game never saves a hero that lacks it.
+    bool bSettling = false;
+    for (int c = 1; c < kSlots; ++c)
+    {
+        const Player * pt = PlayerGetByControllerIndex(c);
+        bSettling = bSettling || (g_slots[c].bMine && nNow - g_slots[c].nAsked < 30000 && (pt || InParty(c)) && !(pt && pt->bDidFirstTimeSetup));
+    }
+
     for (int nHero = 1; nHero < kSlots; ++nHero)
     {
         const int c = ControllerOf(nHero);
@@ -701,7 +736,7 @@ void JoinAndLeave(int nWanted, int64_t nNow)
         }
         if (bBusy || bLoading)
             continue;
-        if (bWant && !bIn && !t.bMine && !t.bRefused && !d3_input_has_controller(c) && bInGame && nNow - s_nInGameSince > 3000 &&
+        if (bWant && !bIn && !t.bMine && !t.bRefused && !bSettling && !d3_input_has_controller(c) && bInGame && nNow - s_nInGameSince > 3000 &&
             AllLocal() && !GameTypeIsPvP() && !GameIsWeeklyChallenge() && Console::UIOnlineActions::CanLocalPlayerJoin())
         {
             fprintf(stderr, "ai heroes: AI hero %d joins as player %d\n", nHero, c + 1);
@@ -850,6 +885,25 @@ int D3ModAiHeroActivity(int32 nController)
     if (!g_nPlayed)
         return 0;
     return D3ModAiHeroPlayed(nController) ? 2 : 1;
+}
+
+// Whether the hero an AI hero's profile played last can't be in this game, so that another has to be
+// chosen (X/Client/UserInterface/Console/OnlineActions.cpp's patch, as it joins). The hero list goes
+// by the same: seasonal or not, hardcore, solo, dead.
+bool D3ModAiHeroMustChoose(int32 nController)
+{
+    if (nController <= 0 || nController >= kSlots || !g_slots[nController].bMine || GameIsStartUp() ||
+        !Console::GamerProfile::IsHeroLoaded(nController))
+        return false;
+    const D3::Hero::SavedDefinition & tHero = Console::GamerProfile::GetHero(nController);
+    Console::Online::GameParams tGame, tNeeds;
+    Console::Online::PartyGetGameParams(tGame);
+    Console::UIOnlineActions::SetGameParamsForHero(Console::GamerProfile::GetAccount(nController), tHero, tNeeds);
+    const bool bMust = (tHero.digest().player_flags() & (1 << PLAYERFLAG_DECEASED)) != 0 || !tNeeds.m_bIsHardcore != !tGame.m_bIsHardcore ||
+                       !tNeeds.m_bIsSeasonal != !tGame.m_bIsSeasonal || !tNeeds.unk_14 != !tGame.unk_14;
+    if (bMust)
+        fprintf(stderr, "ai heroes: player %d's last hero can't join this game, choose another\n", nController + 1);
+    return bMust;
 }
 
 // The A button is also "use" (X/Client/CPlayerInput.cpp's patch): an AI hero attacking beside a
