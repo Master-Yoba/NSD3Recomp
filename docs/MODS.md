@@ -32,6 +32,7 @@ pages set the same things.
 | The Templar, Scoundrel and Enchantress out together | All followers at once | [Gameplay](mods/GAMEPLAY.md) |
 | A follower of any class, with its own gear and skills | AI heroes | [Experimental](mods/EXPERIMENTAL.md) |
 | God mode, one-hit kills, no resource cost, faster levels, no experience | Hero takes no damage / One-hit kills / Unlimited resource / Experience | [Gameplay](mods/GAMEPLAY.md) |
+| Crafted items that are always level 70, and can be ancient | Crafted items at level 70 / Ancient items | [Gameplay](mods/GAMEPLAY.md) |
 | Critical Hit Chance and Damage past the game's caps | No critical hit caps | [Gameplay](mods/GAMEPLAY.md) |
 | The Altar of Rites without Challenge Rifts | Bounty caches at the Altar of Rites | [Gameplay](mods/GAMEPLAY.md) |
 | Run faster, see further | Run speed / Camera distance | [Gameplay](mods/GAMEPLAY.md) |
