@@ -681,7 +681,7 @@ static const char * const kD3ModWorldRows[][3] = {
      "Sanctified legendaries, with an extra angelic power, become available."},
     // These two come with every theme in 2.7.7, so they have settings of their own (issue 535).
     {"Altar of Rites (28)", "set altar_of_rites -1=with any theme|1=on|0=off",
-     "The powers of the altar's seals. The game gives them with any theme or the Anniversary event. Off keeps your broken seals for later."},
+     "Its powers change at once; the altar itself appears or goes in your next game. Off keeps your broken seals for later."},
     {"Visions of Enmity (29)", "set visions_of_enmity -1=with any theme|1=on|0=off",
      "Portals to the Visions of Enmity. The game gives them with any theme or the Anniversary event."},
 };
