@@ -106,6 +106,8 @@ bool D3ModGameSettingsQuests(const UIID & id);
 bool D3ModGameSettingsArrow(const IVector2D & ptPixels);
 bool D3ModGameSettingsWheel(int nStep);
 extern UIID UIWND_CONSOLE_GAME_SETTINGS;  // UIIDs.cpp
+extern UIID UIDLG_SKILL_PAGE;  // X/Client/UserInterface/UIGlobals.cpp
+namespace UISkills { void DisplayToggle(const UIID &); }  // X/Client/UserInterface/Interface/UISkills.cpp
 UIID D3ModTopModalDialog();  // ConsoleScreenManager.cpp's patch
 namespace UIConversation {  // X/Client/UserInterface/Interface/UIConversations.cpp
 BOOL CanCancel(); BOOL IsCancelButtonOnCooldown(); void ConsoleAdvance(const UIID & id, const int32 nControllerIndex); }
@@ -441,6 +443,22 @@ bool ButtonIsOver(UIButton & tButton, UIButton & tOther)
     return fArea < fOther;
 }
 
+// UIButton keeps its click function protected; the console UI runs it only for a
+// controller press.
+struct ButtonClick : UIButton {
+    static void (UIButton::*Function())(UIAttributeType, const BOOL) { return &ButtonClick::sRunOnClickFunction; }
+    static UIWindowFunctionsPtr * UIWindow::* Functions() { return &ButtonClick::m_pFunctionsPtr; }
+};
+
+// A button left over from the PC game that opens its skill window: an invisible one is just right of
+// the health globe (game_button_hirelingSkillsUp). The console's UI has no such window, and the game
+// stops with an error when it looks for it (#578). A click there is one on the world.
+bool OpensMissingWindow(UIButton & tButton)
+{
+    const UIWindowFunctionsPtr * ptFunctions = tButton.*ButtonClick::Functions();
+    return ptFunctions != NULL && ptFunctions->pfnOnClick == &UISkills::DisplayToggle && !UI_TestID(UIDLG_SKILL_PAGE);
+}
+
 UIButton * ButtonAt(const IVector2D & point)
 {
     UIButton * ptBest = NULL;
@@ -456,20 +474,14 @@ UIButton * ButtonAt(const IVector2D & point)
             continue;
         }
         UIButton & tButton = static_cast<UIButton &>(*pControl);
-        if (tButton.IsInside(point) && (ptBest == NULL || ButtonIsOver(tButton, *ptBest)) && !OutsideDialog(tButton, idDialog))
+        if (tButton.IsInside(point) && (ptBest == NULL || ButtonIsOver(tButton, *ptBest)) && !OutsideDialog(tButton, idDialog) &&
+            !OpensMissingWindow(tButton))
         {
             ptBest = &tButton;
         }
     }
     return ptBest;
 }
-
-// UIButton keeps its click function protected; the console UI runs it only for a
-// controller press.
-struct ButtonClick : UIButton {
-    static void (UIButton::*Function())(UIAttributeType, const BOOL) { return &ButtonClick::sRunOnClickFunction; }
-    static UIWindowFunctionsPtr * UIWindow::* Functions() { return &ButtonClick::m_pFunctionsPtr; }
-};
 
 bool HasClickFunction(UIButton & tButton)
 {
