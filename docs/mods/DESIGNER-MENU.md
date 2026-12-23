@@ -31,6 +31,12 @@ The page headings are still the designer menu's own ("Game specific console comm
   `D3_SAVE_DIR`, write commands to that folder's `cheats/commands.txt` instead
   (`level 70`, `paragon 100`, `gold 1000000`, `item Unique_Helm_002_p1`, `cube`, `rifts 70`,
   `cache 3 5` for five act III caches, `spawn X1_LR_Boss_MorluSpellcaster_Ice boss`).
+  The file is one command per line; the game runs it within a second or so once a hero is in
+  a game, then deletes it. This works with the cheats setting off too.
+  **`cheats/items.json` is only a list**: every item's game name (`"name"`, what `item` takes),
+  in-game name, and whether it drops. The game writes it again each time you play and never
+  reads it, so editing it doesn't change what drops; give yourself the item instead, such as
+  `item ChallengeRiftRewardBag` for a Challenge Rift Cache.
   For testing files made in the Asset Studio there are also `effect <EffectGroup name>
   [every <seconds>]` (plays an effect group on the hero, `effect stop` ends the repeat),
   `skill <Power name> [<slot 0-5> [<rune A-E>]]` (puts a skill on the hero's skill bar, as a
