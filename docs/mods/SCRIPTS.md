@@ -100,7 +100,7 @@ end
 | `d3.set_resource(hero, value [, 2])` | Sets it, between 0 and the most |
 | `d3.gold(hero)` / `d3.add_gold(hero, n)` | Gold; `n` below 0 takes gold away (never below none) |
 | `d3.add_xp(hero, n)` | Grants experience, through the game's own level-up |
-| `d3.give_item(hero, name [, count])` | Gives up to 50 of an item by its game name; returns how many. `<save>/cheats/items.json` lists every name |
+| `d3.give_item(hero, name [, count])` | Gives up to 50 of an item by its game name; returns how many. `<save>/cheats/items.json` lists every name (a list only: editing it changes nothing) |
 | `d3.get(a, "Attribute")` / `d3.set(a, "Attribute", value)` | Any of the game's attributes by name, such as `"Gold_Find"`, `"Movement_Scalar"` or `"Resource_Cur#Fury"` (a name, `#`, then its parameter; the resources are `Mana`, `Arcanum`, `Fury`, `Spirit`, `Hatred`, `Discipline`, `Essence`, and `Faith` for a Crusader's Wrath). Attributes the game works out from others (the `_Total` ones) are recalculated by it, so set the parts |
 | `d3.monsters_near(a, radius)` | A list of the living monsters within `radius` feet (at most 300) |
 | `d3.command(line)` | Runs a line of `cheats/commands.txt` for player one (`"level 70"`, `"spawn ..."`, `"goto elite"`; the list is at the top of `src/mods/cheats.cpp` and on the [Designer Menu](DESIGNER-MENU.md) page) |
