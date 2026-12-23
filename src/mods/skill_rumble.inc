@@ -8,15 +8,15 @@
 //     (D3ModSkillRumbleHit, from the hit effects the server sends, so it works online too).
 // Pets' hits arrive under their owner's name, so hits only count shortly after a skill was used
 // or while one is channelled.
-// Rumbling non-stop tires: light skills used over and over fade to about a third, heavy ones
-// hardly fade, and a pause brings the strength back.
+// Rumbling again and again tires: light skills used over and over fade to about half, heavy
+// ones hardly fade. After a second without a pulse the strength comes back.
 // The game's own rumble is left as it is; the stronger of the two plays. The setting vibration
 // (light, normal, strong, off) scales both.
 #include <stdio.h>
 
 namespace {
 
-enum { kD3RumbleHitWindow = 1500, kD3RumbleBurst = 120 };  // milliseconds
+enum { kD3RumbleHitWindow = 1500, kD3RumbleBurst = 120, kD3RumbleRest = 1000 };  // milliseconds
 
 struct D3SkillRumble
 {
@@ -129,7 +129,11 @@ static float sD3ModSkillRumble(int32 nController, float flGame)
     const uint32 msStep = msNow - t.msUpdate;
     t.msUpdate = msNow;
     const float flStep = (msStep < 100 ? (float)msStep : 100.0f) / 1000.0f;
-    t.flTired += t.bPulse ? flStep / 1.5f : -flStep / 1.5f;
+    // Between the swings of an ordinary attack it neither tires nor recovers.
+    if (t.bPulse)
+        t.flTired += flStep / 1.5f;
+    else if (msNow - t.msPulse > kD3RumbleRest)
+        t.flTired -= flStep / 1.5f;
     t.flTired = t.flTired < 0.0f ? 0.0f : t.flTired > 1.0f ? 1.0f : t.flTired;
     // Steps of a twentieth, so a fading pulse doesn't send the controller a new value every frame.
     flLevel = (float)(int32)(flLevel * 20.0f + 0.5f) / 20.0f;

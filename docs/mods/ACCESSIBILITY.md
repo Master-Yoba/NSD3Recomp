@@ -41,7 +41,7 @@ Options brought over from Diablo IV's accessibility settings:
   skills rumble. With this on, every skill on the skill bar gives a short pulse when used and
   another when it hits (issue #530). Longer cooldowns and higher costs feel stronger, and so do
   critical hits and hitting several enemies at once. Light skills used over and over fade to
-  about a third until you pause. The game's own rumble stays, and Vibration sets the strength of
+  about half until you pause for a second or two. The game's own rumble stays, and Vibration sets the strength of
   both (Off turns both off). Damage over time isn't felt, and pets' hits only while you are
   using skills yourself. `src/mods/skill_rumble.inc`. It changes at once.
 - **Sticky target lock** (setting `sticky_target_lock`): the Target lock button (on L in the
