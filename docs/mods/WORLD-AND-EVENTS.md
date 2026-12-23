@@ -107,6 +107,8 @@ How settings are saved, restarts and `mods.txt`: [How mods work](SETTINGS.md).
   has it with no theme or event at all, and *off* (`0`) keeps it off whatever else is on. They
   change at once, also in a game. With the Altar off, the seals a hero has broken stay broken
   but give no powers until it is on again.
+  That includes the bonuses the game itself gives for broken seals even with no event on, such
+  as items without a level requirement, so a hero below an item's level can't use it then.
 
   **Stacking themes** (issue 99). The value may hold several themes at once: buff names,
   season numbers and `Season` mix in one list, e.g. `22,SoulShards,DoubleGoblins` or

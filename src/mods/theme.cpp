@@ -51,6 +51,7 @@
 #include <sys/stat.h>
 #include <time.h>
 
+#include <atomic>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -370,6 +371,7 @@ void sStripTheme(Player & tPlayer, ActorCommonData & tACD)
 // main menu's both store, so both hold the lock.
 std::mutex sgtStoreLock;
 std::string sgsStored = "\x01";
+std::atomic<bool> sgbAltarOff(false);  // the Altar of Rites is turned off, for D3ModAltarNodes
 
 // What the settings ask for now.
 std::string sWanted()
@@ -388,6 +390,7 @@ BOOL sStore(const std::string & sKeys, const std::string & sEvents, const std::s
 {
     std::lock_guard<std::mutex> tLock(sgtStoreLock);
     sgsStored = sFor;
+    sgbAltarOff = d3_mod_int("altar_of_rites", -1) == 0;
     const BOOL bAnniversary = d3_mod_start_has("events", "Anniversary") != 0;
     std::vector<std::string> arNames = sSplit(sKeys + "," + sEvents);
     // 2.7.7 gives the Altar of Rites and Visions of Enmity with any event. The Anniversary event
@@ -499,6 +502,14 @@ void sSwitch(const std::string & sRequest)
 }
 
 }  // namespace
+
+// The seals the game's own checks of a hero's broken seals see (patched into
+// X/Common/sub_71004b72d0.cpp): none while the Altar of Rites is turned off (issue 535). With the
+// setting unset they work as in the game, which gives these few bonuses even with no event on.
+uint32 D3ModAltarNodes(uint32 uNodes)
+{
+    return sgbAltarOff.load(std::memory_order_relaxed) ? 0 : uNodes;
+}
 
 // The buff names the theme setting gives now ("" when it is off or not understood).
 static std::string sCurrentKeys()
