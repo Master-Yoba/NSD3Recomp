@@ -450,8 +450,9 @@ struct ButtonClick : UIButton {
     static UIWindowFunctionsPtr * UIWindow::* Functions() { return &ButtonClick::m_pFunctionsPtr; }
 };
 
-// A button left over from the PC game that opens its skill window. The console's UI has no such
-// window, and the game stops with an error when it looks for it (#578).
+// A button left over from the PC game that opens its skill window: an invisible one is just right of
+// the health globe (game_button_hirelingSkillsUp). The console's UI has no such window, and the game
+// stops with an error when it looks for it (#578). A click there is one on the world.
 bool OpensMissingWindow(UIButton & tButton)
 {
     const UIWindowFunctionsPtr * ptFunctions = tButton.*ButtonClick::Functions();
