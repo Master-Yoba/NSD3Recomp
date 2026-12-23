@@ -36,6 +36,7 @@ pages set the same things.
 | Level 70, paragon, gold, any item, Kanai's Cube | the Cheats page | pause menu > [Designer Menu](mods/DESIGNER-MENU.md) (F8) |
 | Your own rules: gold per kill, kill streaks, regeneration, anything you can write in Lua | Lua scripts | [Scripts](mods/SCRIPTS.md) |
 | Season themes, seasons offline, events | Season / Season themes | [World and Events](mods/WORLD-AND-EVENTS.md) |
+| The Altar of Rites or Visions of Enmity without a theme, or a theme without them | Altar of Rites / Visions of Enmity | [World and Events](mods/WORLD-AND-EVENTS.md) |
 | Change controller buttons or keys | Controls / Keyboard and Mouse | [Controls](mods/CONTROLS.md), [Keyboard and Mouse](mods/KEYBOARD-AND-MOUSE.md) |
 | Lifetime statistics: kills by monster, deaths, gold, rifts, damage, skills | the F10 menu's Statistics page | [Statistics](mods/STATISTICS.md) |
 

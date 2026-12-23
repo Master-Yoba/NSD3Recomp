@@ -14,8 +14,11 @@
 // The name "Season" stands for the theme of the season the season mod made active, from
 // the table below; "Pick" is no theme. The events setting's DoubleBloodShards and
 // DoubleRiftKeystones are buffs too, and come with every theme. The buffs apply to every hero, not only seasonal ones. In
-// 2.7.7, Dark Alchemy (the Altar of Rites) and Nesting Portals are always on while any
-// community event runs, so they come with every theme.
+// 2.7.7, Dark Alchemy (the Altar of Rites) and Nesting Portals (Visions of Enmity) are always on
+// while any community event runs, so they come with every theme. The settings altar_of_rites and
+// visions_of_enmity (issue 535) choose each on its own: 1 is on, also with no theme, 0 is off,
+// also with a theme, and -1 or unset is the game's way. The patch to CommunityBuffs.cpp takes the
+// "always on" out of the game's table, so sStore decides.
 //
 // The Anniversary event (the events setting) gives a second power, Anniversary_Buff_ExpMF, which
 // in 2.7.7 carries the same community buff table as the community event power. With both on,
@@ -195,6 +198,18 @@ std::string sEventKeys()
     return s;
 }
 
+// The two buffs 2.7.7 gives with every theme, and the settings that choose them (issue 535).
+struct ThemeExtra
+{
+    const char * szKey;
+    const char * szSetting;
+};
+
+const ThemeExtra sarExtras[] = {
+    {"DarkAlchemy", "altar_of_rites"},
+    {"NestingPortals", "visions_of_enmity"},
+};
+
 // Splits a comma-separated list, trimming each name and leaving out empty ones.
 std::vector<std::string> sSplit(const std::string & s)
 {
@@ -359,7 +374,12 @@ std::string sgsStored = "\x01";
 // What the settings ask for now.
 std::string sWanted()
 {
-    return std::string(d3_mod_str("theme")) + "|" + sEventKeys();
+    std::string s = std::string(d3_mod_str("theme")) + "|" + sEventKeys();
+    for (const ThemeExtra & tExtra : sarExtras)
+    {
+        s += "|" + std::to_string(d3_mod_int(tExtra.szSetting, -1));
+    }
+    return s;
 }
 
 // Puts the buffs in the lobby's table and the Perk cvars, without touching any hero: a hero
@@ -368,19 +388,32 @@ BOOL sStore(const std::string & sKeys, const std::string & sEvents, const std::s
 {
     std::lock_guard<std::mutex> tLock(sgtStoreLock);
     sgsStored = sFor;
+    const BOOL bAnniversary = d3_mod_start_has("events", "Anniversary") != 0;
+    std::vector<std::string> arNames = sSplit(sKeys + "," + sEvents);
+    // 2.7.7 gives the Altar of Rites and Visions of Enmity with any event. The Anniversary event
+    // on its own gives them too (the anniversary buff carried them); they go through the community
+    // event power, which names them (issue 152). Each one's setting can say otherwise (issue 535).
+    const bool bAnyEvent = !arNames.empty() || bAnniversary;
+    for (const ThemeExtra & tExtra : sarExtras)
+    {
+        for (size_t i = arNames.size(); i-- > 0;)
+        {
+            if (strcasecmp(arNames[i].c_str(), tExtra.szKey) == 0)
+            {
+                arNames.erase(arNames.begin() + i);
+            }
+        }
+        const int nChoice = d3_mod_int(tExtra.szSetting, -1);
+        if (nChoice < 0 ? bAnyEvent : nChoice != 0)
+        {
+            arNames.push_back(tExtra.szKey);
+        }
+    }
     // The text Config.txt would hold: one 'key "value"' line per buff.
     std::string sConfig;
-    std::string sAll = sKeys + "," + sEvents;
-    size_t nAt = 0;
-    while (nAt < sAll.size())
+    for (const std::string & sName : arNames)
     {
-        size_t nEnd = sAll.find(',', nAt);
-        std::string sName = sAll.substr(nAt, nEnd == std::string::npos ? std::string::npos : nEnd - nAt);
-        nAt = nEnd == std::string::npos ? sAll.size() : nEnd + 1;
-        if (!sName.empty())
-        {
-            sConfig += "CommunityBuff" + sName + " \"1\"\n";
-        }
+        sConfig += "CommunityBuff" + sName + " \"1\"\n";
     }
     KeyValueMap mapKeyValues;
     if (!sConfig.empty())
@@ -392,12 +425,8 @@ BOOL sStore(const std::string & sKeys, const std::string & sEvents, const std::s
     CommunityBuffs & tBuffs = Console::Online::stCommunityBuffs;
     tBuffs.ResetAll();
     tBuffs.ReadConfig(mapKeyValues);
-    // No buffs at all is off: 2.7.7 turns Dark Alchemy and Nesting Portals on by default
-    // with any event, so the event itself stays off.
-    // The Anniversary event on its own still gives those two (the anniversary buff carried them);
-    // they go through the community event power too, which names them (issue 152).
-    const BOOL bAnniversary = d3_mod_start_has("events", "Anniversary") != 0;
-    BOOL bEvent = (!sConfig.empty() || bAnniversary) && tBuffs.AnyActive();
+    // No buffs at all is off.
+    BOOL bEvent = tBuffs.AnyActive();
     s_varCommunityEventPerkEnabled.Set(bEvent != FALSE, XVarBase::DIRTY_DEFAULT);
     s_varCommunityEventPerkSeasonOnly.Set(false, XVarBase::DIRTY_DEFAULT);
     // The anniversary buff only repeats the community buffs (issue 152): off while they are on.
@@ -408,10 +437,15 @@ BOOL sStore(const std::string & sKeys, const std::string & sEvents, const std::s
 
 void sApply(const std::string & sKeys)
 {
+    std::vector<ACDID> arAltar;  // the heroes the Altar of Rites was on for
     for (Player * ptPlayer = PlayerGetFirstInGame(); ptPlayer != NULL; ptPlayer = PlayerGetNextInGame(ptPlayer))
     {
         if (ActorCommonData * ptACD = ACDTryToGet(ptPlayer->idPlayerACD))
         {
+            if (ptACD->AttributesGetInt(FastAttribKey(ATTRIBUTE_DARK_ALCHEMY_POWERS_UNLOCKED)))
+            {
+                arAltar.push_back(ptPlayer->idPlayerACD);
+            }
             sStripTheme(*ptPlayer, *ptACD);
         }
     }
@@ -424,11 +458,25 @@ void sApply(const std::string & sKeys)
         if (ActorCommonData * ptACD = ACDTryToGet(ptPlayer->idPlayerACD))
         {
             SPlayerApplyPerkBuffs(*ptACD);
+            // The powers of a hero's broken seals are passives, which the game only looks over
+            // when something else changes them (a new item, say).
+            bool bHad = false;
+            for (ACDID idACD : arAltar)
+            {
+                bHad = bHad || idACD == ptPlayer->idPlayerACD;
+            }
+            if (bHad != (ptACD->AttributesGetInt(FastAttribKey(ATTRIBUTE_DARK_ALCHEMY_POWERS_UNLOCKED)) != 0))
+            {
+                ptACD->ApplyAllPassives(FALSE);
+            }
         }
     }
     fprintf(stderr, "theme: community buffs on: %s%s%s (event %s)\n", sKeys.empty() ? "none" : sKeys.c_str(),
             sEvents.empty() ? "" : ", events ", sEvents.c_str(),
             bEvent ? "active" : "inactive");
+    fprintf(stderr, "theme: Altar of Rites %s, Visions of Enmity %s\n",
+            Console::Online::stCommunityBuffs.IsFeatureEnabled(COMMUNITY_BUFF_DARK_ALCHEMY) ? "on" : "off",
+            Console::Online::stCommunityBuffs.IsFeatureEnabled(COMMUNITY_BUFF_NESTING_PORTALS) ? "on" : "off");
     fprintf(stderr, "theme: anniversary buff %s\n", s_varAnniversaryPerkEnabled.Get() ? "on" : "off");
 }
 
