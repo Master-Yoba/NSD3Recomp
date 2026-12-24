@@ -224,6 +224,13 @@ const Rule kRules[] = {
     {"Wizard_Teleport", USE_ESCAPE, 2000, 15, 99},
 };
 
+// The first list of each class's skills in the Skills menu.
+bool IsPrimaryCategory(SkillCategory eCategory)
+{
+    return eCategory == SKILLCAT_BARB_1 || eCategory == SKILLCAT_WIZ_1 || eCategory == SKILLCAT_WITCHDOC_1 || eCategory == SKILLCAT_DHUNTER_1 ||
+           eCategory == SKILLCAT_MONK_1 || eCategory == SKILLCAT_CRUSADER_1 || eCategory == SKILLCAT_NECROMANCER_1;
+}
+
 // A skill the table doesn't name is judged by what the game says about it.
 Rule RuleOf(SNO snoPower, const ActorCommonData & tHero)
 {
@@ -241,11 +248,19 @@ Rule RuleOf(SNO snoPower, const ActorCommonData & tHero)
     }
     if (it->second)
         return *it->second;
-    if (PowerIsPrimary(snoPower, tHero.id))
-        return Rule{"", USE_MAIN, 0, 0, 34};
+    // The attack that fills in is one from the class's Primary list. PowerIsPrimary only says "an
+    // attack", which Impale, Strafe and most others are too.
     const bool bCooldown = PowerGetCastingCooldown(AutoPowerDefinitionR(snoPower), tHero) > 0;
-    if (PowerIsOffensive(snoPower))
-        return bCooldown ? Rule{"", USE_PACK, 3000, 0, 30} : Rule{"", USE_SPEND, 400, 0, 34};
+    const ActiveSkillEntry * ptEntry = SkillKitGetMatchingActiveSkillEntry(tHero.GetSkillKit(), snoPower);
+    if (ptEntry && IsPrimaryCategory(ptEntry->eCategoryNew))
+        return Rule{"", USE_MAIN, 0, 0, 34};
+    if (PowerIsOffensive(snoPower) || PowerIsPrimary(snoPower, tHero.id))
+    {
+        if (bCooldown)
+            return Rule{"", USE_PACK, 3000, 0, 30};
+        // A channelled one is held.
+        return Rule{"", USE_SPEND, PowerIsChannelled(tHero, AutoPowerDefinitionR(snoPower)) ? 0 : 400, 0, 34};
+    }
     return bCooldown ? Rule{"", USE_BUFF, 3000, 0, 40} : Rule{"", USE_ALWAYS, 30000, 0, 99};
 }
 
@@ -515,13 +530,13 @@ void Think(Player & tPlayer, ActorCommonData & tHero, ActorCommonData & tLeader,
         }
         return nPick;
     };
-    int nButton = -1;
+    int nButton = -1, nPressed = -1;  // the button, and the skill slot it is for
     auto press = [&](int nSlot) {
         const int nPad = nSlot < 0 ? -1 : PadOf(Controller::GetButtonFromSlot(nSlot, &tPlayer));
         if (nPad < 0)
             return false;
         nButton = nPad;
-        tMind.nCast[nSlot] = nNow;
+        nPressed = nSlot;
         return true;
     };
     float dx = 0, dy = 0;  // where to push the stick, in the world
@@ -631,6 +646,9 @@ void Think(Player & tPlayer, ActorCommonData & tHero, ActorCommonData & tLeader,
     {
         tMind.nHeld = nButton;
         tMind.nHeldUntil = nNow + 130;
+        // Only now is it used: one that was ready while another was still held gets its turn next.
+        if (nPressed >= 0)
+            tMind.nCast[nPressed] = nNow;
     }
     if (flHealth < .5f && !bTown && nNow - tMind.nPotion > 1500)
     {
